@@ -131,10 +131,6 @@ func (c *Client) Start(ctx context.Context) error {
 	return c.send(ctx, StateSoliciting, Message{Type: MessageSolicit})
 }
 
-func (c *Client) Tick(ctx context.Context) error {
-	return c.TickWithMargin(ctx, 0, 0)
-}
-
 func (c *Client) TickWithMargin(ctx context.Context, renewMargin, rebindMargin time.Duration) error {
 	now := time.Now().UTC()
 	c.prunePreviousPrefixes(now)

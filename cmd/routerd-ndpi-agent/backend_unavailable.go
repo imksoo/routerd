@@ -14,10 +14,6 @@ func newBackend(options) ndpiBackend {
 	return unavailableBackend{}
 }
 
-func backendExpectedLoaded() bool {
-	return false
-}
-
 type unavailableBackend struct{}
 
 func (unavailableBackend) Status() backendStatus {

@@ -17,9 +17,6 @@ import (
 	"strings"
 	"time"
 
-	"go.opentelemetry.io/otel"
-	"go.opentelemetry.io/otel/attribute"
-	"go.opentelemetry.io/otel/metric"
 	"golang.org/x/crypto/curve25519"
 
 	"github.com/imksoo/routerd/internal/hostcmd"
@@ -463,27 +460,6 @@ func parseDumpAllowedIPs(value string) []string {
 	}
 	sort.Strings(out)
 	return out
-}
-
-func RecordPeerMetrics(ctx context.Context, iface string, peers []PeerStatus) {
-	meter := otel.Meter("routerd.wireguard")
-	handshake, _ := meter.Int64Gauge("routerd.wireguard.peer.handshake.timestamp")
-	transfer, _ := meter.Int64Counter("routerd.wireguard.transfer.bytes")
-	for _, peer := range peers {
-		attrs := metric.WithAttributes(
-			attribute.String("routerd.wireguard.interface", iface),
-			attribute.String("routerd.wireguard.peer.public_key", peer.PublicKey),
-		)
-		if !peer.LatestHandshake.IsZero() {
-			handshake.Record(ctx, peer.LatestHandshake.Unix(), attrs)
-		}
-		if peer.TransferRxBytes > 0 {
-			transfer.Add(ctx, peer.TransferRxBytes, metric.WithAttributes(attribute.String("direction", "rx"), attribute.String("routerd.wireguard.interface", iface), attribute.String("routerd.wireguard.peer.public_key", peer.PublicKey)))
-		}
-		if peer.TransferTxBytes > 0 {
-			transfer.Add(ctx, peer.TransferTxBytes, metric.WithAttributes(attribute.String("direction", "tx"), attribute.String("routerd.wireguard.interface", iface), attribute.String("routerd.wireguard.peer.public_key", peer.PublicKey)))
-		}
-	}
 }
 
 func runCommand(ctx context.Context, name string, args ...string) ([]byte, error) {

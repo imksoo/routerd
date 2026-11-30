@@ -14,8 +14,6 @@ import (
 // with CGO and the libndpi tag use the native backend instead.
 func newBackend(options) ndpiBackend { return freeBSDUnavailableBackend{} }
 
-func backendExpectedLoaded() bool { return false }
-
 type freeBSDUnavailableBackend struct{}
 
 func (freeBSDUnavailableBackend) Status() backendStatus {

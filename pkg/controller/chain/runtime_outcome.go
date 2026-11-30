@@ -37,11 +37,6 @@ type generationReloadResult struct {
 	err     error
 }
 
-func (r *Runner) ReloadRuntime(ctx context.Context, router *api.Router) error {
-	_, err := r.ReloadRuntimeWithOutcome(ctx, router)
-	return err
-}
-
 // ReloadRuntimeWithOutcome retains the caller's transaction responsibility
 // until an accepted operation is acknowledged. In particular, the caller must
 // not release its exclusive mutation gate just because its context expires.

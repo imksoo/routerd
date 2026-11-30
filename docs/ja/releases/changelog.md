@@ -11,6 +11,8 @@ routerd のリリース履歴です。形式は [Keep a Changelog](https://keepa
 
 ## Unreleased
 
+- 未使用の旧設定再読込・DB API、到達不能な状態コピーとcallback分岐、取り残された補助関数、目的を検証していないテスト、空のテストファイル、未使用のCI出力を削除しました。現行の設定再読込、バックアップ、TrafficFlow同期、OS別snapshot、文書パス除外は維持します。
+
 ## v20261127.1753
 
 - 未使用の周期適用オプション、DNSリゾルバーとRA observerの重複した状態・イベント履歴、DHCP relayのソケット／API直送経路、旧in-process healthcheck runner、独立DPI classifierと組み込み分類器を削除しました。デーモンの現在状態、DHCP通知の永続キュー、独立healthcheck unit、ndpi-agentへの直接分類は維持します。

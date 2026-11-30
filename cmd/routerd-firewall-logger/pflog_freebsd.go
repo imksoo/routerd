@@ -228,11 +228,6 @@ func bpfWordAlign(n int) int {
 	return (n + alignment - 1) &^ (alignment - 1)
 }
 
-func firewallLogEntryFromPflogPacket(packet []byte) (logstore.FirewallLogEntry, bool) {
-	entry, _, ok := firewallLogEntryAndPayloadFromPflogPacket(packet)
-	return entry, ok
-}
-
 func firewallLogEntryAndPayloadFromPflogPacket(packet []byte) (logstore.FirewallLogEntry, []byte, bool) {
 	if len(packet) < 1 {
 		return logstore.FirewallLogEntry{}, nil, false

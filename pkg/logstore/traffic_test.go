@@ -24,11 +24,14 @@ func TestTrafficFlowLogFiltersAndAggregate(t *testing.T) {
 		{StartedAt: base.Add(20 * time.Second), ClientAddress: "192.168.1.11", ClientPort: 10003, PeerAddress: "9.9.9.9", PeerPort: 53, Protocol: "udp", BytesOut: 60, BytesIn: 80, ResolvedHostname: "dns.quad9.net"},
 		{StartedAt: base.Add(30 * time.Second), ClientAddress: "192.168.1.11", ClientPort: 10004, PeerAddress: "8.8.4.4", PeerPort: 443, Protocol: "tcp", BytesOut: 0, BytesIn: 90, ResolvedHostname: "dns.google"},
 	}
-	for _, f := range flows {
+	activeKeys := make([]string, 0, len(flows))
+	for i := range flows {
+		f := &flows[i]
 		f.FlowKey = FlowKey(f.Protocol, f.ClientAddress, f.ClientPort, f.PeerAddress, f.PeerPort)
-		if err := log.UpsertActive(context.Background(), f); err != nil {
-			t.Fatal(err)
-		}
+		activeKeys = append(activeKeys, f.FlowKey)
+	}
+	if err := log.SyncActive(context.Background(), flows, activeKeys, base); err != nil {
+		t.Fatal(err)
 	}
 
 	// Until filter
@@ -86,29 +89,6 @@ func TestTrafficFlowLogFiltersAndAggregate(t *testing.T) {
 	}
 }
 
-func TestTrafficFlowLogLimitHardCap(t *testing.T) {
-	log, err := OpenTrafficFlowLog(filepath.Join(t.TempDir(), "traffic-flows.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer log.Close()
-	base := time.Date(2026, 5, 27, 10, 0, 0, 0, time.UTC)
-	for i := 0; i < 3; i++ {
-		f := TrafficFlow{StartedAt: base.Add(time.Duration(i) * time.Second), ClientAddress: "192.168.1.10", ClientPort: 10000 + i, PeerAddress: "8.8.8.8", PeerPort: 443, Protocol: "tcp"}
-		f.FlowKey = FlowKey(f.Protocol, f.ClientAddress, f.ClientPort, f.PeerAddress, f.PeerPort)
-		if err := log.UpsertActive(context.Background(), f); err != nil {
-			t.Fatal(err)
-		}
-	}
-	rows, err := log.List(context.Background(), TrafficFlowFilter{Since: base.Add(-time.Minute), Limit: TrafficFlowFilterLimitMax + 5000})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(rows) != 3 {
-		t.Fatalf("rows = %d", len(rows))
-	}
-}
-
 func TestTrafficFlowLogUpsertAndEndMissing(t *testing.T) {
 	log, err := OpenTrafficFlowLog(filepath.Join(t.TempDir(), "traffic-flows.db"))
 	if err != nil {
@@ -138,7 +118,7 @@ func TestTrafficFlowLogUpsertAndEndMissing(t *testing.T) {
 		HTTPHost:            "routerd.example",
 	}
 	flow.FlowKey = FlowKey(flow.Protocol, flow.ClientAddress, flow.ClientPort, flow.PeerAddress, flow.PeerPort)
-	if err := log.UpsertActive(context.Background(), flow); err != nil {
+	if err := log.SyncActive(context.Background(), []TrafficFlow{flow}, []string{flow.FlowKey}, flow.StartedAt); err != nil {
 		t.Fatal(err)
 	}
 	flow.BytesOut = 200
@@ -156,10 +136,10 @@ func TestTrafficFlowLogUpsertAndEndMissing(t *testing.T) {
 	flow.HTTPHost = ""
 	flow.DNSQuery = ""
 	flow.ResolvedHostname = ""
-	if err := log.UpsertActive(context.Background(), flow); err != nil {
+	if err := log.SyncActive(context.Background(), []TrafficFlow{flow}, []string{flow.FlowKey}, time.Now().UTC()); err != nil {
 		t.Fatal(err)
 	}
-	if err := log.EndMissing(context.Background(), nil, time.Now().UTC()); err != nil {
+	if err := log.SyncActive(context.Background(), nil, nil, time.Now().UTC()); err != nil {
 		t.Fatal(err)
 	}
 	rows, err := log.List(context.Background(), TrafficFlowFilter{Client: "172.18.0.10", Limit: 10})

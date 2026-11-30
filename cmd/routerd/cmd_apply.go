@@ -15,7 +15,6 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -87,16 +86,6 @@ type applyOptions struct {
 	SkipConfigCommit     bool
 	ConfigYAMLOverride   string
 	MutationGate         *sync.RWMutex
-}
-
-func effectiveApplyPolicy(router *api.Router) api.ApplyPolicySpec {
-	policy := router.Spec.Apply
-	if policy.Mode == "" {
-		policy.Mode = "strict"
-	}
-	policy.ProtectedInterfaces = compactStringList(policy.ProtectedInterfaces)
-	policy.ProtectedZones = compactStringList(policy.ProtectedZones)
-	return policy
 }
 
 func routerWithIPv6PDClientOptions(router *api.Router, osName string) (*api.Router, []string, error) {
@@ -731,19 +720,6 @@ func copyApplyStateSnapshot(path string, dst *routerstate.SQLiteStore) error {
 			dst.Forget(key, value.Reason)
 		}
 	}
-	lister, ok := src.(routerstate.ObjectStatusLister)
-	if !ok {
-		return nil
-	}
-	statuses, err := lister.ListObjectStatuses()
-	if err != nil {
-		return err
-	}
-	for _, status := range statuses {
-		if err := dst.SaveObjectStatus(status.APIVersion, status.Kind, status.Name, status.Status); err != nil {
-			return err
-		}
-	}
 	return nil
 }
 
@@ -751,20 +727,6 @@ func inventoryStatusMap(status inventory.Status) map[string]any {
 	data, _ := json.Marshal(status)
 	out := map[string]any{}
 	_ = json.Unmarshal(data, &out)
-	return out
-}
-
-func compactStringList(values []string) []string {
-	seen := map[string]bool{}
-	var out []string
-	for _, value := range values {
-		if value == "" || seen[value] {
-			continue
-		}
-		seen[value] = true
-		out = append(out, value)
-	}
-	sort.Strings(out)
 	return out
 }
 

@@ -309,17 +309,6 @@ func isRouterdIPsecRuntimeFile(name string) bool {
 	return isManagedIPsecConnectionConfig(name) || name == "routerd.conf" || name == ipsecPendingLoadMarker
 }
 
-func removeRouterdIPsecRuntimeFile(path string) error {
-	info, err := os.Lstat(path)
-	if err != nil {
-		return err
-	}
-	if !info.Mode().IsRegular() {
-		return fmt.Errorf("refuse to remove non-regular routerd IPsec runtime file")
-	}
-	return os.Remove(path)
-}
-
 func renderIPsecAggregate(names []string, dir string) ([]byte, error) {
 	var b strings.Builder
 	for _, name := range names {

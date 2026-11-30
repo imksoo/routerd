@@ -12,6 +12,8 @@ The software is at the v1alpha1 stage; releases may contain breaking changes.
 
 ## Unreleased
 
+- Remove unused legacy reload and database APIs, unreachable state-copy and callback branches, leftover helpers, tests that did not verify their stated purpose, empty test files, and unused CI outputs. Keep the active reload, backup, TrafficFlow synchronization, OS-specific snapshot, and documentation path-exclusion paths.
+
 ## v20261127.1753
 
 - Remove the unused scheduled-apply option, duplicate DNS resolver and RA observer side state/event histories, the DHCP relay direct socket/API path, the legacy in-process healthcheck runner, and the separate and built-in DPI classifiers. Keep daemon live status, durable DHCP callback recovery, standalone healthcheck units, and direct ndpi-agent classification.

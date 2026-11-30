@@ -1303,17 +1303,6 @@ func statusInt(value any) (int, bool) {
 	}
 }
 
-func parseDurationDefault(value string, fallback time.Duration) time.Duration {
-	if strings.TrimSpace(value) == "" {
-		return fallback
-	}
-	parsed, err := time.ParseDuration(value)
-	if err != nil {
-		return fallback
-	}
-	return parsed
-}
-
 func unsupportedPrioritySelection(spec api.EgressRoutePolicySpec) bool {
 	return firstNonEmpty(spec.Selection, egressroute.SelectionHighestWeightReady) != egressroute.SelectionHighestWeightReady
 }

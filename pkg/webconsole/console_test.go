@@ -321,7 +321,9 @@ func TestHandlerClientSnapshotIgnoresStaleIPBasedFingerprints(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := traffic.UpsertActive(context.Background(), logstore.TrafficFlow{StartedAt: now.Add(-90 * time.Minute), ClientAddress: "172.18.1.150", PeerAddress: "203.0.113.10", Protocol: "tcp", TLSSNI: "receive.p01.lp1.dg.srv.nintendo.net"}); err != nil {
+	flow := logstore.TrafficFlow{StartedAt: now.Add(-90 * time.Minute), ClientAddress: "172.18.1.150", PeerAddress: "203.0.113.10", Protocol: "tcp", TLSSNI: "receive.p01.lp1.dg.srv.nintendo.net"}
+	flow.FlowKey = logstore.FlowKey(flow.Protocol, flow.ClientAddress, flow.ClientPort, flow.PeerAddress, flow.PeerPort)
+	if err := traffic.SyncActive(context.Background(), []logstore.TrafficFlow{flow}, []string{flow.FlowKey}, now); err != nil {
 		t.Fatal(err)
 	}
 	_ = traffic.Close()
