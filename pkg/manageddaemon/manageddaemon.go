@@ -3,11 +3,8 @@
 package manageddaemon
 
 import (
-	"context"
 	"fmt"
-	"net"
 	"strings"
-	"time"
 )
 
 type Spec struct {
@@ -42,17 +39,4 @@ func (s Spec) ControlSocket() string {
 
 func (s Spec) StateFile() string {
 	return strings.TrimSpace(s.StatePath)
-}
-
-func (s Spec) SocketReady(ctx context.Context, timeout time.Duration) error {
-	if err := s.Validate(); err != nil {
-		return err
-	}
-	dialer := net.Dialer{Timeout: timeout}
-	conn, err := dialer.DialContext(ctx, "unix", s.SocketPath)
-	if err != nil {
-		return fmt.Errorf("%s socket unavailable at %s: %w", s.Name, s.SocketPath, err)
-	}
-	_ = conn.Close()
-	return nil
 }

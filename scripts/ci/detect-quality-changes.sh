@@ -34,25 +34,21 @@ case "${EVENT_NAME:-}" in
     ;;
 esac
 
-docs=false
-website=false
 webconsole=false
 backend=false
 while IFS= read -r -d '' path; do
   case "$path" in
     .github/workflows/quality.yaml|scripts/ci/detect-quality-changes.sh)
-      docs=true
-      website=true
       webconsole=true
       backend=true
       ;;
     docs/releases/changelog.md|docs/*/releases/changelog.md)
       ;;
     docs/*|README*|AGENTS.md|LICENSE*|NOTICE*|scripts/generate-resource-docs.py|scripts/render-docs.py)
-      docs=true
+      :
       ;;
     website/*)
-      website=true
+      :
       ;;
     Makefile|webconsole/*|pkg/webconsole/static/*)
       webconsole=true
@@ -66,7 +62,5 @@ done < "$changed_files"
 
 {
   echo "backend=$backend"
-  echo "docs=$docs"
-  echo "website=$website"
   echo "webconsole=$webconsole"
 } >> "$GITHUB_OUTPUT"

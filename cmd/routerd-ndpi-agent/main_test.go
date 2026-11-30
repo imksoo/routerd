@@ -5,9 +5,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"encoding/json"
-	"net"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,38 +13,6 @@ import (
 
 	"github.com/imksoo/routerd/pkg/dpi"
 )
-
-func TestDaemonReturnsUnavailableClassification(t *testing.T) {
-	socket := filepath.Join(t.TempDir(), "ndpi.sock")
-	opts := options{socket: socket, name: "test", timeout: time.Second}
-	listener, err := net.Listen("unix", socket)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer listener.Close()
-	server := &http.Server{Handler: newHandler(newAgent(opts, nil))}
-	defer server.Shutdown(context.Background())
-	go server.Serve(listener)
-
-	client := unixHTTPClient(socket, time.Second)
-	req := dpi.ClassifyRequest{L4Payload: dpi.MinimalTLSClientHello("routerd.example"), TransportProtocol: "tcp", DstPort: 443}
-	body, err := json.Marshal(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	resp, err := client.Post("http://unix/v1/observe-packet", "application/json", bytes.NewReader(body))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	var got dpi.ClassifyResult
-	if err := json.NewDecoder(resp.Body).Decode(&got); err != nil {
-		t.Fatal(err)
-	}
-	if got.AppName != "unknown" || got.Engine != "ndpi-agent" || got.Source != "ndpi-agent" {
-		t.Fatalf("response = %+v", got)
-	}
-}
 
 func TestAgentStopsAfterFirstPayloadPacketLimit(t *testing.T) {
 	agent := newAgent(options{flowTTL: time.Hour, flowLimit: 100, firstPayloadPackets: 1}, nil)

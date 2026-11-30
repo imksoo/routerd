@@ -30,7 +30,6 @@ type serveConfigMutator struct {
 	logger               *eventlog.Logger
 	getRouter            func() *api.Router
 	setRouter            func(*api.Router)
-	reload               func(context.Context, *api.Router) error
 	reloadWithOutcome    func(context.Context, *api.Router) (controllerchain.RuntimeReloadOutcome, error)
 	activeRuntime        func() controllerchain.RuntimeSnapshot
 	runtimeMutationError func() error
@@ -289,11 +288,6 @@ func (m serveConfigMutator) rejectIfStopping() error {
 	return nil
 }
 
-func (m serveConfigMutator) reloadRuntime(router *api.Router) error {
-	_, err := m.reloadRuntimeOutcome(router)
-	return err
-}
-
 func (m serveConfigMutator) reloadRuntimeOutcome(router *api.Router) (controllerchain.RuntimeReloadOutcome, error) {
 	outcome := controllerchain.RuntimeReloadOutcome{}
 	if err := m.rejectIfStopping(); err != nil {
@@ -301,17 +295,10 @@ func (m serveConfigMutator) reloadRuntimeOutcome(router *api.Router) (controller
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	if m.reloadWithOutcome != nil {
-		return m.reloadWithOutcome(ctx, router)
-	}
-	if m.reload == nil {
+	if m.reloadWithOutcome == nil {
 		return outcome, errors.New("runtime generation reload is unavailable")
 	}
-	err := m.reload(ctx, router)
-	if err == nil {
-		outcome.Active = controllerchain.RuntimeSnapshot{Router: router, Known: true, Available: true}
-	}
-	return outcome, err
+	return m.reloadWithOutcome(ctx, router)
 }
 
 func (m serveConfigMutator) commitOnly(router *api.Router, configYAML string) (*apply.Result, error) {

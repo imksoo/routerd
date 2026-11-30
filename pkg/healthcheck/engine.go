@@ -195,14 +195,6 @@ func sameDerivedSourceInterface(current *string, next string) bool {
 	return *current == next
 }
 
-func ResolveSpecWithStore(router *api.Router, store Store, spec api.HealthCheckSpec) api.HealthCheckSpec {
-	spec = ResolveSpec(router, spec)
-	if strings.TrimSpace(spec.SourceAddress) == "" && strings.TrimSpace(spec.SourceAddressFrom.Resource) != "" && store != nil {
-		spec.SourceAddress = statusvalue.Address(resourcequery.Value(store, spec.SourceAddressFrom))
-	}
-	return spec
-}
-
 func ResolveSpecWithStoreForResource(router *api.Router, store Store, resourceName string, spec api.HealthCheckSpec) api.HealthCheckSpec {
 	spec = ResolveSpecForResource(router, resourceName, spec)
 	if strings.TrimSpace(spec.SourceAddress) == "" && strings.TrimSpace(spec.SourceAddressFrom.Resource) != "" && store != nil {

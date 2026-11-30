@@ -4,16 +4,6 @@ package sysctlprofile
 
 import "github.com/imksoo/routerd/pkg/api"
 
-func ForwardingEntries(router *api.Router) []Entry {
-	if !NeedsForwarding(router) {
-		return nil
-	}
-	return []Entry{
-		{Key: "net.ipv4.ip_forward", Value: "1"},
-		{Key: "net.ipv6.conf.all.forwarding", Value: "1"},
-	}
-}
-
 func NeedsForwarding(router *api.Router) bool {
 	if router == nil {
 		return false

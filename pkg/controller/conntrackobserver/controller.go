@@ -38,20 +38,19 @@ type Store interface {
 }
 
 type Controller struct {
-	Bus                    *bus.Bus
-	Router                 *api.Router
-	Store                  Store
-	Paths                  conntrack.Paths
-	Interval               time.Duration
-	ThresholdRatio         float64
-	Logger                 *slog.Logger
-	Snapshot               func() (conntrack.Snapshot, error)
-	SnapshotSource         string
-	ApplicationLayerStatus func(context.Context, string) api.TrafficFlowApplicationLayerStatus
-	lastCount              int
-	aboveThreshold         bool
-	seen                   bool
-	lastFlowBytes          map[string]flowByteTotals
+	Bus            *bus.Bus
+	Router         *api.Router
+	Store          Store
+	Paths          conntrack.Paths
+	Interval       time.Duration
+	ThresholdRatio float64
+	Logger         *slog.Logger
+	Snapshot       func() (conntrack.Snapshot, error)
+	SnapshotSource string
+	lastCount      int
+	aboveThreshold bool
+	seen           bool
+	lastFlowBytes  map[string]flowByteTotals
 }
 
 func (c *Controller) Start(ctx context.Context) {
@@ -259,25 +258,12 @@ func (c *Controller) recordTrafficFlows(ctx context.Context, count int) error {
 		"observedAt":  now.Format(time.RFC3339Nano),
 	}
 	if spec.IncludeApplicationLayer {
-		appStatus := c.applicationLayerStatus(ctx, defaultNDPIAgentSocket)
-		status["applicationLayer"] = appStatus
+		status["applicationLayer"] = probeApplicationLayerStatus(ctx, defaultNDPIAgentSocket)
 	}
 	return c.Store.SaveObjectStatus(resource.APIVersion, "TrafficFlowLog", resource.Metadata.Name, status)
 }
 
 const defaultNDPIAgentSocket = "/run/routerd/ndpi-agent/default.sock"
-
-func (c *Controller) applicationLayerStatus(ctx context.Context, socket string) api.TrafficFlowApplicationLayerStatus {
-	if c.ApplicationLayerStatus != nil {
-		status := c.ApplicationLayerStatus(ctx, socket)
-		status.Requested = true
-		if status.ObservedAt == "" {
-			status.ObservedAt = time.Now().UTC().Format(time.RFC3339Nano)
-		}
-		return status
-	}
-	return probeApplicationLayerStatus(ctx, socket)
-}
 
 func probeApplicationLayerStatus(ctx context.Context, socket string) api.TrafficFlowApplicationLayerStatus {
 	status := api.TrafficFlowApplicationLayerStatus{

@@ -104,10 +104,6 @@ func newBackend(opts options) ndpiBackend {
 	return &libndpiBackend{mod: mod, flows: map[string]*C.struct_ndpi_flow_struct{}, firstPayloadPackets: opts.firstPayloadPackets}
 }
 
-func backendExpectedLoaded() bool {
-	return true
-}
-
 type initFailedBackend struct {
 	reason string
 }
