@@ -11,6 +11,8 @@ routerd 的版本歷程。格式遵循 [Keep a Changelog](https://keepachangelog
 
 ## Unreleased
 
+- 移除未使用的舊設定重新載入與資料庫 API、無法到達的狀態複製和 callback 分支、遺留輔助函式、未能驗證其聲明目的的測試、空白測試檔案及未使用的 CI 輸出。保留現行設定重新載入、備份、TrafficFlow 同步、作業系統專用 snapshot 與文件路徑排除邏輯。
+
 ## v20261127.1753
 
 - 移除未使用的週期套用選項、DNS 解析器與 RA observer 的重複狀態／事件歷程、DHCP relay 的 socket／API 直送路徑、舊的程序內 healthcheck runner，以及獨立與內建 DPI classifier。保留常駐程式即時狀態、DHCP 通知持久佇列、獨立 healthcheck unit 與 ndpi-agent 直接分類。
