@@ -11,6 +11,8 @@ routerd 的版本歷程。格式遵循 [Keep a Changelog](https://keepachangelog
 
 ## Unreleased
 
+- 移除殘留的未使用日誌 prune 入口、getter、資源參照 adapter 與測試專用相容 wrapper。維持交易內保留期限處理、DHCPv6 重試與 PD 到期處理，以及 SAM/FIB 原則行為不變。
+
 ## v20261130.0108
 
 - 移除未使用的舊設定重新載入與資料庫 API、無法到達的狀態複製和 callback 分支、遺留輔助函式、未能驗證其聲明目的的測試、空白測試檔案及未使用的 CI 輸出。保留現行設定重新載入、備份、TrafficFlow 同步、作業系統專用 snapshot 與文件路徑排除邏輯。

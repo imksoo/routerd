@@ -36,7 +36,3 @@ func (s Spec) UnixTarget() string {
 func (s Spec) ControlSocket() string {
 	return strings.TrimSpace(s.ControlSocketPath)
 }
-
-func (s Spec) StateFile() string {
-	return strings.TrimSpace(s.StatePath)
-}

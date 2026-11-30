@@ -16,10 +16,10 @@ func TestDHCPStickyLogRecordsHeldLease(t *testing.T) {
 	}
 	defer log.Close()
 	now := time.Date(2026, 5, 12, 1, 2, 3, 0, time.UTC)
-	if err := log.RecordLeaseEvent(context.Background(), "added", "AA:BB:CC:DD:EE:FF", "192.0.2.20", "phone", 3, now); err != nil {
+	if _, err := log.RecordLeaseEventIfCurrent(context.Background(), "added", "AA:BB:CC:DD:EE:FF", "192.0.2.20", "phone", 3, now); err != nil {
 		t.Fatalf("record add: %v", err)
 	}
-	if err := log.RecordLeaseEvent(context.Background(), "removed", "AA:BB:CC:DD:EE:FF", "192.0.2.20", "phone", 3, now.Add(time.Hour)); err != nil {
+	if _, err := log.RecordLeaseEventIfCurrent(context.Background(), "removed", "AA:BB:CC:DD:EE:FF", "192.0.2.20", "phone", 3, now.Add(time.Hour)); err != nil {
 		t.Fatalf("record remove: %v", err)
 	}
 	rows, err := log.List(context.Background(), DHCPStickyFilter{HeldOnly: true, Now: now.Add(2 * time.Hour)})
@@ -44,10 +44,10 @@ func TestDHCPStickyLogReacquireClearsHold(t *testing.T) {
 	}
 	defer log.Close()
 	now := time.Date(2026, 5, 12, 1, 2, 3, 0, time.UTC)
-	if err := log.RecordLeaseEvent(context.Background(), "removed", "aa:bb:cc:dd:ee:ff", "2001:db8::20", "", 3, now); err != nil {
+	if _, err := log.RecordLeaseEventIfCurrent(context.Background(), "removed", "aa:bb:cc:dd:ee:ff", "2001:db8::20", "", 3, now); err != nil {
 		t.Fatalf("record remove: %v", err)
 	}
-	if err := log.RecordLeaseEvent(context.Background(), "renewed", "aa:bb:cc:dd:ee:ff", "2001:db8::20", "", 3, now.Add(time.Hour)); err != nil {
+	if _, err := log.RecordLeaseEventIfCurrent(context.Background(), "renewed", "aa:bb:cc:dd:ee:ff", "2001:db8::20", "", 3, now.Add(time.Hour)); err != nil {
 		t.Fatalf("record renew: %v", err)
 	}
 	rows, err := log.List(context.Background(), DHCPStickyFilter{HeldOnly: true, Now: now.Add(2 * time.Hour)})

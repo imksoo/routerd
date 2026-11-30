@@ -1058,8 +1058,6 @@ func (s *SQLiteStore) FinishGeneration(generation int64, phase string, warnings 
 	return err
 }
 
-func (s *SQLiteStore) CurrentGeneration() int64 { return s.generation }
-
 func (s *SQLiteStore) LatestGeneration() int64 {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

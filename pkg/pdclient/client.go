@@ -159,15 +159,6 @@ func (c *Client) TickWithMargin(ctx context.Context, renewMargin, rebindMargin t
 	return nil
 }
 
-// NextSolicitRetryAt returns the next scheduled Solicit retransmission. The
-// transaction ID remains unchanged for every retransmission in the exchange.
-func (c *Client) NextSolicitRetryAt() time.Time {
-	if c.State != StateSoliciting {
-		return time.Time{}
-	}
-	return c.solicitRetryAt
-}
-
 // NextRetryAt returns the next retransmission deadline for the active DHCPv6
 // exchange. Renew and Rebind keep using the unexpired lease while retrying.
 func (c *Client) NextRetryAt() time.Time {

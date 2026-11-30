@@ -427,25 +427,6 @@ func SetLevelOverride(level *Level) {
 	levelOverride.Store(int32(parseLevel(string(*level)) + 1))
 }
 
-func LevelOverride() *Level {
-	switch levelOverride.Load() {
-	case 1:
-		level := LevelDebug
-		return &level
-	case 2:
-		level := LevelInfo
-		return &level
-	case 3:
-		level := LevelWarning
-		return &level
-	case 4:
-		level := LevelError
-		return &level
-	default:
-		return nil
-	}
-}
-
 func shouldEmit(level Level, minLevel int) bool {
 	if override := levelOverride.Load(); override > 0 {
 		minLevel = int(override - 1)

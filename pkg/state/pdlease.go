@@ -43,17 +43,6 @@ type PDPreviousPrefix struct {
 	ExpiresAt time.Time `json:"expiresAt"`
 }
 
-func (l PDLease) ValidPreviousPrefixes(now time.Time) []PDPreviousPrefix {
-	out := make([]PDPreviousPrefix, 0, len(l.PreviousPrefixes))
-	for _, previous := range l.PreviousPrefixes {
-		if previous.Prefix == "" || previous.Prefix == l.CurrentPrefix || previous.ExpiresAt.IsZero() || !now.Before(previous.ExpiresAt) {
-			continue
-		}
-		out = append(out, previous)
-	}
-	return out
-}
-
 func EncodePDLease(lease PDLease) string {
 	data, err := json.Marshal(lease)
 	if err != nil {

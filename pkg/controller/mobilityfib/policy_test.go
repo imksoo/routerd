@@ -29,8 +29,8 @@ func testScopeVerdict() dynamicconfig.FIBVerdict {
 func TestSnapshotRejectsConflictLocalEvidence(t *testing.T) {
 	snapshot := testSnapshot(dynamicconfig.FIBVerdict{PoolRef: "cloudedge", Address: "10.77.60.11/32", Action: ActionLocalRoute, OwnerNode: "aws-router-b", Reason: "remote-home-owner-overlaps-local-ownership-event"})
 	prefix := netip.MustParsePrefix("10.77.60.11/32")
-	if snapshot.AdmitBGPPath(prefix, nil) {
-		t.Fatalf("AdmitBGPPath(%s) = true, want false for conflict with local provider evidence", prefix)
+	if snapshot.AdmitBGPPathFrom(prefix, netip.Addr{}, nil) {
+		t.Fatalf("AdmitBGPPathFrom(%s) = true, want false for conflict with local provider evidence", prefix)
 	}
 }
 
@@ -38,53 +38,53 @@ func TestSnapshotAllowsOKRemoteMobilityRoutes(t *testing.T) {
 	snapshot := testSnapshot(dynamicconfig.FIBVerdict{PoolRef: "cloudedge", Address: "10.77.60.12/32", Action: ActionDeliverRemote, OwnerNode: "azure-router"}, dynamicconfig.FIBVerdict{PoolRef: "cloudedge", Address: "10.77.60.10/32", Action: ActionDeliverRemote, OwnerNode: "azure-router"})
 	for _, raw := range []string{"10.77.60.10/32", "10.77.60.12/32"} {
 		prefix := netip.MustParsePrefix(raw)
-		if !snapshot.AdmitBGPPath(prefix, nil) {
-			t.Fatalf("AdmitBGPPath(%s) = false, want true for OK remote owner", prefix)
+		if !snapshot.AdmitBGPPathFrom(prefix, netip.Addr{}, nil) {
+			t.Fatalf("AdmitBGPPathFrom(%s) = false, want true for OK remote owner", prefix)
 		}
 	}
 }
 
 func TestSnapshotFailsClosedForUnknownMobilityAddress(t *testing.T) {
 	snapshot := testSnapshot()
-	if snapshot.AdmitBGPPath(netip.MustParsePrefix("10.77.60.12/32"), nil) {
+	if snapshot.AdmitBGPPathFrom(netip.MustParsePrefix("10.77.60.12/32"), netip.Addr{}, nil) {
 		t.Fatal("unknown mobility address was admitted; want fail-closed until owner table is populated")
 	}
-	if snapshot.AdmitBGPPath(netip.MustParsePrefix("10.77.60.12/32"), []string{communityMobilityOwner, communityMobilitySourceObserved}) {
+	if snapshot.AdmitBGPPathFrom(netip.MustParsePrefix("10.77.60.12/32"), netip.Addr{}, []string{communityMobilityOwner, communityMobilitySourceObserved}) {
 		t.Fatal("owner/source communities admitted an address without an explicit FIB verdict")
 	}
-	if !snapshot.AdmitBGPPath(netip.MustParsePrefix("192.0.2.12/32"), nil) {
+	if !snapshot.AdmitBGPPathFrom(netip.MustParsePrefix("192.0.2.12/32"), netip.Addr{}, nil) {
 		t.Fatal("non-mobility address was rejected")
 	}
 }
 
 func TestSnapshotAdmitsRemoteSiteReturnRouteAndRejectsSameSiteReturnRoute(t *testing.T) {
 	snapshot := testSnapshot()
-	if snapshot.AdmitBGPPath(netip.MustParsePrefix("10.77.60.6/32"), []string{
+	if snapshot.AdmitBGPPathFrom(netip.MustParsePrefix("10.77.60.6/32"), netip.Addr{}, []string{
 		communityMobilityReturnRoute,
 		bgpstate.MobilityNodeIdentityCommunity("aws-router-b"),
 	}) {
 		t.Fatal("same-site router return-route was admitted; want local fabric route to win")
 	}
-	if !snapshot.AdmitBGPPath(netip.MustParsePrefix("10.77.60.14/32"), []string{
+	if !snapshot.AdmitBGPPathFrom(netip.MustParsePrefix("10.77.60.14/32"), netip.Addr{}, []string{
 		communityMobilityReturnRoute,
 		bgpstate.MobilityNodeIdentityCommunity("azure-router"),
 	}) {
 		t.Fatal("remote-site router return-route was rejected; want return path installed")
 	}
-	if snapshot.AdmitBGPPath(netip.MustParsePrefix("10.77.60.14/32"), []string{communityMobilityReturnRoute}) {
+	if snapshot.AdmitBGPPathFrom(netip.MustParsePrefix("10.77.60.14/32"), netip.Addr{}, []string{communityMobilityReturnRoute}) {
 		t.Fatal("return-route without node identity was admitted; want fail-closed")
 	}
 }
 
 func TestSnapshotAdmitsRemoteSiteReturnRouteDespiteUnknownVerdict(t *testing.T) {
 	snapshot := testSnapshot(dynamicconfig.FIBVerdict{PoolRef: "cloudedge", Address: "10.77.60.14/32", Action: ActionWithhold, Class: "Unknown", Reason: "bgp-rib"})
-	if !snapshot.AdmitBGPPath(netip.MustParsePrefix("10.77.60.14/32"), []string{
+	if !snapshot.AdmitBGPPathFrom(netip.MustParsePrefix("10.77.60.14/32"), netip.Addr{}, []string{
 		communityMobilityReturnRoute,
 		bgpstate.MobilityNodeIdentityCommunity("azure-router"),
 	}) {
 		t.Fatal("remote-site return-route was rejected by an Unknown ownership verdict")
 	}
-	if snapshot.AdmitBGPPath(netip.MustParsePrefix("10.77.60.6/32"), []string{
+	if snapshot.AdmitBGPPathFrom(netip.MustParsePrefix("10.77.60.6/32"), netip.Addr{}, []string{
 		communityMobilityReturnRoute,
 		bgpstate.MobilityNodeIdentityCommunity("aws-router-b"),
 	}) {
@@ -94,7 +94,7 @@ func TestSnapshotAdmitsRemoteSiteReturnRouteDespiteUnknownVerdict(t *testing.T) 
 
 func TestSnapshotRejectsTrustedBGPPathForLocalStaticOwnedAddress(t *testing.T) {
 	snapshot := testSnapshot(dynamicconfig.FIBVerdict{PoolRef: "cloudedge", Address: "10.77.60.10/32", Action: ActionLocalRoute, Class: "StaticOwned", OwnerNode: "aws-router-a"})
-	if snapshot.AdmitBGPPath(netip.MustParsePrefix("10.77.60.10/32"), []string{communityMobilityOwner, communityMobilitySourceObserved}) {
+	if snapshot.AdmitBGPPathFrom(netip.MustParsePrefix("10.77.60.10/32"), netip.Addr{}, []string{communityMobilityOwner, communityMobilitySourceObserved}) {
 		t.Fatal("local static-owned mobility address was admitted from BGP")
 	}
 }
@@ -103,8 +103,8 @@ func TestSnapshotRejectsNonHostRoutesInsideMobilityPool(t *testing.T) {
 	snapshot := testSnapshot(dynamicconfig.FIBVerdict{PoolRef: "cloudedge", Address: "10.77.60.12/32", Action: ActionDeliverRemote, OwnerNode: "azure-router"})
 	for _, raw := range []string{"10.77.60.0/24", "10.77.60.0/25"} {
 		prefix := netip.MustParsePrefix(raw)
-		if snapshot.AdmitBGPPath(prefix, nil) {
-			t.Fatalf("AdmitBGPPath(%s) = true, want false for non-/32 route inside MobilityPool", prefix)
+		if snapshot.AdmitBGPPathFrom(prefix, netip.Addr{}, nil) {
+			t.Fatalf("AdmitBGPPathFrom(%s) = true, want false for non-/32 route inside MobilityPool", prefix)
 		}
 	}
 }
@@ -113,13 +113,13 @@ func TestSnapshotRejectsUnscopedMobilityData(t *testing.T) {
 	snapshot := NewSnapshotFromVerdicts([]dynamicconfig.FIBVerdict{{
 		PoolRef: "cloudedge", Address: "10.77.60.12/32", Action: ActionDeliverRemote,
 	}})
-	if snapshot.AdmitBGPPath(netip.MustParsePrefix("10.77.60.12/32"), []string{communityMobilityOwner, communityMobilitySourceObserved}) {
+	if snapshot.AdmitBGPPathFrom(netip.MustParsePrefix("10.77.60.12/32"), netip.Addr{}, []string{communityMobilityOwner, communityMobilitySourceObserved}) {
 		t.Fatal("unscoped legacy mobility owner path was admitted")
 	}
-	if snapshot.AdmitBGPPath(netip.MustParsePrefix("10.77.60.12/32"), []string{communityMobilityReturnRoute, bgpstate.MobilityNodeIdentityCommunity("azure-router")}) {
+	if snapshot.AdmitBGPPathFrom(netip.MustParsePrefix("10.77.60.12/32"), netip.Addr{}, []string{communityMobilityReturnRoute, bgpstate.MobilityNodeIdentityCommunity("azure-router")}) {
 		t.Fatal("unscoped legacy return route was admitted")
 	}
-	if !snapshot.AdmitBGPPath(netip.MustParsePrefix("192.0.2.12/32"), nil) {
+	if !snapshot.AdmitBGPPathFrom(netip.MustParsePrefix("192.0.2.12/32"), netip.Addr{}, nil) {
 		t.Fatal("ordinary BGP path was rejected without a mobility scope")
 	}
 }
@@ -182,13 +182,13 @@ func TestSnapshotRejectsInvalidOrConflictingScope(t *testing.T) {
 	}
 	snapshot := NewSnapshotFromVerdicts([]dynamicconfig.FIBVerdict{valid, conflict})
 	for _, raw := range []string{"10.77.60.12/32", "10.77.61.12/32"} {
-		if snapshot.AdmitBGPPath(netip.MustParsePrefix(raw), nil) {
+		if snapshot.AdmitBGPPathFrom(netip.MustParsePrefix(raw), netip.Addr{}, nil) {
 			t.Fatalf("conflicting scope admitted %s", raw)
 		}
 	}
 	invalid := testScopeVerdict()
 	invalid.Scope = &dynamicconfig.FIBPoolScope{Prefix: "not-a-prefix"}
-	if NewSnapshotFromVerdicts([]dynamicconfig.FIBVerdict{invalid}).AdmitBGPPath(netip.MustParsePrefix("10.77.60.12/32"), []string{communityMobilityOwner, communityMobilitySourceObserved}) {
+	if NewSnapshotFromVerdicts([]dynamicconfig.FIBVerdict{invalid}).AdmitBGPPathFrom(netip.MustParsePrefix("10.77.60.12/32"), netip.Addr{}, []string{communityMobilityOwner, communityMobilitySourceObserved}) {
 		t.Fatal("invalid scope admitted mobility path")
 	}
 }
@@ -198,7 +198,7 @@ func TestSnapshotRejectsConflictingAddressVerdicts(t *testing.T) {
 		dynamicconfig.FIBVerdict{PoolRef: "cloudedge", Address: "10.77.60.12/32", Action: ActionDeliverRemote, OwnerNode: "azure-router"},
 		dynamicconfig.FIBVerdict{PoolRef: "cloudedge", Address: "10.77.60.12/32", Action: ActionWithhold, OwnerNode: "azure-router"},
 	)
-	if snapshot.AdmitBGPPath(netip.MustParsePrefix("10.77.60.12/32"), nil) {
+	if snapshot.AdmitBGPPathFrom(netip.MustParsePrefix("10.77.60.12/32"), netip.Addr{}, nil) {
 		t.Fatal("conflicting address verdicts admitted a mobility path")
 	}
 }
@@ -213,7 +213,7 @@ func TestSnapshotRejectsMalformedAddressTableForWholePool(t *testing.T) {
 		{PoolRef: "cloudedge", Address: "10.77.60.13", Action: ActionDeliverRemote},
 	})
 	for _, communities := range [][]string{nil, {communityMobilityOwner, communityMobilitySourceObserved}} {
-		if snapshot.AdmitBGPPath(netip.MustParsePrefix("10.77.60.12/32"), communities) {
+		if snapshot.AdmitBGPPathFrom(netip.MustParsePrefix("10.77.60.12/32"), netip.Addr{}, communities) {
 			t.Fatalf("malformed address table admitted a route with communities %#v", communities)
 		}
 	}
@@ -223,7 +223,7 @@ func TestSnapshotRejectsDuplicateAddressVerdictsForWholePool(t *testing.T) {
 	scope := testScopeVerdict()
 	row := dynamicconfig.FIBVerdict{PoolRef: "cloudedge", Address: "10.77.60.12/32", Action: ActionDeliverRemote}
 	snapshot := NewSnapshotFromVerdicts([]dynamicconfig.FIBVerdict{scope, row, row})
-	if snapshot.AdmitBGPPath(netip.MustParsePrefix("10.77.60.12/32"), nil) {
+	if snapshot.AdmitBGPPathFrom(netip.MustParsePrefix("10.77.60.12/32"), netip.Addr{}, nil) {
 		t.Fatal("duplicate address rows admitted a route")
 	}
 }
@@ -240,7 +240,7 @@ func TestSnapshotProjectsPreferredSource(t *testing.T) {
 
 func TestSnapshotIgnoresLegacyOwnerTableForFIBDecisions(t *testing.T) {
 	snapshot := testSnapshot()
-	if snapshot.AdmitBGPPath(netip.MustParsePrefix("10.77.60.12/32"), nil) {
+	if snapshot.AdmitBGPPathFrom(netip.MustParsePrefix("10.77.60.12/32"), netip.Addr{}, nil) {
 		t.Fatal("legacy owner table admitted a mobility route; want verdict-only FIB policy")
 	}
 }

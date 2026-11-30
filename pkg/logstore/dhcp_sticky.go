@@ -93,11 +93,6 @@ func (l *DHCPStickyLog) Close() error {
 	return l.db.Close()
 }
 
-func (l *DHCPStickyLog) RecordLeaseEvent(ctx context.Context, action, mac, ip, hostname string, holdDays int, now time.Time) error {
-	_, err := l.RecordLeaseEventIfCurrent(ctx, action, mac, ip, hostname, holdDays, now)
-	return err
-}
-
 // RecordLeaseEventIfCurrent ignores older observations for the same MAC/IP.
 // It returns false only when newer state already supersedes the event. Equal
 // timestamps remain publishable after a crash, but do not rewrite retention.

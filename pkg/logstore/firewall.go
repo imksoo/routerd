@@ -470,35 +470,20 @@ VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
 	return tx.Commit()
 }
 
-func (l *FirewallLog) PruneExpiredFlows(ctx context.Context, now time.Time, ttl time.Duration, limit int) error {
-	if l == nil || l.db == nil {
-		return nil
-	}
-	return pruneExpiredFlowsExec(ctx, l.db, now, ttl, limit)
-}
-
-type sqlExecer interface {
-	ExecContext(context.Context, string, ...any) (sql.Result, error)
-}
-
-func pruneExpiredFlowsExec(ctx context.Context, execer sqlExecer, now time.Time, ttl time.Duration, limit int) error {
+func pruneExpiredFlowsTx(ctx context.Context, tx *sql.Tx, now time.Time, ttl time.Duration, limit int) error {
 	if ttl <= 0 {
 		ttl = time.Hour
 	}
 	if limit <= 0 {
 		limit = 100000
 	}
-	if _, err := execer.ExecContext(ctx, `DELETE FROM expired_flows WHERE ts < ?`, now.Add(-ttl).UnixNano()); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM expired_flows WHERE ts < ?`, now.Add(-ttl).UnixNano()); err != nil {
 		return err
 	}
-	_, err := execer.ExecContext(ctx, `DELETE FROM expired_flows WHERE id IN (
+	_, err := tx.ExecContext(ctx, `DELETE FROM expired_flows WHERE id IN (
 SELECT id FROM expired_flows ORDER BY ts DESC, id DESC LIMIT -1 OFFSET ?
 )`, limit)
 	return err
-}
-
-func pruneExpiredFlowsTx(ctx context.Context, tx *sql.Tx, now time.Time, ttl time.Duration, limit int) error {
-	return pruneExpiredFlowsExec(ctx, tx, now, ttl, limit)
 }
 
 func (l *FirewallLog) RecordDPIFlow(ctx context.Context, flow DPIFlowEntry, ttl time.Duration, limit int) error {
@@ -593,31 +578,20 @@ ON CONFLICT(flow_id) DO UPDATE SET
 	return tx.Commit()
 }
 
-func (l *FirewallLog) PruneDPIFlows(ctx context.Context, now time.Time, ttl time.Duration, limit int) error {
-	if l == nil || l.db == nil {
-		return nil
-	}
-	return pruneDPIFlowsExec(ctx, l.db, now, ttl, limit)
-}
-
-func pruneDPIFlowsExec(ctx context.Context, execer sqlExecer, now time.Time, ttl time.Duration, limit int) error {
+func pruneDPIFlowsTx(ctx context.Context, tx *sql.Tx, now time.Time, ttl time.Duration, limit int) error {
 	if ttl <= 0 {
 		ttl = time.Hour
 	}
 	if limit <= 0 {
 		limit = 100000
 	}
-	if _, err := execer.ExecContext(ctx, `DELETE FROM dpi_flow WHERE ts_last < ?`, now.Add(-ttl).UnixNano()); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM dpi_flow WHERE ts_last < ?`, now.Add(-ttl).UnixNano()); err != nil {
 		return err
 	}
-	_, err := execer.ExecContext(ctx, `DELETE FROM dpi_flow WHERE flow_id IN (
+	_, err := tx.ExecContext(ctx, `DELETE FROM dpi_flow WHERE flow_id IN (
 SELECT flow_id FROM dpi_flow ORDER BY ts_last DESC LIMIT -1 OFFSET ?
 )`, limit)
 	return err
-}
-
-func pruneDPIFlowsTx(ctx context.Context, tx *sql.Tx, now time.Time, ttl time.Duration, limit int) error {
-	return pruneDPIFlowsExec(ctx, tx, now, ttl, limit)
 }
 
 func (l *FirewallLog) shouldPruneExpiredFlows(now time.Time) bool {
