@@ -11,6 +11,8 @@ routerd のリリース履歴です。形式は [Keep a Changelog](https://keepa
 
 ## Unreleased
 
+## v20261130.0108
+
 - 未使用の旧設定再読込・DB API、到達不能な状態コピーとcallback分岐、取り残された補助関数、目的を検証していないテスト、空のテストファイル、未使用のCI出力を削除しました。現行の設定再読込、バックアップ、TrafficFlow同期、OS別snapshot、文書パス除外は維持します。
 
 ## v20261127.1753

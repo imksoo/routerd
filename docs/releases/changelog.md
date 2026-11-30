@@ -12,6 +12,8 @@ The software is at the v1alpha1 stage; releases may contain breaking changes.
 
 ## Unreleased
 
+## v20261130.0108
+
 - Remove unused legacy reload and database APIs, unreachable state-copy and callback branches, leftover helpers, tests that did not verify their stated purpose, empty test files, and unused CI outputs. Keep the active reload, backup, TrafficFlow synchronization, OS-specific snapshot, and documentation path-exclusion paths.
 
 ## v20261127.1753
