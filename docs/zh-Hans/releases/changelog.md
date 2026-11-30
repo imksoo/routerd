@@ -11,6 +11,7 @@ routerd 的版本历程。格式遵循 [Keep a Changelog](https://keepachangelog
 
 ## Unreleased
 
+- 移除类型化验证后重复的 SAM/FIB 检查、未使用的 SQLite immutable 读取和守护进程元数据、测试专用的历史上限调整，以及残留的未使用 helper 与 wrapper。保留跨 pool 重叠拒绝、live WAL 读取、BGP unit 路径和固定 20 条错误历史。
 - 移除残留的未使用日志 prune 入口、getter、资源引用 adapter 与测试专用兼容 wrapper。保持事务内保留期处理、DHCPv6 重试与 PD 到期处理，以及 SAM/FIB 策略行为不变。
 
 ## v20261130.0108

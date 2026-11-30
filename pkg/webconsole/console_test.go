@@ -333,7 +333,7 @@ func TestHandlerClientSnapshotIgnoresStaleIPBasedFingerprints(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := firewallLog.Record(context.Background(), logstore.FirewallLogEntry{Timestamp: now.Add(-90 * time.Minute), Action: "drop", SrcAddress: "172.18.1.150", DstAddress: "203.0.113.10", Protocol: "tcp", L3Proto: "ipv4", DPITLSSNI: "receive.p01.lp1.dg.srv.nintendo.net", DPIApp: "tls", DPICategory: "web", DPIConfidence: 90}); err != nil {
+	if err := firewallLog.RecordBatch(context.Background(), []logstore.FirewallLogEntry{{Timestamp: now.Add(-90 * time.Minute), Action: "drop", SrcAddress: "172.18.1.150", DstAddress: "203.0.113.10", Protocol: "tcp", L3Proto: "ipv4", DPITLSSNI: "receive.p01.lp1.dg.srv.nintendo.net", DPIApp: "tls", DPICategory: "web", DPIConfidence: 90}}); err != nil {
 		t.Fatal(err)
 	}
 	_ = firewallLog.Close()

@@ -19,25 +19,25 @@ func TestFirewallLogDenyTimelineAggregatesBeyondListLimit(t *testing.T) {
 	defer log.Close()
 	now := time.Date(2026, 5, 12, 12, 0, 0, 0, time.UTC)
 	for i := 0; i < 250; i++ {
-		if err := log.Record(context.Background(), FirewallLogEntry{
+		if err := log.RecordBatch(context.Background(), []FirewallLogEntry{{
 			Timestamp:  now.Add(-23 * time.Hour).Add(time.Duration(i%30) * time.Minute),
 			Action:     "drop",
 			SrcAddress: "172.18.0.10",
 			DstAddress: "198.51.100.1",
 			Protocol:   "tcp",
 			L3Proto:    "ipv4",
-		}); err != nil {
+		}}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := log.Record(context.Background(), FirewallLogEntry{
+	if err := log.RecordBatch(context.Background(), []FirewallLogEntry{{
 		Timestamp:  now.Add(-22 * time.Hour),
 		Action:     "accept",
 		SrcAddress: "172.18.0.10",
 		DstAddress: "198.51.100.2",
 		Protocol:   "tcp",
 		L3Proto:    "ipv4",
-	}); err != nil {
+	}}); err != nil {
 		t.Fatal(err)
 	}
 	rows, err := log.List(context.Background(), FirewallLogFilter{Since: now.Add(-24 * time.Hour), Action: "drop", Limit: 200})

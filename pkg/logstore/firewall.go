@@ -269,10 +269,6 @@ func (l *FirewallLog) Close() error {
 	return l.db.Close()
 }
 
-func (l *FirewallLog) Record(ctx context.Context, entry FirewallLogEntry) error {
-	return l.RecordBatch(ctx, []FirewallLogEntry{entry})
-}
-
 func (l *FirewallLog) RecordBatch(ctx context.Context, entries []FirewallLogEntry) error {
 	if l == nil || l.db == nil {
 		return nil
@@ -373,9 +369,6 @@ func (l *FirewallLog) DenyTimeline(ctx context.Context, since time.Time, until t
 		bucket = 5 * time.Minute
 	}
 	bucketNanos := bucket.Nanoseconds()
-	if bucketNanos <= 0 {
-		bucketNanos = int64((5 * time.Minute).Nanoseconds())
-	}
 	sinceNanos := since.UnixNano()
 	untilNanos := until.UnixNano()
 	rows, err := l.db.QueryContext(ctx, `SELECT ((ts - ?) / ?) * ? + ? AS bucket_start, COUNT(*)

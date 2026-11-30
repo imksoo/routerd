@@ -12,6 +12,7 @@ The software is at the v1alpha1 stage; releases may contain breaking changes.
 
 ## Unreleased
 
+- Remove duplicate SAM/FIB checks after typed validation, unused immutable SQLite reads and daemon metadata, test-only history tuning, and remaining unused helpers and wrappers. Keep cross-pool overlap rejection, live WAL reads, BGP unit paths, and the fixed 20-entry error history.
 - Remove remaining unused log-store prune entry points, getters, resource-reference adapters, and test-only compatibility wrappers. Keep transactional retention, DHCPv6 retry and PD expiry, and SAM/FIB policy behavior unchanged.
 
 ## v20261130.0108

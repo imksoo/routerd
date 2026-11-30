@@ -1416,39 +1416,6 @@ func prefixFromStatusOrAddress(store Store, ref string) string {
 	return ""
 }
 
-func readyWhen(store Store, predicate api.ReadyWhenSpec) bool {
-	if len(predicate.AnyOf) > 0 {
-		for _, group := range predicate.AnyOf {
-			ok := len(group) > 0
-			for _, item := range group {
-				if !readyWhenPredicate(store, item) {
-					ok = false
-					break
-				}
-			}
-			if ok {
-				return true
-			}
-		}
-		return false
-	}
-	return readyWhenPredicate(store, api.ReadyWhenPredicateSpec{Field: predicate.Field, Equals: predicate.Equals, NotEmpty: predicate.NotEmpty})
-}
-
-func readyWhenPredicate(store Store, predicate api.ReadyWhenPredicateSpec) bool {
-	value := strings.TrimSpace(valueFromStatusRef(store, predicate.Field))
-	if predicate.NotEmpty && value == "" {
-		return false
-	}
-	if predicate.Equals != "" && value != predicate.Equals {
-		return false
-	}
-	if predicate.Field != "" && !predicate.NotEmpty && predicate.Equals == "" {
-		return value != ""
-	}
-	return true
-}
-
 func deriveIPv6AddressFromPrefix(value, subnetID, suffix string) (string, error) {
 	prefix, err := netip.ParsePrefix(value)
 	if err != nil || !prefix.Addr().Is6() {

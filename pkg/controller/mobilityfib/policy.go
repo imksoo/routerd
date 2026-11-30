@@ -23,7 +23,7 @@ type Snapshot struct {
 type poolSnapshot struct {
 	name            string
 	prefix          netip.Prefix
-	verdicts        map[string]Verdict
+	actions         map[string]string
 	remoteReturn    map[string]bool
 	preferredSource netip.Prefix
 }
@@ -72,14 +72,6 @@ const (
 	communityMobilityNodeLiveness   = bgpstate.MobilityCommunityNodeLiveness
 )
 
-type Verdict struct {
-	Address   string
-	Action    string
-	Class     string
-	OwnerNode string
-	Reason    string
-}
-
 // PreferredSource is a direct projection of a normalized FIBPoolScope. The
 // BGP controller consumes it without reopening MobilityPool configuration.
 type PreferredSource struct {
@@ -87,14 +79,6 @@ type PreferredSource struct {
 	Prefix        netip.Prefix
 	Address       string
 	AddressPrefix string
-}
-
-// NewSnapshotFromVerdicts builds the BGP admission policy solely from the
-// typed mobility plan. A valid Pool scope is mandatory: old or malformed
-// unscoped mobility data is deliberately fail-closed rather than falling back
-// to a second MobilityPool normalization.
-func NewSnapshotFromVerdicts(verdicts []dynamicconfig.FIBVerdict) Snapshot {
-	return NewSnapshotFromVerdictsAndTransit(verdicts, nil)
 }
 
 // NewSnapshotFromVerdictsAndTransit combines the local MobilityPool plan with
@@ -117,54 +101,17 @@ func NewSnapshotFromVerdictsAndTransit(verdicts []dynamicconfig.FIBVerdict, tran
 		pools = append(pools, poolSnapshot{
 			name:            scope.name,
 			prefix:          scope.prefix,
-			verdicts:        map[string]Verdict{},
+			actions:         map[string]string{},
 			remoteReturn:    scope.remoteReturn,
 			preferredSource: scope.preferredSource,
 		})
 	}
-	invalidPools := map[string]bool{}
 	for _, verdict := range validatedVerdicts {
-		poolIndex, ok := poolIndexes[strings.TrimSpace(verdict.PoolRef)]
-		if !ok || strings.TrimSpace(verdict.Address) == "" {
+		poolIndex, ok := poolIndexes[verdict.PoolRef]
+		if !ok || verdict.Scope != nil {
 			continue
 		}
-		pool := &pools[poolIndex]
-		address, ok := normalizePoolAddress(verdict.Address, pool.prefix)
-		if !ok {
-			continue
-		}
-		next := Verdict{
-			Address:   address,
-			Action:    strings.TrimSpace(verdict.Action),
-			Class:     strings.TrimSpace(verdict.Class),
-			OwnerNode: strings.TrimSpace(verdict.OwnerNode),
-			Reason:    strings.TrimSpace(verdict.Reason),
-		}
-		if previous, found := pool.verdicts[address]; found && previous != next {
-			invalidPools[pool.name] = true
-			continue
-		}
-		pool.verdicts[address] = next
-	}
-	if len(invalidPools) > 0 {
-		remaining := pools[:0]
-		invalidByPrefix := map[string]netip.Prefix{}
-		for _, prefix := range invalidPrefixes {
-			invalidByPrefix[prefix.String()] = prefix
-		}
-		for _, pool := range pools {
-			if invalidPools[pool.name] {
-				invalidByPrefix[pool.prefix.String()] = pool.prefix
-				continue
-			}
-			remaining = append(remaining, pool)
-		}
-		pools = remaining
-		invalidPrefixes = invalidPrefixes[:0]
-		for _, prefix := range invalidByPrefix {
-			invalidPrefixes = append(invalidPrefixes, prefix)
-		}
-		sort.Slice(invalidPrefixes, func(i, j int) bool { return invalidPrefixes[i].String() < invalidPrefixes[j].String() })
+		pools[poolIndex].actions[verdict.Address] = verdict.Action
 	}
 	return Snapshot{pools: pools, transit: validatedTransit, invalidPrefixes: invalidPrefixes}
 }
@@ -238,7 +185,7 @@ func sortedCommunitySet(values map[string]bool) []string {
 // validatedMobilityFIBVerdicts keeps the in-process policy boundary as strict
 // as the persistence decoder. Controllers normally validate one record before
 // calling this package, but this second check ensures a direct caller cannot
-// make NewSnapshotFromVerdicts silently normalize or partially use a malformed
+// make NewSnapshotFromVerdictsAndTransit silently normalize or partially use a malformed
 // Pool's address table.
 func validatedMobilityFIBVerdicts(verdicts []dynamicconfig.FIBVerdict) ([]dynamicconfig.FIBVerdict, []netip.Prefix) {
 	byPool := map[string][]dynamicconfig.FIBVerdict{}
@@ -334,19 +281,7 @@ func poolScopesFromVerdicts(verdicts []dynamicconfig.FIBVerdict) ([]scopedPool, 
 			}
 			continue
 		}
-		if previous, found := byName[name]; found && !samePoolScope(previous, scope) {
-			invalidNames[name] = true
-			invalidPrefixes[previous.prefix.String()] = previous.prefix
-			invalidPrefixes[scope.prefix.String()] = scope.prefix
-			continue
-		}
 		byName[name] = scope
-	}
-	for name, scope := range byName {
-		if invalidNames[name] {
-			invalidPrefixes[scope.prefix.String()] = scope.prefix
-			delete(byName, name)
-		}
 	}
 	for _, scope := range byName {
 		for _, other := range byName {
@@ -414,18 +349,6 @@ func parsePoolScope(name string, scope dynamicconfig.FIBPoolScope) (scopedPool, 
 	return scopedPool{name: name, prefix: prefix, remoteReturn: remoteReturn, preferredSource: preferredSource}, true
 }
 
-func samePoolScope(a, b scopedPool) bool {
-	if a.name != b.name || a.prefix != b.prefix || a.preferredSource != b.preferredSource || len(a.remoteReturn) != len(b.remoteReturn) {
-		return false
-	}
-	for community := range a.remoteReturn {
-		if !b.remoteReturn[community] {
-			return false
-		}
-	}
-	return true
-}
-
 // AdmitBGPPathFrom applies local MobilityPool verdicts first, then a typed RR
 // transit scope when the router has no local pool for the prefix. A route that
 // falls under a transit scope may not fall back to ordinary BGP admission:
@@ -452,8 +375,8 @@ func (s Snapshot) AdmitBGPPathFrom(prefix netip.Prefix, neighbor netip.Addr, com
 	if hasCommunity(communities, communityMobilityReturnRoute) {
 		return pool.admitPlannedReturnRoute(communities)
 	}
-	if verdict, ok := pool.verdicts[address]; ok {
-		return strings.TrimSpace(verdict.Action) == ActionDeliverRemote
+	if action, ok := pool.actions[address]; ok {
+		return action == ActionDeliverRemote
 	}
 	return false
 }

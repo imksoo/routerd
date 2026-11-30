@@ -191,7 +191,7 @@ func TestAcceptDPIFlowEnrichesLaterDeny(t *testing.T) {
 		DPIConfidence: 90,
 		DPITLSSNI:     "cached.example",
 	}
-	if err := recordFirewallEntryWithRecorder(context.Background(), log, log, accept, nil, opts); err != nil {
+	if err := recordFirewallEntryWithRecorder(context.Background(), nil, log, accept, nil, opts); err != nil {
 		t.Fatal(err)
 	}
 	deny := logstore.FirewallLogEntry{

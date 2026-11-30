@@ -108,7 +108,7 @@ func daemon(args []string, stdin io.Reader) (err error) {
 	return nil
 }
 
-func runNFLogDaemon(ctx context.Context, opts options, log *logstore.FirewallLog, recorder firewallEntryRecorder, telemetry *routerotel.Runtime) error {
+func runNFLogDaemon(ctx context.Context, opts options, log *logstore.FirewallLog, recorder *firewallLogWriter, telemetry *routerotel.Runtime) error {
 	reader, err := nflog.Open(opts.group)
 	if err != nil {
 		return err
@@ -132,11 +132,7 @@ func runNFLogDaemon(ctx context.Context, opts options, log *logstore.FirewallLog
 	}
 }
 
-type firewallEntryRecorder interface {
-	Record(context.Context, logstore.FirewallLogEntry) error
-}
-
-func recordFirewallEntryWithRecorder(ctx context.Context, recorder firewallEntryRecorder, log *logstore.FirewallLog, entry logstore.FirewallLogEntry, telemetry *routerotel.Runtime, opts options) error {
+func recordFirewallEntryWithRecorder(ctx context.Context, recorder *firewallLogWriter, log *logstore.FirewallLog, entry logstore.FirewallLogEntry, telemetry *routerotel.Runtime, opts options) error {
 	if isAcceptAction(entry.Action) {
 		if err := recordDPIFlowFromEntry(ctx, log, entry, opts); err != nil {
 			return err

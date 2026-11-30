@@ -11,6 +11,7 @@ routerd のリリース履歴です。形式は [Keep a Changelog](https://keepa
 
 ## Unreleased
 
+- 型付き検証後に重複していたSAM/FIB検査、未使用のSQLite immutable読取とデーモンのメタデータ、テスト専用の履歴上限変更、残っていた未使用のhelperとwrapperを削除しました。pool間の重複拒否、live WAL読取、BGP unit経路、固定20件のエラー履歴は維持します。
 - 残っていた未使用のログprune入口、getter、リソース参照adapter、テスト専用の互換wrapperを削除しました。トランザクション内の保持期間処理、DHCPv6再送とPD期限処理、SAM/FIBポリシーの動作は維持します。
 
 ## v20261130.0108

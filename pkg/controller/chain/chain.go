@@ -1573,9 +1573,6 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 	if strings.TrimSpace(opts.BGPControlSocketPath) != "" {
 		bgpDaemon.ControlSocketPath = strings.TrimSpace(opts.BGPControlSocketPath)
 	}
-	if strings.TrimSpace(opts.BGPStatePath) != "" {
-		bgpDaemon.StatePath = strings.TrimSpace(opts.BGPStatePath)
-	}
 	eventSubscription := eventsubscriptioncontroller.Controller{
 		Router:     r.currentRouter(),
 		Bus:        r.Bus,

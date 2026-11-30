@@ -643,12 +643,6 @@ func (c *Controller) daemonSpec() manageddaemon.Spec {
 		if c.Daemon.Name != "" {
 			spec.Name = c.Daemon.Name
 		}
-		if c.Daemon.Binary != "" {
-			spec.Binary = c.Daemon.Binary
-		}
-		if c.Daemon.UnitName != "" {
-			spec.UnitName = c.Daemon.UnitName
-		}
 		if c.Daemon.SocketPath != "" {
 			spec.SocketPath = c.Daemon.SocketPath
 			if c.Daemon.ControlSocketPath == "" {
@@ -658,9 +652,6 @@ func (c *Controller) daemonSpec() manageddaemon.Spec {
 		if c.Daemon.ControlSocketPath != "" {
 			spec.ControlSocketPath = c.Daemon.ControlSocketPath
 		}
-		if c.Daemon.StatePath != "" {
-			spec.StatePath = c.Daemon.StatePath
-		}
 		return spec
 	}
 	return DefaultDaemonSpec()
@@ -668,14 +659,11 @@ func (c *Controller) daemonSpec() manageddaemon.Spec {
 
 func DefaultDaemonSpec() manageddaemon.Spec {
 	defaults, _ := platform.Current()
-	socket, controlSocket, state := defaults.BGPPaths()
+	socket, controlSocket, _ := defaults.BGPPaths()
 	return manageddaemon.Spec{
 		Name:              "routerd-bgp",
-		Binary:            "routerd-bgp",
-		UnitName:          "routerd-bgp.service",
 		SocketPath:        socket,
 		ControlSocketPath: controlSocket,
-		StatePath:         state,
 	}
 }
 

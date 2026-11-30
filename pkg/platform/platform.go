@@ -135,11 +135,6 @@ func (d Defaults) StatusSocketFile() string {
 	return d.RuntimeDir + "/routerd-status.sock"
 }
 
-// LockFile returns the default apply lock file path.
-func (d Defaults) LockFile() string {
-	return d.RuntimeDir + "/routerd.lock"
-}
-
 // DBFile returns the default structured state database path.
 func (d Defaults) DBFile() string {
 	return d.StateDir + "/routerd.db"

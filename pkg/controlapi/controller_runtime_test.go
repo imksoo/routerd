@@ -97,22 +97,21 @@ func TestControllerRuntimeStoreAppendsReconcileErrorHistory(t *testing.T) {
 
 func TestControllerRuntimeStoreTrimsReconcileErrorHistory(t *testing.T) {
 	store := NewControllerRuntimeStore([]ControllerStatus{{Name: "dns", Mode: "live"}})
-	store.SetErrorHistoryLimit(3)
-	for i := 0; i < 6; i++ {
+	for i := 0; i < 23; i++ {
 		store.ControllerReconciled("dns", "periodic", 30*time.Second, time.Duration(i+1)*time.Millisecond, fmt.Errorf("err %d", i))
 	}
 	got := store.Snapshot()[0]
-	if len(got.ReconcileErrorHistory) != 3 {
-		t.Fatalf("history len = %d, want 3", len(got.ReconcileErrorHistory))
+	if len(got.ReconcileErrorHistory) != reconcileErrorHistoryLimit {
+		t.Fatalf("history len = %d, want %d", len(got.ReconcileErrorHistory), reconcileErrorHistoryLimit)
 	}
 	if got.ReconcileErrorHistory[0].Error != "err 3" {
 		t.Fatalf("oldest retained = %q, want err 3", got.ReconcileErrorHistory[0].Error)
 	}
-	if got.ReconcileErrorHistory[2].Error != "err 5" {
-		t.Fatalf("newest retained = %q, want err 5", got.ReconcileErrorHistory[2].Error)
+	if got.ReconcileErrorHistory[reconcileErrorHistoryLimit-1].Error != "err 22" {
+		t.Fatalf("newest retained = %q, want err 22", got.ReconcileErrorHistory[reconcileErrorHistoryLimit-1].Error)
 	}
-	if got.ReconcileErrorCount != 6 {
-		t.Fatalf("ReconcileErrorCount = %d, want 6", got.ReconcileErrorCount)
+	if got.ReconcileErrorCount != 23 {
+		t.Fatalf("ReconcileErrorCount = %d, want 23", got.ReconcileErrorCount)
 	}
 }
 

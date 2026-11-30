@@ -126,14 +126,6 @@ PRAGMA wal_checkpoint(TRUNCATE);
 }
 
 func OpenSQLiteReadOnly(path string) (*SQLiteStore, error) {
-	return openSQLiteReadOnly(path, false)
-}
-
-func OpenSQLiteReadOnlyImmutable(path string) (*SQLiteStore, error) {
-	return openSQLiteReadOnly(path, true)
-}
-
-func openSQLiteReadOnly(path string, immutable bool) (*SQLiteStore, error) {
 	absolute, err := filepath.Abs(path)
 	if err != nil {
 		return nil, err
@@ -141,9 +133,6 @@ func openSQLiteReadOnly(path string, immutable bool) (*SQLiteStore, error) {
 	u := url.URL{Scheme: "file", Path: absolute}
 	q := u.Query()
 	q.Set("mode", "ro")
-	if immutable {
-		q.Set("immutable", "1")
-	}
 	u.RawQuery = q.Encode()
 	db, err := sql.Open("sqlite", u.String())
 	if err != nil {
