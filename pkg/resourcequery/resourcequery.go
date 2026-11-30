@@ -15,11 +15,6 @@ type Store interface {
 	ObjectStatus(apiVersion, kind, name string) map[string]any
 }
 
-type ResourceRef struct {
-	Kind string
-	Name string
-}
-
 func Value(store Store, source api.StatusValueSourceSpec) string {
 	values := Values(store, source)
 	if len(values) == 0 {
@@ -173,16 +168,6 @@ func SplitResource(ref string) (string, string, bool) {
 		return "", "", false
 	}
 	return parts[0], parts[1], true
-}
-
-func SourceRef(source api.StatusValueSourceSpec) (ResourceRef, bool) {
-	kind, name, ok := SplitResource(source.Resource)
-	return ResourceRef{Kind: kind, Name: name}, ok
-}
-
-func DependencyRef(dependency api.ResourceDependencySpec) (ResourceRef, bool) {
-	kind, name, ok := SplitResource(dependency.Resource)
-	return ResourceRef{Kind: kind, Name: name}, ok
 }
 
 func normalizeValues(value any) []string {

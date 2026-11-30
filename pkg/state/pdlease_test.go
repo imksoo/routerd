@@ -58,19 +58,3 @@ func TestPDLeaseHasFreshTransactionEvidence(t *testing.T) {
 		})
 	}
 }
-
-func TestPDLeaseValidPreviousPrefixes(t *testing.T) {
-	now := time.Date(2026, 8, 1, 9, 0, 0, 0, time.UTC)
-	lease := PDLease{
-		CurrentPrefix: "2001:db8:1200:1220::/60",
-		PreviousPrefixes: []PDPreviousPrefix{
-			{Prefix: "2001:db8:1200:1240::/60", ExpiresAt: now.Add(time.Hour)},
-			{Prefix: "2001:db8:1200:1230::/60", ExpiresAt: now.Add(-time.Second)},
-			{Prefix: "2001:db8:1200:1220::/60", ExpiresAt: now.Add(time.Hour)},
-		},
-	}
-	got := lease.ValidPreviousPrefixes(now)
-	if len(got) != 1 || got[0].Prefix != "2001:db8:1200:1240::/60" {
-		t.Fatalf("valid previous prefixes = %#v", got)
-	}
-}

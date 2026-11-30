@@ -146,9 +146,6 @@ func TestSQLiteStoreBeginGenerationIfChanged(t *testing.T) {
 	if changed || duplicate != first {
 		t.Fatalf("duplicate generation = %d changed=%t, want existing generation %d", duplicate, changed, first)
 	}
-	if got := store.CurrentGeneration(); got != first {
-		t.Fatalf("current generation after duplicate = %d, want %d", got, first)
-	}
 	if err := store.SaveObjectStatus("net.routerd.net/v1alpha1", "Hostname", "lan", map[string]any{"observed": "unchanged-config-reconcile"}); err != nil {
 		t.Fatalf("save observed status: %v", err)
 	}

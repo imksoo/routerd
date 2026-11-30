@@ -426,10 +426,6 @@ func samePoolScope(a, b scopedPool) bool {
 	return true
 }
 
-func (s Snapshot) AdmitBGPPath(prefix netip.Prefix, communities []string) bool {
-	return s.AdmitBGPPathFrom(prefix, netip.Addr{}, communities)
-}
-
 // AdmitBGPPathFrom applies local MobilityPool verdicts first, then a typed RR
 // transit scope when the router has no local pool for the prefix. A route that
 // falls under a transit scope may not fall back to ordinary BGP admission:

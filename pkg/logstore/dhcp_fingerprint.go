@@ -59,14 +59,6 @@ func OpenDHCPFingerprintLog(path string) (*DHCPFingerprintLog, error) {
 	return log, nil
 }
 
-func OpenDHCPFingerprintLogReadOnly(path string) (*DHCPFingerprintLog, error) {
-	db, err := openReadOnlySQLite(path)
-	if err != nil {
-		return nil, err
-	}
-	return &DHCPFingerprintLog{db: db}, nil
-}
-
 func (l *DHCPFingerprintLog) Init(ctx context.Context) error {
 	_, err := l.db.ExecContext(ctx, `
 CREATE TABLE IF NOT EXISTS dhcp_fingerprint (
