@@ -12,6 +12,8 @@ The software is at the v1alpha1 stage; releases may contain breaking changes.
 
 ## Unreleased
 
+## v20261201.0619
+
 - Remove configuration fields that never affected runtime behavior, ignored command-line flags, and the disconnected DHCPv6 callback endpoint. Existing DHCP DNS advertisement, DNS lease records, PD clients, and active control APIs remain unchanged.
 - Simplify BGP, event delivery, daemon clients, controllers, renderers, and status output by removing unread state, unused override points, duplicate validation, and test-only entry points.
 - Keep published schema URLs while generating the website copies from the canonical files in `schemas/` instead of tracking a second identical set.

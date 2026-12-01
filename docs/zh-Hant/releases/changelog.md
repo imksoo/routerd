@@ -11,6 +11,8 @@ routerd 的版本歷程。格式遵循 [Keep a Changelog](https://keepachangelog
 
 ## Unreleased
 
+## v20261201.0619
+
 - 移除不會影響執行階段行為的設定項目、被忽略的命令列參數和未連接的 DHCPv6 callback endpoint。保留 DHCP 通告的 DNS、租約衍生 DNS 記錄、PD 用戶端和現行 control API。
 - 從 BGP、事件傳遞、常駐程式用戶端、controller、renderer 和狀態輸出中移除未讀狀態、未使用覆寫入口、重複驗證和測試專用入口。
 - 維持公開 schema URL 不變，同時不再提交第二份相同副本，改為從 `schemas/` 正本產生網站發布檔案。

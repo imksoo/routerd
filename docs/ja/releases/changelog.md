@@ -11,6 +11,8 @@ routerd のリリース履歴です。形式は [Keep a Changelog](https://keepa
 
 ## Unreleased
 
+## v20261201.0619
+
 - 実行時の動作に影響しない設定項目、無視されていたコマンドライン引数、未接続のDHCPv6 callback endpointを削除しました。DHCPで配布するDNS、リース由来DNSレコード、PDクライアント、現行のcontrol APIは維持します。
 - BGP、イベント配送、デーモンクライアント、controller、renderer、状態出力から、未読の状態、未使用の上書き口、重複検証、テスト専用の入口を削除しました。
 - 公開schemaのURLを維持しながら、同一内容のコピーを二重管理せず、`schemas/`の正本からWeb公開用ファイルを生成する構成にしました。
