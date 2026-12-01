@@ -452,7 +452,7 @@ func restoreApplied(ctx context.Context, server *gobgpserver.BgpServer, paths *l
 			return fmt.Errorf("restore BGP peer %s: %w", peer.Address, err)
 		}
 	}
-	if err := restoreAppliedPaths(ctx, paths, &applied); err != nil {
+	if err := restoreAppliedPaths(paths, &applied); err != nil {
 		return err
 	}
 	if err := refreshDynamicPathPolicies(ctx, paths, applied); err != nil {
@@ -510,7 +510,7 @@ func applyAppliedPolicies(ctx context.Context, server *localPathServer, applied 
 	return nil
 }
 
-func restoreAppliedPaths(ctx context.Context, server *localPathServer, applied *bgpdaemon.AppliedConfig) error {
+func restoreAppliedPaths(server *localPathServer, applied *bgpdaemon.AppliedConfig) error {
 	if applied == nil {
 		return nil
 	}

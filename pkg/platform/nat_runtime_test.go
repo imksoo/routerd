@@ -9,7 +9,7 @@ func TestManagedNftablesFile(t *testing.T) {
 		defaults Defaults
 		want     string
 	}{
-		{"linux", Defaults{OS: OSLinux, RuntimeDir: "/run/routerd", NftablesFile: "/usr/local/etc/routerd/nftables.nft"}, "/run/routerd/nat44.nft"},
+		{"linux", Defaults{OS: OSLinux, RuntimeDir: "/run/routerd"}, "/run/routerd/nat44.nft"},
 		{"custom-runtime", Defaults{OS: OSLinux, RuntimeDir: "/tmp/runtime/"}, "/tmp/runtime/nat44.nft"},
 		{"freebsd", Defaults{OS: OSFreeBSD}, ""},
 	} {

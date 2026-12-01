@@ -334,7 +334,7 @@ func (d *dhcpv6Daemon) Run(ctx context.Context) error {
 	if err := d.prepareFilesystem(); err != nil {
 		return err
 	}
-	if err := d.restoreLease(ctx); err != nil {
+	if err := d.restoreLease(); err != nil {
 		fmt.Fprintf(os.Stderr, "restore DHCPv6 lease for %s: %v\n", d.opts.resource, err)
 	}
 	var err error
@@ -461,7 +461,7 @@ func (d *dhcpv6Daemon) nextRetryAt() time.Time {
 	return d.client.NextRetryAt()
 }
 
-func (d *dhcpv6Daemon) restoreLease(ctx context.Context) error {
+func (d *dhcpv6Daemon) restoreLease() error {
 	data, err := os.ReadFile(d.opts.leaseFile)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil

@@ -569,7 +569,7 @@ func safeWireGuardKeyFilePart(value string) string {
 	return value
 }
 
-func freeBSDFirewallLoggerSystemdSpec(spec api.FirewallLogSpec) api.SystemdUnitSpec {
+func freeBSDFirewallLoggerSystemdSpec(spec api.FirewallEventLogSpec) api.SystemdUnitSpec {
 	path := spec.Path
 	if path == "" {
 		path = (platform.Defaults{StateDir: "/var/db/routerd"}).FirewallLogFile()

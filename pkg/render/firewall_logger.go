@@ -9,7 +9,7 @@ import (
 	"github.com/imksoo/routerd/pkg/platform"
 )
 
-func FirewallLoggerSystemdSpec(spec api.FirewallLogSpec) api.SystemdUnitSpec {
+func FirewallLoggerSystemdSpec(spec api.FirewallEventLogSpec) api.SystemdUnitSpec {
 	defaults, _ := platform.Current()
 	path := spec.Path
 	if path == "" {

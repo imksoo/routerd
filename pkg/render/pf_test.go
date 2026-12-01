@@ -50,7 +50,7 @@ func TestPFRenderFirewallAndNAT(t *testing.T) {
 		{
 			TypeMeta: api.TypeMeta{APIVersion: api.FirewallAPIVersion, Kind: "FirewallEventLog"},
 			Metadata: api.ObjectMeta{Name: "default"},
-			Spec:     api.FirewallLogSpec{Enabled: true},
+			Spec:     api.FirewallEventLogSpec{Enabled: true},
 		},
 		{
 			TypeMeta: api.TypeMeta{APIVersion: api.FirewallAPIVersion, Kind: "FirewallRule"},

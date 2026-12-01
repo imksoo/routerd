@@ -23,8 +23,6 @@ type DaemonSource struct {
 	Daemon    daemonapi.DaemonRef
 	Socket    string
 	Publisher Publisher
-	Wait      time.Duration
-	Backoff   time.Duration
 	Replay    bool
 	// PublishTail emits only the newest event observed while the source fast
 	// forwards to a daemon's current cursor.  It is useful for restored daemon
@@ -45,14 +43,6 @@ func (s DaemonSource) Run(ctx context.Context) error {
 	if s.Publisher == nil {
 		return fmt.Errorf("publisher is required")
 	}
-	wait := s.Wait
-	if wait == 0 {
-		wait = 10 * time.Second
-	}
-	backoff := s.Backoff
-	if backoff == 0 {
-		backoff = time.Second
-	}
 	client := httpClientForUnixSocket(s.Socket)
 	var cursor string
 	if !s.Replay {
@@ -70,7 +60,7 @@ func (s DaemonSource) Run(ctx context.Context) error {
 				}
 				break
 			}
-			timer := time.NewTimer(backoff)
+			timer := time.NewTimer(time.Second)
 			select {
 			case <-timer.C:
 			case <-ctx.Done():
@@ -83,9 +73,9 @@ func (s DaemonSource) Run(ctx context.Context) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		next, err := s.poll(ctx, client, cursor, wait)
+		next, err := s.poll(ctx, client, cursor)
 		if err != nil {
-			timer := time.NewTimer(backoff)
+			timer := time.NewTimer(time.Second)
 			select {
 			case <-timer.C:
 				continue
@@ -137,9 +127,9 @@ func (s DaemonSource) fastForward(ctx context.Context, client *http.Client) (str
 	return next, tail, nil
 }
 
-func (s DaemonSource) poll(ctx context.Context, client *http.Client, cursor string, wait time.Duration) (string, error) {
+func (s DaemonSource) poll(ctx context.Context, client *http.Client, cursor string) (string, error) {
 	values := url.Values{}
-	values.Set("wait", wait.String())
+	values.Set("wait", (10 * time.Second).String())
 	if cursor != "" {
 		values.Set("since", cursor)
 	}

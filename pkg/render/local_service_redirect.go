@@ -62,7 +62,7 @@ func nftIPAddressSets(router *api.Router) (map[string]nftIPAddressSet, error) {
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", res.ID(), err)
 		}
-		_, ipv4Addresses, ipv6Addresses, ipv4Enabled, ipv6Enabled, err := renderedIPAddressSetAddresses(spec.Addresses, names)
+		ipv4Addresses, ipv6Addresses, ipv4Enabled, ipv6Enabled, err := renderedIPAddressSetAddresses(spec.Addresses, names)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", res.ID(), err)
 		}
@@ -375,9 +375,8 @@ func normalizedRedirectProtocols(values []string) ([]string, error) {
 	return out, nil
 }
 
-func renderedIPAddressSetAddresses(addresses, names []string) ([]string, []string, []string, bool, bool, error) {
+func renderedIPAddressSetAddresses(addresses, names []string) ([]string, []string, bool, bool, error) {
 	seen := map[string]bool{}
-	var out []string
 	var ipv4 []string
 	var ipv6 []string
 	ipv4Enabled := false
@@ -385,15 +384,14 @@ func renderedIPAddressSetAddresses(addresses, names []string) ([]string, []strin
 	for _, value := range addresses {
 		addr, err := netip.ParseAddr(strings.TrimSpace(value))
 		if err != nil {
-			return nil, nil, nil, false, false, fmt.Errorf("addresses entries must be IP addresses")
+			return nil, nil, false, false, fmt.Errorf("addresses entries must be IP addresses")
 		}
 		addr = addr.Unmap()
 		key := addr.String()
 		if seen[key] {
-			return nil, nil, nil, false, false, fmt.Errorf("addresses duplicate %q", key)
+			return nil, nil, false, false, fmt.Errorf("addresses duplicate %q", key)
 		}
 		seen[key] = true
-		out = append(out, key)
 		if addr.Is4() {
 			ipv4Enabled = true
 			ipv4 = append(ipv4, key)
@@ -405,18 +403,16 @@ func renderedIPAddressSetAddresses(addresses, names []string) ([]string, []strin
 	if len(names) > 0 {
 		ipv4Enabled = true
 		ipv6Enabled = true
-		sort.Strings(out)
 		sort.Strings(ipv4)
 		sort.Strings(ipv6)
-		return out, ipv4, ipv6, ipv4Enabled, ipv6Enabled, nil
+		return ipv4, ipv6, ipv4Enabled, ipv6Enabled, nil
 	}
-	if len(out) == 0 {
-		return nil, nil, nil, false, false, fmt.Errorf("addresses or names must resolve to at least one IP address")
+	if len(ipv4)+len(ipv6) == 0 {
+		return nil, nil, false, false, fmt.Errorf("addresses or names must resolve to at least one IP address")
 	}
-	sort.Strings(out)
 	sort.Strings(ipv4)
 	sort.Strings(ipv6)
-	return out, ipv4, ipv6, ipv4Enabled, ipv6Enabled, nil
+	return ipv4, ipv6, ipv4Enabled, ipv6Enabled, nil
 }
 
 func normalizedAddressSetNames(values []string) ([]string, error) {
