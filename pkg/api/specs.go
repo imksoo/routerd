@@ -537,9 +537,7 @@ type PPPoESessionSpec struct {
 	LCPFailure      int    `yaml:"lcpFailure,omitempty" json:"lcpFailure,omitempty" jsonschema:"minimum=0"`
 	LCPEchoInterval int    `yaml:"lcpEchoInterval,omitempty" json:"lcpEchoInterval,omitempty" jsonschema:"minimum=0"`
 	LCPEchoFailure  int    `yaml:"lcpEchoFailure,omitempty" json:"lcpEchoFailure,omitempty" jsonschema:"minimum=0"`
-	IPv6            bool   `yaml:"ipv6,omitempty" json:"ipv6,omitempty"`
 	Managed         bool   `yaml:"managed,omitempty" json:"managed,omitempty"`
-	SecretEncoding  string `yaml:"secretEncoding,omitempty" json:"secretEncoding,omitempty" jsonschema:"enum=plain"`
 }
 
 type IPv4StaticAddressSpec struct {
@@ -2504,10 +2502,9 @@ type FirewallEventLogSpec struct {
 type FirewallLogSpec = FirewallEventLogSpec
 
 type FirewallLogPolicySpec struct {
-	AcceptSampleRate int  `yaml:"acceptSampleRate,omitempty" json:"acceptSampleRate,omitempty" jsonschema:"minimum=0"`
-	DropSampleRate   int  `yaml:"dropSampleRate,omitempty" json:"dropSampleRate,omitempty" jsonschema:"minimum=0"`
-	CopyRange        int  `yaml:"copyRange,omitempty" json:"copyRange,omitempty" jsonschema:"minimum=0"`
-	Reject           bool `yaml:"reject,omitempty" json:"reject,omitempty"`
+	AcceptSampleRate int `yaml:"acceptSampleRate,omitempty" json:"acceptSampleRate,omitempty" jsonschema:"minimum=0"`
+	DropSampleRate   int `yaml:"dropSampleRate,omitempty" json:"dropSampleRate,omitempty" jsonschema:"minimum=0"`
+	CopyRange        int `yaml:"copyRange,omitempty" json:"copyRange,omitempty" jsonschema:"minimum=0"`
 }
 
 type ClientPolicySpec struct {

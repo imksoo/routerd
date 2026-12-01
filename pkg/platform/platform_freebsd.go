@@ -10,21 +10,11 @@ package platform
 
 func currentDefaults() Defaults {
 	return Defaults{
-		OS:                       OSFreeBSD,
-		PrefixDir:                "/usr/local",
-		BinDir:                   "/usr/local/sbin",
-		SysconfDir:               "/usr/local/etc/routerd",
-		PluginDir:                "/usr/local/libexec/routerd/plugins",
-		RuntimeDir:               "/var/run/routerd",
-		StateDir:                 "/var/db/routerd",
-		RCScriptDir:              "/usr/local/etc/rc.d",
-		DnsmasqConfigFile:        "/usr/local/etc/routerd/dnsmasq.conf",
-		FreeBSDDHCPv6CConfigFile: "/usr/local/etc/dhcp6c.conf",
-		FreeBSDDHCPv6CDUIDFile:   "/var/db/dhcp6c_duid",
-		PPPoEChapSecretsFile:     "/etc/ppp/chap-secrets",
-		PPPoEPapSecretsFile:      "/etc/ppp/pap-secrets",
-		FreeBSDMPD5ConfigFile:    "/usr/local/etc/mpd5/mpd.conf",
-		FreeBSDPFConfigFile:      "/etc/pf.conf",
+		OS:                OSFreeBSD,
+		SysconfDir:        "/usr/local/etc/routerd",
+		RuntimeDir:        "/var/run/routerd",
+		StateDir:          "/var/db/routerd",
+		DnsmasqConfigFile: "/usr/local/etc/routerd/dnsmasq.conf",
 	}
 }
 

@@ -17,10 +17,8 @@ import (
 )
 
 const (
-	EmitAllTrue     = "all_true"
-	EmitAnyTrue     = "any_true"
-	RetractAnyFalse = "any_false"
-	RetractAllFalse = "all_false"
+	EmitAllTrue = "all_true"
+	EmitAnyTrue = "any_true"
 
 	PhaseAsserted  = "Asserted"
 	PhasePending   = "Pending"
@@ -38,11 +36,10 @@ type Store interface {
 }
 
 type Controller struct {
-	Router   *api.Router
-	Bus      *bus.Bus
-	Store    Store
-	Interval time.Duration
-	Logger   *slog.Logger
+	Router *api.Router
+	Bus    *bus.Bus
+	Store  Store
+	Logger *slog.Logger
 
 	mu    sync.Mutex
 	state map[string]*derivedState
@@ -61,10 +58,6 @@ func (c *Controller) Start(ctx context.Context) {
 	if c.Router == nil || c.Bus == nil || c.Store == nil {
 		return
 	}
-	interval := c.Interval
-	if interval == 0 {
-		interval = 5 * time.Second
-	}
 	ch, _ := c.Bus.Subscribe(ctx, bus.Subscription{Topics: []string{"routerd.**"}}, 64)
 	go func() {
 		defer func() {
@@ -74,7 +67,7 @@ func (c *Controller) Start(ctx context.Context) {
 				c.cancelPending(state)
 			}
 		}()
-		ticker := time.NewTicker(interval)
+		ticker := time.NewTicker(5 * time.Second)
 		defer ticker.Stop()
 		c.reconcileLogged(ctx, false)
 		for {

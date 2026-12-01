@@ -5,7 +5,6 @@
 package main
 
 import (
-	"context"
 	"encoding/binary"
 	"testing"
 	"time"
@@ -29,7 +28,7 @@ func TestLibNDPIBackendClassifiesTLSPacket(t *testing.T) {
 		0x50, 0x18, 0, 0, 0, 0, 0, 0,
 	}, payload...)
 	binary.BigEndian.PutUint16(packet[2:4], uint16(len(packet)))
-	got := agent.Observe(context.Background(), dpi.ClassifyRequest{Packet: packet}, time.Unix(100, 0))
+	got := agent.Observe(dpi.ClassifyRequest{Packet: packet}, time.Unix(100, 0))
 	if got.Engine != "ndpi-agent" || got.Source != "ndpi-agent" {
 		t.Fatalf("classification source = %+v", got)
 	}

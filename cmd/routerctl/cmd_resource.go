@@ -15,7 +15,6 @@ import (
 
 	"github.com/imksoo/routerd/pkg/api"
 	"github.com/imksoo/routerd/pkg/controlapi"
-	"github.com/imksoo/routerd/pkg/resource"
 	routerstate "github.com/imksoo/routerd/pkg/state"
 )
 
@@ -25,7 +24,6 @@ type showResource struct {
 	Name       string              `json:"name" yaml:"name"`
 	Spec       any                 `json:"spec,omitempty" yaml:"spec,omitempty"`
 	Observed   map[string]any      `json:"observed,omitempty" yaml:"observed,omitempty"`
-	Ledger     []resource.Artifact `json:"ledger,omitempty" yaml:"ledger,omitempty"`
 	State      map[string]any      `json:"state,omitempty" yaml:"state,omitempty"`
 	Events     []routerstate.Event `json:"events,omitempty" yaml:"events,omitempty"`
 }
@@ -379,7 +377,7 @@ func writeResourceViewDescribe(stdout io.Writer, row controlapi.ResourceView) er
 		State:      row.Status,
 		Events:     row.Events,
 	}
-	return writeDescribe(stdout, show, nil)
+	return writeDescribe(stdout, show)
 }
 
 func writeLedgerReportTable(stdout io.Writer, report controlapi.LedgerReport) error {

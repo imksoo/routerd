@@ -177,8 +177,8 @@ func (c Controller) sessions() ([]session, map[string][]session, error) {
 				Address:    endpoint.Address,
 				LocalAddr:  endpoint.LocalAddr,
 				Interface:  ifName,
-				MinRxMS:    bfdDurationMS(spec.MinRx, spec.Profile, true),
-				MinTxMS:    bfdDurationMS(spec.MinTx, spec.Profile, false),
+				MinRxMS:    bfdDurationMS(spec.MinRx, spec.Profile),
+				MinTxMS:    bfdDurationMS(spec.MinTx, spec.Profile),
 				Multiplier: bfdMultiplier(spec),
 			}
 			out = append(out, s)
@@ -325,7 +325,7 @@ func cleanEndpoints(values []string, localAddr string) []bfdPeerEndpoint {
 	return out
 }
 
-func bfdDurationMS(value, profile string, rx bool) int {
+func bfdDurationMS(value, profile string) int {
 	value = strings.TrimSpace(value)
 	if value != "" {
 		if d, err := time.ParseDuration(value); err == nil {
@@ -338,7 +338,6 @@ func bfdDurationMS(value, profile string, rx bool) int {
 	case "normal":
 		return 500
 	default:
-		_ = rx
 		return 300
 	}
 }

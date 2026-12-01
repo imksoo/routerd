@@ -73,7 +73,7 @@ func buildStatusTransition(apiVersion, kind, name string, current, next map[stri
 		TypeMeta: daemonapi.TypeMeta{APIVersion: daemonapi.APIVersion, Kind: daemonapi.KindDaemonEvent},
 		Daemon:   daemonapi.DaemonRef{Name: "routerd", Kind: "routerd", Instance: "store"},
 		Type:     "routerd.resource.status.changed",
-		Severity: statusChangedEventSeverity(apiVersion, kind, current, next, changedFields),
+		Severity: statusChangedEventSeverity(kind, current, next, changedFields),
 	}
 	event.Resource = &daemonapi.ResourceRef{APIVersion: apiVersion, Kind: kind, Name: name}
 	event.Attributes = map[string]string{"phase": fmt.Sprint(next["phase"]), "previousPhase": fmt.Sprint(current["phase"]), "changedFields": strings.Join(changedFields, ",")}

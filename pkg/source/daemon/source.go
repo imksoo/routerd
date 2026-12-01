@@ -36,7 +36,6 @@ type DaemonSource struct {
 type EventsResponse struct {
 	Cursor string                  `json:"cursor,omitempty"`
 	Events []daemonapi.DaemonEvent `json:"events"`
-	More   bool                    `json:"more,omitempty"`
 }
 
 func (s DaemonSource) Run(ctx context.Context) error {
@@ -84,7 +83,7 @@ func (s DaemonSource) Run(ctx context.Context) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		next, err := s.poll(ctx, client, cursor, wait, true)
+		next, err := s.poll(ctx, client, cursor, wait)
 		if err != nil {
 			timer := time.NewTimer(backoff)
 			select {
@@ -138,7 +137,7 @@ func (s DaemonSource) fastForward(ctx context.Context, client *http.Client) (str
 	return next, tail, nil
 }
 
-func (s DaemonSource) poll(ctx context.Context, client *http.Client, cursor string, wait time.Duration, publish bool) (string, error) {
+func (s DaemonSource) poll(ctx context.Context, client *http.Client, cursor string, wait time.Duration) (string, error) {
 	values := url.Values{}
 	values.Set("wait", wait.String())
 	if cursor != "" {
@@ -165,10 +164,8 @@ func (s DaemonSource) poll(ctx context.Context, client *http.Client, cursor stri
 		if event.Daemon.Name == "" {
 			event.Daemon = s.Daemon
 		}
-		if publish {
-			if err := s.Publisher.Publish(ctx, event); err != nil {
-				return next, err
-			}
+		if err := s.Publisher.Publish(ctx, event); err != nil {
+			return next, err
 		}
 		if event.Cursor != "" {
 			next = event.Cursor

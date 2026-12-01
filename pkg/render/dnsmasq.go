@@ -66,11 +66,7 @@ func ExcludeReservedIPv4StickyHosts(hosts []DHCPStickyHost, reservations []api.D
 
 func DnsmasqConfig(router *api.Router, runtime DnsmasqRuntime) ([]byte, []string, error) {
 	var warnings []string
-	aliases, staticIPv4, delegatedIPv6, selfPolicies, err := dnsmasqInputs(router)
-	if err != nil {
-		return nil, nil, err
-	}
-	raMTUByScope, err := pathMTURAByScope(router)
+	aliases, staticIPv4, delegatedIPv6, err := dnsmasqInputs(router)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -143,8 +139,6 @@ func DnsmasqConfig(router *api.Router, runtime DnsmasqRuntime) ([]byte, []string
 			return nil, warnings, fmt.Errorf("%s references delegated address with empty ifname", res.ID())
 		}
 	}
-	v6Delegated = nil
-
 	var buf bytes.Buffer
 	leaseFile := strings.TrimSpace(runtime.LeaseFile)
 	if leaseFile == "" {
@@ -172,20 +166,6 @@ func DnsmasqConfig(router *api.Router, runtime DnsmasqRuntime) ([]byte, []string
 		}
 		renderedScopes = append(renderedScopes, ifname)
 	}
-	for _, res := range v6Delegated {
-		spec, err := res.DHCPv6ServerSpec()
-		if err != nil {
-			return nil, warnings, err
-		}
-		delegated := delegatedIPv6[spec.DelegatedAddress]
-		if len(spec.ListenInterfaces) > 0 && !serverListensOn(spec.ListenInterfaces, delegated.Interface) {
-			return nil, warnings, fmt.Errorf("%s delegatedAddress interface %q is not listed in spec.listenInterfaces", res.ID(), delegated.Interface)
-		}
-		if delegated.IfName == "" {
-			return nil, warnings, fmt.Errorf("%s references delegated address with empty ifname", res.ID())
-		}
-		renderedScopes = append(renderedScopes, delegated.IfName)
-	}
 	renderedScopes = append(renderedScopes, directDnsmasqIfnames(router, aliases)...)
 	buf.WriteString("bind-dynamic\n")
 	for _, ifname := range DnsmasqIPv4OnlyInterfaces(router, aliases) {
@@ -196,9 +176,6 @@ func DnsmasqConfig(router *api.Router, runtime DnsmasqRuntime) ([]byte, []string
 	}
 	for _, ifname := range dnsmasqExcludedInterfaces(aliases, renderedScopes) {
 		buf.WriteString("except-interface=" + ifname + "\n")
-	}
-	if len(v6Delegated) > 0 {
-		buf.WriteString("enable-ra\n")
 	}
 	if err := writeDirectDnsmasqLANService(&buf, router, aliases, staticIPv4, delegatedIPv6); err != nil {
 		return nil, warnings, err
@@ -258,41 +235,6 @@ func DnsmasqConfig(router *api.Router, runtime DnsmasqRuntime) ([]byte, []string
 		}
 		_ = ifname
 	}
-	for _, res := range v6Delegated {
-		spec, err := res.DHCPv6ServerSpec()
-		if err != nil {
-			return nil, warnings, err
-		}
-		delegated := delegatedIPv6[spec.DelegatedAddress]
-		leaseTime := defaultString(spec.LeaseTime, "12h")
-		tag := sanitizeDnsmasqTag(res.Metadata.Name)
-		mode := defaultString(spec.Mode, "stateless")
-		raMode := "ra-stateless"
-		if mode == "ra-only" {
-			raMode = "ra-only"
-		}
-		buf.WriteString("\n")
-		buf.WriteString(fmt.Sprintf("dhcp-range=set:%s,::,constructor:%s,%s,64,%s\n", tag, delegated.IfName, raMode, leaseTime))
-		raMTU := raMTUByScope[res.Metadata.Name]
-		switch {
-		case raMTU != 0 && !spec.DefaultRoute:
-			buf.WriteString(fmt.Sprintf("ra-param=%s,mtu:%d,0,0\n", delegated.IfName, raMTU))
-		case raMTU != 0:
-			buf.WriteString(fmt.Sprintf("ra-param=%s,mtu:%d,0\n", delegated.IfName, raMTU))
-		case !spec.DefaultRoute:
-			buf.WriteString(fmt.Sprintf("ra-param=%s,0,0\n", delegated.IfName))
-		}
-		dnsServers, err := dnsmasqIPv6DNSServers(spec, delegated, selfPolicies[spec.SelfAddressPolicy], aliases, delegatedIPv6)
-		if err != nil {
-			return nil, warnings, fmt.Errorf("%s: %w", res.ID(), err)
-		}
-		if len(dnsServers) == 0 {
-			buf.WriteString(fmt.Sprintf("dhcp-option=tag:%s,option6:dns-server\n", tag))
-		} else {
-			buf.WriteString(fmt.Sprintf("dhcp-option=tag:%s,option6:dns-server,%s\n", tag, strings.Join(wrapIPv6Servers(dnsServers), ",")))
-		}
-	}
-
 	return buf.Bytes(), warnings, nil
 }
 
@@ -756,22 +698,19 @@ run_rc_command "$1"
 }
 
 type delegatedIPv6Address struct {
-	Interface     string
-	IfName        string
-	AddressSuffix string
+	IfName string
 }
 
-func dnsmasqInputs(router *api.Router) (map[string]string, map[string]netip.Prefix, map[string]delegatedIPv6Address, map[string]api.SelfAddressPolicySpec, error) {
+func dnsmasqInputs(router *api.Router) (map[string]string, map[string]netip.Prefix, map[string]delegatedIPv6Address, error) {
 	aliases := map[string]string{}
 	staticIPv4 := map[string]netip.Prefix{}
 	delegatedIPv6 := map[string]delegatedIPv6Address{}
-	selfPolicies := map[string]api.SelfAddressPolicySpec{}
 	for _, res := range router.Spec.Resources {
 		switch res.Kind {
 		case "Interface":
 			spec, err := res.InterfaceSpec()
 			if err != nil {
-				return nil, nil, nil, nil, err
+				return nil, nil, nil, err
 			}
 			aliases[res.Metadata.Name] = spec.IfName
 		}
@@ -781,29 +720,23 @@ func dnsmasqInputs(router *api.Router) (map[string]string, map[string]netip.Pref
 		case "IPv4StaticAddress":
 			spec, err := res.IPv4StaticAddressSpec()
 			if err != nil {
-				return nil, nil, nil, nil, err
+				return nil, nil, nil, err
 			}
 			prefix, err := netip.ParsePrefix(spec.Address)
 			if err != nil {
-				return nil, nil, nil, nil, err
+				return nil, nil, nil, err
 			}
 			staticIPv4[spec.Interface] = prefix
 			staticIPv4[res.Metadata.Name] = prefix
 		case "IPv6DelegatedAddress":
 			spec, err := res.IPv6DelegatedAddressSpec()
 			if err != nil {
-				return nil, nil, nil, nil, err
+				return nil, nil, nil, err
 			}
-			delegatedIPv6[res.Metadata.Name] = delegatedIPv6Address{Interface: spec.Interface, IfName: aliases[spec.Interface], AddressSuffix: spec.AddressSuffix}
-		case "SelfAddressPolicy":
-			spec, err := res.SelfAddressPolicySpec()
-			if err != nil {
-				return nil, nil, nil, nil, err
-			}
-			selfPolicies[res.Metadata.Name] = spec
+			delegatedIPv6[res.Metadata.Name] = delegatedIPv6Address{IfName: aliases[spec.Interface]}
 		}
 	}
-	return aliases, staticIPv4, delegatedIPv6, selfPolicies, nil
+	return aliases, staticIPv4, delegatedIPv6, nil
 }
 
 func dnsmasqExcludedInterfaces(aliases map[string]string, renderedScopes []string) []string {
@@ -884,74 +817,6 @@ func dnsmasqDHCPv4Option(option api.DHCPv4OptionSpec) string {
 	return key + "," + option.Value
 }
 
-func dnsmasqIPv6DNSServers(spec api.DHCPv6ServerSpec, delegated delegatedIPv6Address, policy api.SelfAddressPolicySpec, aliases map[string]string, delegatedAddresses map[string]delegatedIPv6Address) ([]string, error) {
-	switch defaultString(spec.DNSSource, "self") {
-	case "self":
-		return selectIPv6SelfAddress(defaultIPv6SelfAddressPolicy(spec, delegated, policy), delegatedAddresses, aliases)
-	case "static":
-		return spec.DNSServers, nil
-	case "none":
-		return nil, nil
-	default:
-		return nil, fmt.Errorf("unsupported dnsSource %q", spec.DNSSource)
-	}
-}
-
-func defaultIPv6SelfAddressPolicy(spec api.DHCPv6ServerSpec, delegated delegatedIPv6Address, policy api.SelfAddressPolicySpec) api.SelfAddressPolicySpec {
-	if spec.SelfAddressPolicy != "" {
-		return policy
-	}
-	return api.SelfAddressPolicySpec{
-		AddressFamily: "ipv6",
-		Candidates: []api.SelfAddressPolicyCandidate{
-			{Source: "delegatedAddress", DelegatedAddress: spec.DelegatedAddress, AddressSuffix: delegated.AddressSuffix},
-			{Source: "interfaceAddress", Interface: delegated.Interface, MatchSuffix: delegated.AddressSuffix},
-			{Source: "interfaceAddress", Interface: delegated.Interface, Ordinal: 1},
-		},
-	}
-}
-
-func selectIPv6SelfAddress(policy api.SelfAddressPolicySpec, delegatedAddresses map[string]delegatedIPv6Address, aliases map[string]string) ([]string, error) {
-	var errs []string
-	for _, candidate := range policy.Candidates {
-		address, err := selectIPv6SelfAddressCandidate(candidate, delegatedAddresses, aliases)
-		if err == nil {
-			return []string{address}, nil
-		}
-		errs = append(errs, err.Error())
-	}
-	return nil, fmt.Errorf("no IPv6 self address selected: %s", strings.Join(errs, "; "))
-}
-
-func selectIPv6SelfAddressCandidate(candidate api.SelfAddressPolicyCandidate, delegatedAddresses map[string]delegatedIPv6Address, aliases map[string]string) (string, error) {
-	switch candidate.Source {
-	case "delegatedAddress":
-		delegated := delegatedAddresses[candidate.DelegatedAddress]
-		if delegated.IfName == "" {
-			return "", fmt.Errorf("delegated address %q is not available", candidate.DelegatedAddress)
-		}
-		suffix := defaultString(candidate.AddressSuffix, delegated.AddressSuffix)
-		return "", fmt.Errorf("derive %s%s: observed runtime data not available", candidate.DelegatedAddress, suffix)
-	case "interfaceAddress":
-		ifname := aliases[candidate.Interface]
-		if ifname == "" {
-			return "", fmt.Errorf("interface %q is not available", candidate.Interface)
-		}
-		if candidate.MatchSuffix != "" {
-			return "", fmt.Errorf("no IPv6 address on %s matches suffix %s", ifname, candidate.MatchSuffix)
-		}
-		ordinal := candidate.Ordinal
-		if ordinal == 0 {
-			ordinal = 1
-		}
-		return "", fmt.Errorf("IPv6 address ordinal %d is outside available address count 0 on %s", ordinal, ifname)
-	case "static":
-		return candidate.Address, nil
-	default:
-		return "", fmt.Errorf("unsupported self address source %q", candidate.Source)
-	}
-}
-
 func ipv4Netmask(bits int) (string, error) {
 	if bits < 0 || bits > 32 {
 		return "", fmt.Errorf("%d", bits)
@@ -983,14 +848,6 @@ func filterIPv4Strings(values []string) []string {
 		}
 	}
 	return uniqueStrings(out)
-}
-
-func wrapIPv6Servers(values []string) []string {
-	out := make([]string, 0, len(values))
-	for _, value := range values {
-		out = append(out, "["+value+"]")
-	}
-	return out
 }
 
 func uniqueStrings(values []string) []string {

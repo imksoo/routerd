@@ -14,10 +14,9 @@ import (
 )
 
 type dhcpv4ProfileLeaseScope struct {
-	server string
-	match  api.DHCPv4ServerScopeMatchSpec
-	start  netip.Addr
-	end    netip.Addr
+	match api.DHCPv4ServerScopeMatchSpec
+	start netip.Addr
+	end   netip.Addr
 }
 
 // pruneDHCPv4ProfileMismatchedLeases removes only dynamic leases whose MAC now
@@ -134,7 +133,7 @@ func dhcpv4ProfileLeaseScopes(router *api.Router) ([]dhcpv4ProfileLeaseScope, ma
 			if startErr != nil || endErr != nil || !start.Is4() || !end.Is4() {
 				continue
 			}
-			scopes = append(scopes, dhcpv4ProfileLeaseScope{server: resource.Metadata.Name, match: scope.Match, start: start, end: end})
+			scopes = append(scopes, dhcpv4ProfileLeaseScope{match: scope.Match, start: start, end: end})
 		}
 	}
 	return scopes, reserved

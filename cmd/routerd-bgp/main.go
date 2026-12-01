@@ -121,22 +121,15 @@ func run(args []string) error {
 // after the deadline is safe here: process exit closes the remaining sockets,
 // and the next daemon start removes its owned Unix sockets before listening.
 func stopBGPDaemon(control *http.Server, server *gobgpserver.BgpServer, logger *slog.Logger) {
-	if control != nil {
-		controlCtx, cancel := context.WithTimeout(context.Background(), defaultControlShutdownTimeout)
-		err := control.Shutdown(controlCtx)
-		cancel()
-		if err != nil {
-			if logger != nil {
-				logger.Warn("routerd-bgp control socket did not drain before shutdown deadline", "error", err)
-			}
-			// Shutdown leaves active requests alive on a deadline.  Close makes
-			// the stop boundary explicit rather than carrying those requests into
-			// the remaining BGP shutdown window.
-			_ = control.Close()
-		}
-	}
-	if server == nil {
-		return
+	controlCtx, cancel := context.WithTimeout(context.Background(), defaultControlShutdownTimeout)
+	err := control.Shutdown(controlCtx)
+	cancel()
+	if err != nil {
+		logger.Warn("routerd-bgp control socket did not drain before shutdown deadline", "error", err)
+		// Shutdown leaves active requests alive on a deadline.  Close makes
+		// the stop boundary explicit rather than carrying those requests into
+		// the remaining BGP shutdown window.
+		_ = control.Close()
 	}
 	done := make(chan struct{})
 	go func() {
@@ -148,9 +141,7 @@ func stopBGPDaemon(control *http.Server, server *gobgpserver.BgpServer, logger *
 	select {
 	case <-done:
 	case <-timer.C:
-		if logger != nil {
-			logger.Warn("routerd-bgp GoBGP shutdown exceeded deadline; exiting process", "timeout", defaultBGPShutdownTimeout)
-		}
+		logger.Warn("routerd-bgp GoBGP shutdown exceeded deadline; exiting process", "timeout", defaultBGPShutdownTimeout)
 	}
 }
 
@@ -161,7 +152,7 @@ type localPathServer struct {
 	*gobgpserver.BgpServer
 }
 
-func (s *localPathServer) AddPath(_ context.Context, req *gobgpapi.AddPathRequest) (*gobgpapi.AddPathResponse, error) {
+func (s *localPathServer) AddPath(req *gobgpapi.AddPathRequest) (*gobgpapi.AddPathResponse, error) {
 	path, err := nativePath(req.GetPath())
 	if err != nil {
 		return nil, err
@@ -183,7 +174,7 @@ func (s *localPathServer) AddPath(_ context.Context, req *gobgpapi.AddPathReques
 	return &gobgpapi.AddPathResponse{Uuid: id}, results[0].Error
 }
 
-func (s *localPathServer) DeletePath(_ context.Context, req *gobgpapi.DeletePathRequest) error {
+func (s *localPathServer) DeletePath(req *gobgpapi.DeletePathRequest) error {
 	request := gobgpapiutil.DeletePathRequest{VRFID: req.GetVrfId()}
 	switch {
 	case len(req.GetUuid()) > 0:
@@ -529,7 +520,7 @@ func restoreAppliedPaths(ctx context.Context, server *localPathServer, applied *
 		if err != nil {
 			return fmt.Errorf("restore BGP path %s/%s: %w", appliedPath.Source, appliedPath.Prefix, err)
 		}
-		resp, err := server.AddPath(ctx, &gobgpapi.AddPathRequest{TableType: gobgpapi.TableType_TABLE_TYPE_GLOBAL, Path: path})
+		resp, err := server.AddPath(&gobgpapi.AddPathRequest{TableType: gobgpapi.TableType_TABLE_TYPE_GLOBAL, Path: path})
 		if err != nil {
 			return fmt.Errorf("restore BGP path %s/%s: %w", appliedPath.Source, appliedPath.Prefix, err)
 		}
@@ -1027,7 +1018,7 @@ func upsertDynamicPath(ctx context.Context, server *localPathServer, statePath s
 			return applied, &applied.Paths[i], nil
 		}
 		if uuid, err := bgpdaemon.DecodeUUID(existing.UUID); err == nil && len(uuid) > 0 {
-			if err := server.DeletePath(ctx, &gobgpapi.DeletePathRequest{TableType: gobgpapi.TableType_TABLE_TYPE_GLOBAL, Uuid: uuid}); err != nil {
+			if err := server.DeletePath(&gobgpapi.DeletePathRequest{TableType: gobgpapi.TableType_TABLE_TYPE_GLOBAL, Uuid: uuid}); err != nil {
 				if !isMissingGoBGPPath(err) {
 					return bgpdaemon.AppliedConfig{}, nil, err
 				}
@@ -1040,7 +1031,7 @@ func upsertDynamicPath(ctx context.Context, server *localPathServer, statePath s
 	if err != nil {
 		return bgpdaemon.AppliedConfig{}, nil, err
 	}
-	resp, err := server.AddPath(ctx, &gobgpapi.AddPathRequest{TableType: gobgpapi.TableType_TABLE_TYPE_GLOBAL, Path: reqPath})
+	resp, err := server.AddPath(&gobgpapi.AddPathRequest{TableType: gobgpapi.TableType_TABLE_TYPE_GLOBAL, Path: reqPath})
 	if err != nil {
 		return bgpdaemon.AppliedConfig{}, nil, err
 	}
@@ -1088,7 +1079,7 @@ func deleteDynamicPath(ctx context.Context, server *localPathServer, statePath s
 			continue
 		}
 		if uuid, err := bgpdaemon.DecodeUUID(existing.UUID); err == nil && len(uuid) > 0 {
-			if err := server.DeletePath(ctx, &gobgpapi.DeletePathRequest{TableType: gobgpapi.TableType_TABLE_TYPE_GLOBAL, Uuid: uuid}); err != nil {
+			if err := server.DeletePath(&gobgpapi.DeletePathRequest{TableType: gobgpapi.TableType_TABLE_TYPE_GLOBAL, Uuid: uuid}); err != nil {
 				if !isMissingGoBGPPath(err) {
 					return bgpdaemon.AppliedConfig{}, err
 				}

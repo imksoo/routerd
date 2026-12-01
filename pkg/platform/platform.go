@@ -24,24 +24,12 @@ const (
 type Defaults struct {
 	OS OS
 
-	// PrefixDir is the install prefix used by source builds.
-	PrefixDir string
-	// BinDir holds routerd and routerctl binaries.
-	BinDir string
 	// SysconfDir holds router.yaml and rendered configuration.
 	SysconfDir string
-	// PluginDir holds trusted local plugins.
-	PluginDir string
 	// RuntimeDir holds runtime sockets, status files, and pid files.
 	RuntimeDir string
 	// StateDir holds persistent state.
 	StateDir string
-	// SystemdUnitDir is where the routerd systemd unit is installed
-	// on Linux. Empty on platforms that do not use systemd.
-	SystemdUnitDir string
-	// RCScriptDir is where the FreeBSD rc.d script is installed.
-	// Empty on platforms that do not use rc.d.
-	RCScriptDir string
 	// NetworkdDropinDir is the systemd-networkd drop-in directory.
 	// Empty on platforms without systemd-networkd.
 	NetworkdDropinDir string
@@ -54,26 +42,9 @@ type Defaults struct {
 
 	// DnsmasqConfigFile is the routerd-managed dnsmasq config.
 	DnsmasqConfigFile string
-	// FreeBSDDHCPv6CConfigFile is the dhcp6c.conf path on FreeBSD.
-	FreeBSDDHCPv6CConfigFile string
-	// FreeBSDDHCPv6CDUIDFile is the KAME dhcp6c client DUID file on FreeBSD.
-	FreeBSDDHCPv6CDUIDFile string
 	// NftablesFile is the routerd-managed nftables ruleset path.
 	// Empty on platforms without nftables.
 	NftablesFile string
-	// DefaultRouteNftablesFile is the nftables ruleset for the IPv4
-	// default-route policy.
-	DefaultRouteNftablesFile string
-
-	// PPPoEChapSecretsFile is the system-wide PPP CHAP secrets file.
-	PPPoEChapSecretsFile string
-	// PPPoEPapSecretsFile is the system-wide PPP PAP secrets file.
-	PPPoEPapSecretsFile string
-	// FreeBSDMPD5ConfigFile is the mpd5 configuration file used for
-	// FreeBSD PPPoE sessions.
-	FreeBSDMPD5ConfigFile string
-	// FreeBSDPFConfigFile is the pf.conf path on FreeBSD.
-	FreeBSDPFConfigFile string
 }
 
 // Features describes which host integrations the current platform
@@ -82,20 +53,12 @@ type Defaults struct {
 type Features struct {
 	// HasSystemd indicates that systemctl is the service manager.
 	HasSystemd bool
-	// HasNetplan indicates the host uses netplan for interface config.
-	HasNetplan bool
-	// HasSystemdNetworkd indicates the host uses systemd-networkd.
-	HasSystemdNetworkd bool
 	// HasSystemdTimesyncd indicates the host uses systemd-timesyncd.
 	HasSystemdTimesyncd bool
-	// HasNftables indicates nftables is available for firewall/NAT.
-	HasNftables bool
 	// HasPF indicates the BSD pf packet filter is available.
 	HasPF bool
 	// HasIproute2 indicates the iproute2 toolchain (ip, ss, etc.).
 	HasIproute2 bool
-	// HasResolvectl indicates systemd-resolved is available.
-	HasResolvectl bool
 	// HasRCD indicates the FreeBSD rc.d service framework.
 	HasRCD bool
 }

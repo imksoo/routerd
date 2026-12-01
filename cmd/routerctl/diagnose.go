@@ -45,7 +45,7 @@ type diagnoseCommandCheck struct {
 	ExitCode int    `json:"exitCode" yaml:"exitCode"`
 }
 
-func parseDiagnoseOptions(name string, args []string, helpOutput io.Writer) (diagnoseOptions, error) {
+func parseDiagnoseOptions(args []string, helpOutput io.Writer) (diagnoseOptions, error) {
 	opts := diagnoseOptions{
 		Output:     "table",
 		ConfigPath: defaultConfigPath(),
@@ -53,49 +53,23 @@ func parseDiagnoseOptions(name string, args []string, helpOutput io.Writer) (dia
 		Host:       true,
 		Timeout:    5 * time.Second,
 	}
-	fs := flag.NewFlagSet(name, flag.ContinueOnError)
+	fs := flag.NewFlagSet("doctor", flag.ContinueOnError)
 	if helpOutput == nil {
 		helpOutput = io.Discard
 	}
 	fs.SetOutput(helpOutput)
 	fs.Usage = func() {
-		var summary, examples string
-		switch name {
-		case "diagnose egress":
-			summary = "EgressRoutePolicy + HealthCheck + IPv4Route + NAT44Rule の status を集約し、\n" +
-				"--host が有効なら ip route / nft / conntrack コマンドも実行して結果を表示する。\n" +
-				"位置引数: [policy] (EgressRoutePolicy 名。省略時は全 policy 対象)"
-			examples = "routerctl doctor --probe egress\n" +
-				"routerctl doctor --probe egress ipv4-default -o json\n" +
-				"routerctl doctor --probe egress --no-host -o yaml"
-		case "diagnose dns":
-			summary = "DNSResolver の status を集約し、--host が有効なら dig で実 query を投げて確認する。\n" +
-				"位置引数: [resolver] (DNSResolver 名。省略時は全 resolver 対象)"
-			examples = "routerctl doctor --probe dns\n" +
-				"routerctl doctor --probe dns lan --name example.com,routerd.io\n" +
-				"routerctl doctor --probe dns --no-host -o json"
-		case "diagnose lan-client":
-			summary = "LAN client に対して ping / ip neigh / conntrack で疎通と NAT を確認する。\n" +
-				"位置引数: <ip> (LAN client IP, 必須)"
-			examples = "routerctl doctor --probe lan-client 192.168.1.10\n" +
-				"routerctl doctor --probe lan-client 192.168.1.10 --no-host\n" +
-				"routerctl doctor --probe lan-client 192.168.1.10 -o json"
-		case "doctor":
-			summary = "routerd の各 area (" + strings.Join(doctorAreas, "/") + ") の\n" +
-				"健全性チェックをまとめて実行する。\n" +
-				"--incident を付けると host ダンプ(診断コマンド出力/イベント/オブジェクトステータス/プラグイン実行履歴)を付加する。\n" +
-				"--remediation-plan を付けると federation SLO 違反に対する修復アクション計画を生成する(実行はしない)。\n" +
-				"位置引数: [area] (省略時は全 area)。--probe は control API 経由の対象別 probe を実行する。"
-			examples = "routerctl doctor\n" +
-				"routerctl doctor wan\n" +
-				"routerctl doctor --incident\n" +
-				"routerctl doctor federation --remediation-plan -o json\n" +
-				"routerctl doctor --probe egress ipv4-default\n" +
-				"routerctl doctor --probe dns -o json"
-		default:
-			summary = "routerd の resource 状態と host 実情を突き合わせて診断する。"
-			examples = "routerctl " + name + " --help"
-		}
+		summary := "routerd の各 area (" + strings.Join(doctorAreas, "/") + ") の\n" +
+			"健全性チェックをまとめて実行する。\n" +
+			"--incident を付けると host ダンプ(診断コマンド出力/イベント/オブジェクトステータス/プラグイン実行履歴)を付加する。\n" +
+			"--remediation-plan を付けると federation SLO 違反に対する修復アクション計画を生成する(実行はしない)。\n" +
+			"位置引数: [area] (省略時は全 area)。--probe は control API 経由の対象別 probe を実行する。"
+		examples := "routerctl doctor\n" +
+			"routerctl doctor wan\n" +
+			"routerctl doctor --incident\n" +
+			"routerctl doctor federation --remediation-plan -o json\n" +
+			"routerctl doctor --probe egress ipv4-default\n" +
+			"routerctl doctor --probe dns -o json"
 		printSubcommandHelp(fs, summary, examples)
 	}
 	fs.StringVar(&opts.Output, "o", opts.Output, "output format: table, json, yaml")

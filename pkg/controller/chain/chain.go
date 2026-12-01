@@ -290,7 +290,7 @@ func suppressStatusChangedEvent(apiVersion, kind string, current, next map[strin
 	return mobilitycontroller.PoolObservationRefreshOnly(current, next, fields)
 }
 
-func statusChangedEventSeverity(apiVersion, kind string, current, next map[string]any, fields []string) string {
+func statusChangedEventSeverity(kind string, current, next map[string]any, fields []string) string {
 	if eventStateAbnormal(fmt.Sprint(next["phase"])) || eventStateAbnormal(fmt.Sprint(next["health"])) {
 		return daemonapi.SeverityInfo
 	}

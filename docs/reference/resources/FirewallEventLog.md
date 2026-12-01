@@ -26,7 +26,6 @@ This is explanatory notation, not YAML to copy. Unbracketed fields are required 
         [ acceptSampleRate: <integer> ]
         [ copyRange: <integer> ]
         [ dropSampleRate: <integer> ]
-        [ reject: <boolean> ]
     ]
     [ nflogGroup: <integer> ]
     [ path: <string> ]
@@ -45,7 +44,6 @@ Required children of optional objects apply only when their parent is used. Othe
 | `spec.log.acceptSampleRate` | *Optional* | integer; minimum=0 | Default 0 disables extra implicit-accept logging. On nftables, positive N logs approximately 1/N of eligible packets (1 logs all). PF uses a positive value only as an enable switch, not a 1/N sampler. Explicit FirewallRule.log is separate. |
 | `spec.log.dropSampleRate` | *Optional* | integer; minimum=0 | Default 0; nftables rates 0/1 log all already-enabled implicit deny logs, positive N>1 samples approximately 1/N. This does not itself enable FirewallPolicy.logDeny. PF does not use this sampling value. |
 | `spec.log.copyRange` | *Optional* | integer; minimum=0 | Nonnegative NFLOG snaplen in bytes; default 0 omits the nftables snaplen argument. Positive values cap copied packet bytes. Not applied by the PF renderer. |
-| `spec.log.reject` | *Optional* | boolean | Default false; decoded but not read by the current renderer or collector. It does not change a rule verdict or turn on reject logging. |
 
 Implementation: [pkg/api/specs.go](https://github.com/imksoo/routerd/blob/main/pkg/api/specs.go) · [pkg/config/validate_firewall.go](https://github.com/imksoo/routerd/blob/main/pkg/config/validate_firewall.go) · [pkg/config/validate.go](https://github.com/imksoo/routerd/blob/main/pkg/config/validate.go) · [pkg/render/nftables.go](https://github.com/imksoo/routerd/blob/main/pkg/render/nftables.go) · [pkg/render/pf.go](https://github.com/imksoo/routerd/blob/main/pkg/render/pf.go) · [pkg/render/firewall_logger.go](https://github.com/imksoo/routerd/blob/main/pkg/render/firewall_logger.go) · [pkg/render/freebsd_rcd.go](https://github.com/imksoo/routerd/blob/main/pkg/render/freebsd_rcd.go) · [pkg/render/dpi_systemd.go](https://github.com/imksoo/routerd/blob/main/pkg/render/dpi_systemd.go) · [pkg/controller/chain/system.go](https://github.com/imksoo/routerd/blob/main/pkg/controller/chain/system.go) · [pkg/controller/chain/logretention.go](https://github.com/imksoo/routerd/blob/main/pkg/controller/chain/logretention.go) · [pkg/platform/platform.go](https://github.com/imksoo/routerd/blob/main/pkg/platform/platform.go)
 
@@ -53,4 +51,4 @@ Implementation: [pkg/api/specs.go](https://github.com/imksoo/routerd/blob/main/p
 
 The ordinary status-reference validator accepts these field names for this kind. This allowlist does not guarantee that every field is currently populated; inspect runtime status. These are outputs, not YAML spec fields.
 
-`phase`, `path`, `sinks`
+`phase`

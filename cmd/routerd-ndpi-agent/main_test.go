@@ -4,7 +4,6 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -24,8 +23,8 @@ func TestAgentStopsAfterFirstPayloadPacketLimit(t *testing.T) {
 		DstAddress:        "198.51.100.10",
 		DstPort:           50001,
 	}
-	_ = agent.Observe(context.Background(), req, time.Unix(100, 0))
-	second := agent.Observe(context.Background(), req, time.Unix(101, 0))
+	_ = agent.Observe(req, time.Unix(100, 0))
+	second := agent.Observe(req, time.Unix(101, 0))
 	stats := agent.Status().Stats
 	if second.Reason != "flow_packet_limit_reached" {
 		t.Fatalf("second = %+v", second)

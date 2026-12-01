@@ -273,14 +273,8 @@ func poolScopesFromVerdicts(verdicts []dynamicconfig.FIBVerdict) ([]scopedPool, 
 		if verdict.Scope == nil {
 			continue
 		}
-		name := strings.TrimSpace(verdict.PoolRef)
-		scope, ok := parsePoolScope(name, *verdict.Scope)
-		if !ok {
-			if name != "" {
-				invalidNames[name] = true
-			}
-			continue
-		}
+		name := verdict.PoolRef
+		scope := parsePoolScope(name, *verdict.Scope)
 		byName[name] = scope
 	}
 	for _, scope := range byName {
@@ -317,36 +311,17 @@ func poolScopesFromVerdicts(verdicts []dynamicconfig.FIBVerdict) ([]scopedPool, 
 	return scopes, invalid
 }
 
-func parsePoolScope(name string, scope dynamicconfig.FIBPoolScope) (scopedPool, bool) {
-	name = strings.TrimSpace(name)
-	if name == "" {
-		return scopedPool{}, false
-	}
-	prefix, err := netip.ParsePrefix(strings.TrimSpace(scope.Prefix))
-	if err != nil || !prefix.Addr().Is4() {
-		return scopedPool{}, false
-	}
-	prefix = prefix.Masked()
+func parsePoolScope(name string, scope dynamicconfig.FIBPoolScope) scopedPool {
+	prefix := netip.MustParsePrefix(scope.Prefix)
 	remoteReturn := map[string]bool{}
 	for _, community := range scope.RemoteReturnCommunities {
-		community = strings.TrimSpace(community)
-		if !bgpstate.IsMobilityNodeIdentityCommunity(community) {
-			return scopedPool{}, false
-		}
 		remoteReturn[community] = true
 	}
 	preferredSource := netip.Prefix{}
-	if raw := strings.TrimSpace(scope.PreferredSource); raw != "" {
-		address, ok := normalizePoolAddress(raw, prefix)
-		if !ok {
-			return scopedPool{}, false
-		}
-		preferredSource, err = netip.ParsePrefix(address)
-		if err != nil {
-			return scopedPool{}, false
-		}
+	if scope.PreferredSource != "" {
+		preferredSource = netip.MustParsePrefix(scope.PreferredSource)
 	}
-	return scopedPool{name: name, prefix: prefix, remoteReturn: remoteReturn, preferredSource: preferredSource}, true
+	return scopedPool{name: name, prefix: prefix, remoteReturn: remoteReturn, preferredSource: preferredSource}
 }
 
 // AdmitBGPPathFrom applies local MobilityPool verdicts first, then a typed RR
@@ -484,31 +459,6 @@ func (s Snapshot) poolFor(prefix netip.Prefix) (poolSnapshot, bool) {
 		}
 	}
 	return poolSnapshot{}, false
-}
-
-func normalizePoolAddress(value string, pool netip.Prefix) (string, bool) {
-	value = strings.TrimSpace(value)
-	if value == "" || !pool.Addr().Is4() {
-		return "", false
-	}
-	var addr netip.Addr
-	if strings.Contains(value, "/") {
-		prefix, err := netip.ParsePrefix(value)
-		if err != nil || !prefix.Addr().Is4() {
-			return "", false
-		}
-		addr = prefix.Addr()
-	} else {
-		parsed, err := netip.ParseAddr(value)
-		if err != nil || !parsed.Is4() {
-			return "", false
-		}
-		addr = parsed
-	}
-	if !pool.Contains(addr) {
-		return "", false
-	}
-	return netip.PrefixFrom(addr, 32).String(), true
 }
 
 func hasMobilityRoutingCommunity(values []string) bool {

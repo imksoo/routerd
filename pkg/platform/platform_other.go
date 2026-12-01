@@ -12,10 +12,7 @@ package platform
 func currentDefaults() Defaults {
 	return Defaults{
 		OS:         OSOther,
-		PrefixDir:  "/usr/local",
-		BinDir:     "/usr/local/sbin",
 		SysconfDir: "/usr/local/etc/routerd",
-		PluginDir:  "/usr/local/libexec/routerd/plugins",
 		RuntimeDir: "/tmp/routerd",
 		StateDir:   "/tmp/routerd/state",
 	}

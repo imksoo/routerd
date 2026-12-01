@@ -350,9 +350,6 @@ func enrichEntryWithDPI(ctx context.Context, opts options, entry logstore.Firewa
 }
 
 func shouldClassifyForwardDPI(ctx context.Context, log *logstore.FirewallLog, entry logstore.FirewallLogEntry, opts options, now time.Time) bool {
-	if !isAcceptAction(entry.Action) || opts.dpiSocket == "" {
-		return false
-	}
 	flow, ok, err := log.FindDPIFlowForFirewallEntry(ctx, entry, now, opts.dpiFlowTTL)
 	if err != nil || !ok {
 		return true

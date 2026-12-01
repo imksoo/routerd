@@ -19,8 +19,6 @@ import (
 const (
 	// ConfigAPIVersion is the API group for dynamic configuration objects.
 	ConfigAPIVersion = api.ConfigAPIVersion
-	// HybridAPIVersion is the API group for hybrid cloud/on-prem resources.
-	HybridAPIVersion = api.HybridAPIVersion
 	// PartChangedEvent is emitted after a producer durably changes the desired
 	// contents of a DynamicConfigPart. Consumers treat it strictly as a wake-up
 	// signal and reload the part from the store; the event is never a desired
