@@ -9,7 +9,7 @@ Linuxのpppd・FreeBSDのmpd5を使うrouterd-pppoe-clientをサービスとし�
 ## 指定条件と参照関係
 
 - interfaceは同じRouterの基本Interfaceを参照し、PPPoESession・トンネル等を下位インターフェースには使えません。enabled:falseでもusernameとpassword・passwordFileのどちらか一方が必須です。
-- サービス生成処理はauthMethod・mtu/mru・serviceName/acName・lcpEchoInterval/lcpEchoFailureをデーモンへ渡しますが、ifname・managed・ipv6・usePeerDNS・lcpInterval/lcpFailureは渡しません。別経路のFreeBSD手動render出力から実動作を推測しないでください。
+- サービス生成処理はauthMethod・mtu/mru・serviceName/acName・lcpEchoInterval/lcpEchoFailureをデーモンへ渡しますが、ifname・managed・usePeerDNS・lcpInterval/lcpFailureは渡しません。別経路のFreeBSD手動render出力から実動作を推測しないでください。
 - 主デーモンの既定値は両OSともMTU・MRU 1454、LCP echo 30秒・4回です。別のFreeBSD手動mpd5生成では1492、旧LCP 20秒・3回です。設定計画やConnectedは実際の上流疎通を保証しません。
 
 ## 設定構文
@@ -28,7 +28,6 @@ Linuxのpppd・FreeBSDのmpd5を使うrouterd-pppoe-clientをサービスとし�
     [ enabled: <boolean> ]
     [ ifname: <string> ]
     interface: <string>
-    [ ipv6: <boolean> ]
     [ lcpEchoFailure: <integer> ]
     [ lcpEchoInterval: <integer> ]
     [ lcpFailure: <integer> ]
@@ -38,7 +37,6 @@ Linuxのpppd・FreeBSDのmpd5を使うrouterd-pppoe-clientをサービスとし�
     [ mtu: <integer> ]
     [ password: <string> ]
     [ passwordFile: <string> ]
-    [ secretEncoding: ("plain") ]
     [ serviceName: <string> ]
     [ usePeerDNS: <boolean> ]
     username: <string>
@@ -67,9 +65,7 @@ Linuxのpppd・FreeBSDのmpd5を使うrouterd-pppoe-clientをサービスとし�
 | `spec.lcpFailure` | *任意* | integer; minimum=0 | 旧形式の0以上の失敗回数で、FreeBSD手動renderだけが使い、省略・0は3です。主デーモンは無視し、lcpEchoFailureを使用します。 |
 | `spec.lcpEchoInterval` | *任意* | integer; minimum=0 | 0以上のLCP echo間隔（秒）です。省略・0は主デーモンの既定30秒で、echo無効化ではありません。FreeBSD手動renderはこの項目を使いません。 |
 | `spec.lcpEchoFailure` | *任意* | integer; minimum=0 | 0以上のLCP echo失敗回数です。省略・0は主デーモンの既定4です。Linuxはlcp-echo-failureに渡し、FreeBSDデーモンはkeep-aliveの間隔と間隔×回数を出力します。 |
-| `spec.ipv6` | *任意* | boolean | 既定falseです。現行の監視PPPデーモンには渡さず、その生成設定にもIPv6交渉オプションを出しません。このフラグでPPP上のIPv6を有効化できるとは扱わないでください。 |
 | `spec.managed` | *任意* | boolean | 既定falseですが、主監視処理はこの値に関係なくenabledなセッションを起動します。FreeBSD手動renderだけでは、trueの有効セッションをmpd5の既定load一覧に追加します。実動作の観測専用指定ではありません。 |
-| `spec.secretEncoding` | *任意* | string; enum=["plain"] | 省略またはplainのみ指定できます。password・passwordFileのBase64デコードや暗号化は行いません。 |
 
 実装: [pkg/api/specs.go](https://github.com/imksoo/routerd/blob/main/pkg/api/specs.go) · [pkg/config/validate_wan.go](https://github.com/imksoo/routerd/blob/main/pkg/config/validate_wan.go) · [pkg/config/validate.go](https://github.com/imksoo/routerd/blob/main/pkg/config/validate.go) · [pkg/controller/chain/chain.go](https://github.com/imksoo/routerd/blob/main/pkg/controller/chain/chain.go) · [pkg/controller/chain/phase_status.go](https://github.com/imksoo/routerd/blob/main/pkg/controller/chain/phase_status.go) · [pkg/controller/chain/ipv4_main_routes.go](https://github.com/imksoo/routerd/blob/main/pkg/controller/chain/ipv4_main_routes.go) · [pkg/controller/pppoesession/controller.go](https://github.com/imksoo/routerd/blob/main/pkg/controller/pppoesession/controller.go) · [cmd/routerd-pppoe-client/main.go](https://github.com/imksoo/routerd/blob/main/cmd/routerd-pppoe-client/main.go) · [pkg/pppoeclient/client.go](https://github.com/imksoo/routerd/blob/main/pkg/pppoeclient/client.go) · [pkg/render/freebsd.go](https://github.com/imksoo/routerd/blob/main/pkg/render/freebsd.go) · [cmd/routerd/cmd_render.go](https://github.com/imksoo/routerd/blob/main/cmd/routerd/cmd_render.go)
 

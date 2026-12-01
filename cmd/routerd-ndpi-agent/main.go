@@ -3,7 +3,6 @@
 package main
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -205,7 +204,7 @@ func runSelftest(args []string, stdout io.Writer) error {
 	agent := newAgent(opts)
 	defer agent.Close()
 	resp := agent.Status()
-	selftest := agent.Observe(context.Background(), dpi.ClassifyRequest{Packet: selftestTLSPacket("routerd-ndpi-selftest.example")}, time.Now().UTC())
+	selftest := agent.Observe(dpi.ClassifyRequest{Packet: selftestTLSPacket("routerd-ndpi-selftest.example")}, time.Now().UTC())
 	resp.Selftest = &selftest
 	return json.NewEncoder(stdout).Encode(resp)
 }
@@ -237,7 +236,7 @@ func newHandler(agent *agent) http.Handler {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		result := agent.Observe(r.Context(), req, time.Now().UTC())
+		result := agent.Observe(req, time.Now().UTC())
 		writeJSON(w, result)
 	})
 	return mux
@@ -264,7 +263,7 @@ func (a *agent) Status() statusResponse {
 	}
 }
 
-func (a *agent) Observe(ctx context.Context, req dpi.ClassifyRequest, now time.Time) dpi.ClassifyResult {
+func (a *agent) Observe(req dpi.ClassifyRequest, now time.Time) dpi.ClassifyResult {
 	key := flowKey(req)
 	if key == "" {
 		result := metadataOnlyResult(req)

@@ -67,11 +67,6 @@ func validateWANResource(res api.Resource, targetOS platform.OS) (bool, error) {
 		if spec.LCPEchoInterval < 0 || spec.LCPEchoFailure < 0 {
 			return true, fmt.Errorf("%s spec.lcpEchoInterval and spec.lcpEchoFailure must be non-negative", res.ID())
 		}
-		switch spec.SecretEncoding {
-		case "", "plain":
-		default:
-			return true, fmt.Errorf("%s spec.secretEncoding must be plain", res.ID())
-		}
 	case "DHCPv6Address", "IPv6RAAddress":
 		if res.APIVersion != api.NetAPIVersion {
 			return true, fmt.Errorf("%s must use apiVersion %s", res.ID(), api.NetAPIVersion)

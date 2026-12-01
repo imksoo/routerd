@@ -42,8 +42,6 @@ type RouterIndex struct {
 	IPAddressSets              map[string]bool
 	Telemetries                map[string]bool
 	LogSinks                   map[string]bool
-	LogRetentions              map[string]bool
-	FirewallRules              map[string]bool
 	UDPListenPorts             map[int]string
 	StaticByInterfaceAddress   map[string]string
 	StaticIPv4ByName           map[string]staticIPv4IndexEntry
@@ -102,8 +100,6 @@ func newRouterIndex(router *api.Router) *RouterIndex {
 		IPAddressSets:              map[string]bool{},
 		Telemetries:                map[string]bool{},
 		LogSinks:                   map[string]bool{},
-		LogRetentions:              map[string]bool{},
-		FirewallRules:              map[string]bool{},
 		UDPListenPorts:             map[int]string{},
 		StaticByInterfaceAddress:   map[string]string{},
 		StaticIPv4ByName:           map[string]staticIPv4IndexEntry{},
@@ -138,9 +134,6 @@ func (idx *RouterIndex) build(router *api.Router, targetOS platform.OS, allowRun
 		}
 		if res.APIVersion == api.SystemAPIVersion && res.Kind == "LogSink" {
 			idx.LogSinks[res.Metadata.Name] = true
-		}
-		if res.APIVersion == api.SystemAPIVersion && res.Kind == "LogRetention" {
-			idx.LogRetentions[res.Metadata.Name] = true
 		}
 		if res.APIVersion == api.NetAPIVersion && res.Kind == "Bridge" {
 			idx.Interfaces[res.Metadata.Name] = true
@@ -339,9 +332,6 @@ func (idx *RouterIndex) build(router *api.Router, targetOS platform.OS, allowRun
 		}
 		if res.APIVersion == api.FirewallAPIVersion && res.Kind == "FirewallZone" {
 			idx.Zones[res.Metadata.Name] = true
-		}
-		if res.APIVersion == api.FirewallAPIVersion && res.Kind == "FirewallRule" {
-			idx.FirewallRules[res.Metadata.Name] = true
 		}
 	}
 	return nil

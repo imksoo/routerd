@@ -299,7 +299,7 @@ func (d *dhcpv4Daemon) acquire(ctx context.Context) error {
 			continue
 		}
 		if msg.MessageType() == dhcpv4client.MessageACK {
-			return d.bind(ctx, msg)
+			return d.bind(msg)
 		}
 		if msg.MessageType() == dhcpv4client.MessageNAK {
 			return errors.New("DHCPv4 server returned NAK")
@@ -372,7 +372,7 @@ func (d *dhcpv4Daemon) handlePacket(ctx context.Context, packet []byte) error {
 	}
 	switch msg.MessageType() {
 	case dhcpv4client.MessageACK:
-		return d.bind(ctx, msg)
+		return d.bind(msg)
 	case dhcpv4client.MessageNAK:
 		d.mu.Lock()
 		d.state = dhcpv4client.StateExpired
@@ -386,7 +386,7 @@ func (d *dhcpv4Daemon) handlePacket(ctx context.Context, packet []byte) error {
 	}
 }
 
-func (d *dhcpv4Daemon) bind(_ context.Context, msg dhcpv4client.Message) error {
+func (d *dhcpv4Daemon) bind(msg dhcpv4client.Message) error {
 	lease := dhcpv4client.LeaseFromACK(msg, time.Now().UTC())
 	d.mu.Lock()
 	d.lease = lease

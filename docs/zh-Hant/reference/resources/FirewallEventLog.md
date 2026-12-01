@@ -26,7 +26,6 @@
         [ acceptSampleRate: <integer> ]
         [ copyRange: <integer> ]
         [ dropSampleRate: <integer> ]
-        [ reject: <boolean> ]
     ]
     [ nflogGroup: <integer> ]
     [ path: <string> ]
@@ -45,7 +44,6 @@
 | `spec.log.acceptSampleRate` | *選填* | integer; minimum=0 | 預設 0 停用額外的隱含允許紀錄。nftables 正 N 約記錄合格封包的 1/N（1 全部記錄）。PF 只把正值當啟用開關，不做 1/N 抽樣。明確的 FirewallRule.log 另行控制。 |
 | `spec.log.dropSampleRate` | *選填* | integer; minimum=0 | 預設 0。對已啟用的隱含拒絕紀錄，nftables 0/1 全部記錄，N>1 約抽樣 1/N。此值不會自行啟用 FirewallPolicy.logDeny。PF 不使用此抽樣值。 |
 | `spec.log.copyRange` | *選填* | integer; minimum=0 | 非負的 NFLOG snaplen 位元組數。預設 0 省略 nftables snaplen 參數；正值限制複製的封包長度。PF 不套用。 |
-| `spec.log.reject` | *選填* | boolean | 預設 false；目前規則產生器與收集器不讀取。不改變規則裁決，也不啟用 reject 紀錄。 |
 
 實作: [pkg/api/specs.go](https://github.com/imksoo/routerd/blob/main/pkg/api/specs.go) · [pkg/config/validate_firewall.go](https://github.com/imksoo/routerd/blob/main/pkg/config/validate_firewall.go) · [pkg/config/validate.go](https://github.com/imksoo/routerd/blob/main/pkg/config/validate.go) · [pkg/render/nftables.go](https://github.com/imksoo/routerd/blob/main/pkg/render/nftables.go) · [pkg/render/pf.go](https://github.com/imksoo/routerd/blob/main/pkg/render/pf.go) · [pkg/render/firewall_logger.go](https://github.com/imksoo/routerd/blob/main/pkg/render/firewall_logger.go) · [pkg/render/freebsd_rcd.go](https://github.com/imksoo/routerd/blob/main/pkg/render/freebsd_rcd.go) · [pkg/render/dpi_systemd.go](https://github.com/imksoo/routerd/blob/main/pkg/render/dpi_systemd.go) · [pkg/controller/chain/system.go](https://github.com/imksoo/routerd/blob/main/pkg/controller/chain/system.go) · [pkg/controller/chain/logretention.go](https://github.com/imksoo/routerd/blob/main/pkg/controller/chain/logretention.go) · [pkg/platform/platform.go](https://github.com/imksoo/routerd/blob/main/pkg/platform/platform.go)
 
@@ -53,4 +51,4 @@
 
 一般狀態參照驗證接受此 Kind 的下列欄位名稱。列於允許清單不保證目前有值，請檢查實際狀態。這些是輸出，不是 YAML spec 設定。
 
-`phase`, `path`, `sinks`
+`phase`

@@ -148,7 +148,7 @@ func resolveAddressOwnership(in PoolRuntimeSnapshot) ([]ownershipDecision, error
 	selfIPs, capturedIPs, selfIPsObserved := in.Ownership.SelfPrivateIPs, in.Ownership.SelfCapturedIPs, in.Ownership.SelfInventoryKnown
 	selfIPsObservedAt := in.Ownership.DiscoveryLastScanAt
 	eventOwned := resolverEventOwnedAddresses(pool, in.Events, providerOwned, prefix, now)
-	confirmedCaptures, staleCaptures := captureStatesForSelf(self, in.Provider.ActionHistory, capturedIPs, selfIPsObserved, selfIPsObservedAt)
+	confirmedCaptures, staleCaptures := captureStatesForSelf(self, in.Provider.ActionHistory, capturedIPs, selfIPsObservedAt)
 	handoverTargets := staticHandoverTargets(pool.Spec.StaticHandovers, prefix)
 	universe := map[string]bool{}
 	addAddressKeys(universe, localStaticOwners)
@@ -643,7 +643,7 @@ type resolverCaptureState struct {
 	Succeeded   bool
 }
 
-func captureStatesForSelf(self memberPlanInfo, history ProviderActionHistory, selfIPs map[string]bool, selfIPsObserved bool, selfIPsObservedAt time.Time) (map[string]resolverCaptureState, map[string]resolverCaptureState) {
+func captureStatesForSelf(self memberPlanInfo, history ProviderActionHistory, selfIPs map[string]bool, selfIPsObservedAt time.Time) (map[string]resolverCaptureState, map[string]resolverCaptureState) {
 	confirmed := map[string]resolverCaptureState{}
 	stale := map[string]resolverCaptureState{}
 	latest := history.captureTransitions

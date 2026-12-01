@@ -33,19 +33,19 @@ import (
 const daemonKind = "routerd-dhcpv6-client"
 
 func main() {
-	if err := run(os.Args[1:], os.Stdout, os.Stderr); err != nil {
+	if err := run(os.Args[1:], os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
 
-func run(args []string, stdout, stderr io.Writer) error {
+func run(args []string, stdout io.Writer) error {
 	if len(args) > 0 {
 		switch args[0] {
 		case "once", "run":
 			return onceCommand(args[1:], stdout)
 		case "daemon":
-			return daemonCommand(args[1:], stdout)
+			return daemonCommand(args[1:])
 		case "help", "-h", "--help":
 			usage(stdout)
 			return nil
@@ -54,7 +54,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 	if hasFlag(args, "once") {
 		return onceCommand(args, stdout)
 	}
-	return daemonCommand(args, stdout)
+	return daemonCommand(args)
 }
 
 type options struct {
@@ -114,7 +114,7 @@ func parseOptions(name string, args []string) (options, error) {
 	return opts, nil
 }
 
-func daemonCommand(args []string, _ io.Writer) error {
+func daemonCommand(args []string) error {
 	opts, err := parseOptions("daemon", args)
 	if err != nil {
 		return err
@@ -204,7 +204,6 @@ type dhcpv6Daemon struct {
 type eventsResponse struct {
 	Cursor string                  `json:"cursor,omitempty"`
 	Events []daemonapi.DaemonEvent `json:"events"`
-	More   bool                    `json:"more,omitempty"`
 }
 
 func newDHCPv6Daemon(opts options) (*dhcpv6Daemon, error) {
@@ -394,23 +393,23 @@ func (d *dhcpv6Daemon) startClient(ctx context.Context) error {
 		if err := d.client.TickWithMargin(ctx, d.opts.renewMargin, d.opts.rebindMargin); err != nil {
 			return err
 		}
-		return d.saveLeaseLocked(ctx)
+		return d.saveLeaseLocked()
 	case pdclient.StateRenewing:
 		if err := d.client.Renew(ctx); err != nil {
 			return err
 		}
-		return d.saveLeaseLocked(ctx)
+		return d.saveLeaseLocked()
 	case pdclient.StateRebinding:
 		if err := d.client.Rebind(ctx); err != nil {
 			return err
 		}
-		return d.saveLeaseLocked(ctx)
+		return d.saveLeaseLocked()
 	}
 	if err := d.client.Start(ctx); err != nil {
 		return err
 	}
 	sentSolicit = true
-	return d.saveLeaseLocked(ctx)
+	return d.saveLeaseLocked()
 }
 
 func (d *dhcpv6Daemon) handlePayload(ctx context.Context, payload []byte) error {
@@ -425,7 +424,7 @@ func (d *dhcpv6Daemon) handlePayload(ctx context.Context, payload []byte) error 
 	err = d.client.HandleMessage(ctx, msg)
 	after := d.client.Snapshot()
 	if err == nil && snapshotChanged(before, after) {
-		err = d.saveLeaseLocked(ctx)
+		err = d.saveLeaseLocked()
 	}
 	d.mu.Unlock()
 	if err != nil {
@@ -442,7 +441,7 @@ func (d *dhcpv6Daemon) tick(ctx context.Context) error {
 	err := d.client.TickWithMargin(ctx, d.opts.renewMargin, d.opts.rebindMargin)
 	after := d.client.Snapshot()
 	if err == nil && snapshotChanged(before, after) {
-		err = d.saveLeaseLocked(ctx)
+		err = d.saveLeaseLocked()
 	}
 	d.mu.Unlock()
 	span.End()
@@ -479,12 +478,12 @@ func (d *dhcpv6Daemon) restoreLease(ctx context.Context) error {
 	}
 	d.mu.Lock()
 	d.client.Restore(snapshot)
-	err = d.saveLeaseLocked(ctx)
+	err = d.saveLeaseLocked()
 	d.mu.Unlock()
 	return err
 }
 
-func (d *dhcpv6Daemon) saveLeaseLocked(_ context.Context) error {
+func (d *dhcpv6Daemon) saveLeaseLocked() error {
 	if err := os.MkdirAll(filepath.Dir(d.opts.leaseFile), 0755); err != nil {
 		return err
 	}
@@ -618,7 +617,7 @@ func (d *dhcpv6Daemon) handleCommand(w http.ResponseWriter, r *http.Request) {
 		err = fmt.Errorf("unknown command %q", command)
 	}
 	if err == nil {
-		err = d.saveLeaseLocked(ctx)
+		err = d.saveLeaseLocked()
 	}
 	d.mu.Unlock()
 	if err != nil {

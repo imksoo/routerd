@@ -166,16 +166,15 @@ func (netlinkSAMProxyNeighborApplier) ListProxyNeighbors(_ context.Context) ([]s
 }
 
 func (netlinkSAMProxyNeighborApplier) EnsureProxyNeighbor(_ context.Context, address, ifname string) error {
-	link, neigh, err := samProxyNeighbor(address, ifname)
+	neigh, err := samProxyNeighbor(address, ifname)
 	if err != nil {
 		return err
 	}
-	_ = link
 	return netlink.NeighSet(neigh)
 }
 
 func (netlinkSAMProxyNeighborApplier) DeleteProxyNeighbor(_ context.Context, address, ifname string) error {
-	_, neigh, err := samProxyNeighbor(address, ifname)
+	neigh, err := samProxyNeighbor(address, ifname)
 	if err != nil {
 		return err
 	}
@@ -561,19 +560,19 @@ func iptablesRuleKey(rule []string) string {
 	return strings.Join(key, "\x00")
 }
 
-func samProxyNeighbor(address, ifname string) (netlink.Link, *netlink.Neigh, error) {
+func samProxyNeighbor(address, ifname string) (*netlink.Neigh, error) {
 	ip, _, err := net.ParseCIDR(address)
 	if err != nil {
 		ip = net.ParseIP(address)
 	}
 	if ip == nil || ip.To4() == nil {
-		return nil, nil, fmt.Errorf("invalid IPv4 address %q", address)
+		return nil, fmt.Errorf("invalid IPv4 address %q", address)
 	}
 	link, err := netlink.LinkByName(ifname)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	return link, &netlink.Neigh{
+	return &netlink.Neigh{
 		LinkIndex: link.Attrs().Index,
 		Family:    netlink.FAMILY_V4,
 		State:     netlink.NUD_PERMANENT,

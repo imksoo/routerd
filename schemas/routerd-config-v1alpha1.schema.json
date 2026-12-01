@@ -2101,9 +2101,6 @@
                       "interface": {
                         "type": "string"
                       },
-                      "ipv6": {
-                        "type": "boolean"
-                      },
                       "lcpEchoFailure": {
                         "minimum": 0,
                         "type": "integer"
@@ -2137,12 +2134,6 @@
                         "type": "string"
                       },
                       "passwordFile": {
-                        "type": "string"
-                      },
-                      "secretEncoding": {
-                        "enum": [
-                          "plain"
-                        ],
                         "type": "string"
                       },
                       "serviceName": {
@@ -13141,9 +13132,6 @@
                           "dropSampleRate": {
                             "minimum": 0,
                             "type": "integer"
-                          },
-                          "reject": {
-                            "type": "boolean"
                           }
                         },
                         "type": "object"

@@ -127,7 +127,6 @@ type arpPacket struct {
 type eventsResponse struct {
 	Cursor string                  `json:"cursor,omitempty"`
 	Events []daemonapi.DaemonEvent `json:"events"`
-	More   bool                    `json:"more,omitempty"`
 }
 
 func main() {

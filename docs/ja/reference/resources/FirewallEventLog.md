@@ -26,7 +26,6 @@
         [ acceptSampleRate: <integer> ]
         [ copyRange: <integer> ]
         [ dropSampleRate: <integer> ]
-        [ reject: <boolean> ]
     ]
     [ nflogGroup: <integer> ]
     [ path: <string> ]
@@ -45,7 +44,6 @@
 | `spec.log.acceptSampleRate` | *任意* | integer; minimum=0 | 既定0は暗黙許可の追加ログを無効にします。nftablesは正のNで対象パケットの約1/Nを記録し、1はすべてです。PFは正数を有効化の切替としてのみ使い、1/Nの間引きはしません。明示的なFirewallRule.logとは別です。 |
 | `spec.log.dropSampleRate` | *任意* | integer; minimum=0 | 既定0です。nftablesは既に有効な暗黙拒否ログに対し0・1で全記録、N>1で約1/Nを記録します。この値自体ではFirewallPolicy.logDenyを有効にしません。PFは使いません。 |
 | `spec.log.copyRange` | *任意* | integer; minimum=0 | 0以上のNFLOGコピー長（バイト）です。既定0はnftablesのsnaplen引数を省略し、正数でコピー長を制限します。PF描画では使いません。 |
-| `spec.log.reject` | *任意* | boolean | 既定falseですが、現行の描画・収集は読みません。ルールの判定変更やrejectログの有効化にはなりません。 |
 
 実装: [pkg/api/specs.go](https://github.com/imksoo/routerd/blob/main/pkg/api/specs.go) · [pkg/config/validate_firewall.go](https://github.com/imksoo/routerd/blob/main/pkg/config/validate_firewall.go) · [pkg/config/validate.go](https://github.com/imksoo/routerd/blob/main/pkg/config/validate.go) · [pkg/render/nftables.go](https://github.com/imksoo/routerd/blob/main/pkg/render/nftables.go) · [pkg/render/pf.go](https://github.com/imksoo/routerd/blob/main/pkg/render/pf.go) · [pkg/render/firewall_logger.go](https://github.com/imksoo/routerd/blob/main/pkg/render/firewall_logger.go) · [pkg/render/freebsd_rcd.go](https://github.com/imksoo/routerd/blob/main/pkg/render/freebsd_rcd.go) · [pkg/render/dpi_systemd.go](https://github.com/imksoo/routerd/blob/main/pkg/render/dpi_systemd.go) · [pkg/controller/chain/system.go](https://github.com/imksoo/routerd/blob/main/pkg/controller/chain/system.go) · [pkg/controller/chain/logretention.go](https://github.com/imksoo/routerd/blob/main/pkg/controller/chain/logretention.go) · [pkg/platform/platform.go](https://github.com/imksoo/routerd/blob/main/pkg/platform/platform.go)
 
@@ -53,4 +51,4 @@
 
 通常の状態値参照の検証で、このKindについて許可するフィールド名です。許可一覧にあるだけでは値の生成・取得を保証しないため、実際の状態を確認してください。YAMLのspecに設定する項目ではなく出力です。
 
-`phase`, `path`, `sinks`
+`phase`

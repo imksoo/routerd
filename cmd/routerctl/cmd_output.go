@@ -18,30 +18,17 @@ import (
 	routerstate "github.com/imksoo/routerd/pkg/state"
 )
 
-func writeDescribe(stdout io.Writer, row showResource, store routerstate.Store) error {
+func writeDescribe(stdout io.Writer, row showResource) error {
 	w := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
 	fmt.Fprintf(w, "Name:\t%s\n", row.Name)
 	fmt.Fprintf(w, "Kind:\t%s\n", row.Kind)
 	fmt.Fprintf(w, "API Version:\t%s\n", row.APIVersion)
-	if generationReader, ok := store.(routerstate.ObjectGenerationReader); ok {
-		if generation := generationReader.ObjectGeneration(row.APIVersion, row.Kind, row.Name); generation != 0 {
-			fmt.Fprintf(w, "Last Apply Generation:\t%d\n", generation)
-		}
-	}
 	writeDescribeStatus(w, row)
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "Spec:")
 	writeDescribeMap(w, row.Spec, "  ")
 	fmt.Fprintln(w, "Observed:")
 	writeDescribeMap(w, row.Observed, "  ")
-	fmt.Fprintln(w, "Ledger:")
-	if len(row.Ledger) == 0 {
-		fmt.Fprintln(w, "  <none>")
-	} else {
-		for _, artifact := range row.Ledger {
-			fmt.Fprintf(w, "  %s/%s\n", artifact.Kind, artifact.Name)
-		}
-	}
 	fmt.Fprintln(w, "Events:")
 	if len(row.Events) == 0 {
 		fmt.Fprintln(w, "  <none>")

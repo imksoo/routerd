@@ -29,10 +29,8 @@ const (
 	MessageDiscover = 1
 	MessageOffer    = 2
 	MessageRequest  = 3
-	MessageDecline  = 4
 	MessageACK      = 5
 	MessageNAK      = 6
-	MessageRelease  = 7
 
 	OptionSubnetMask       = 1
 	OptionRouter           = 3

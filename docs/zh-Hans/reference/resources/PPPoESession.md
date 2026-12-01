@@ -9,7 +9,7 @@
 ## 指定条件与引用关系
 
 - interface 必须引用同一 Router 的基本 Interface，不可使用 PPPoESession、隧道等作为底层接口。即使 enabled:false，仍需 username 及 password/passwordFile 其中一项。
-- 服务生成流程传入 authMethod、mtu/mru、serviceName/acName、lcpEchoInterval/lcpEchoFailure，不传入 ifname、managed、ipv6、usePeerDNS、lcpInterval/lcpFailure。请勿由另一条手动 FreeBSD render 路径推定实际行为。
+- 服务生成流程传入 authMethod、mtu/mru、serviceName/acName、lcpEchoInterval/lcpEchoFailure，不传入 ifname、managed、usePeerDNS、lcpInterval/lcpFailure。请勿由另一条手动 FreeBSD render 路径推定实际行为。
 - 主守护进程在两个平台默认 MTU/MRU 1454、LCP echo 30 秒/4 次。独立的手动 FreeBSD mpd5 生成路径默认 1492、旧 LCP 20 秒/3 次。配置计划或 Connected 不代表上游实际可达。
 
 ## 配置语法
@@ -28,7 +28,6 @@
     [ enabled: <boolean> ]
     [ ifname: <string> ]
     interface: <string>
-    [ ipv6: <boolean> ]
     [ lcpEchoFailure: <integer> ]
     [ lcpEchoInterval: <integer> ]
     [ lcpFailure: <integer> ]
@@ -38,7 +37,6 @@
     [ mtu: <integer> ]
     [ password: <string> ]
     [ passwordFile: <string> ]
-    [ secretEncoding: ("plain") ]
     [ serviceName: <string> ]
     [ usePeerDNS: <boolean> ]
     username: <string>
@@ -67,9 +65,7 @@
 | `spec.lcpFailure` | *选填* | integer; minimum=0 | 仅手动 FreeBSD render 使用的旧式非负失败倍数，省略或 0 为 3。主守护进程忽略，请用 lcpEchoFailure。 |
 | `spec.lcpEchoInterval` | *选填* | integer; minimum=0 | 非负的 LCP echo 间隔秒数，省略或 0 使用主守护进程默认 30 秒，不表示禁用 echo。手动 FreeBSD render 忽略。 |
 | `spec.lcpEchoFailure` | *选填* | integer; minimum=0 | 非负的 LCP echo 失败次数，省略或 0 使用主默认 4。Linux 传入 lcp-echo-failure，FreeBSD 守护进程生成 keep-alive 间隔及间隔×次数。 |
-| `spec.ipv6` | *选填* | boolean | 默认 false，目前不传入受监督 PPP 守护进程，其生成配置不输出 IPv6 协商选项，请勿依赖此标志启用 PPP IPv6。 |
 | `spec.managed` | *选填* | boolean | 默认 false，但主监督流程不论此值都启动 enabled 会话。仅手动 FreeBSD render 中，true 才将启用的会话加入 mpd5 默认 load 列表。不是实际路径的只读保护。 |
-| `spec.secretEncoding` | *选填* | string; enum=["plain"] | 仅接受省略或 plain，不会对 password/passwordFile 执行 Base64 解码或加密。 |
 
 实现: [pkg/api/specs.go](https://github.com/imksoo/routerd/blob/main/pkg/api/specs.go) · [pkg/config/validate_wan.go](https://github.com/imksoo/routerd/blob/main/pkg/config/validate_wan.go) · [pkg/config/validate.go](https://github.com/imksoo/routerd/blob/main/pkg/config/validate.go) · [pkg/controller/chain/chain.go](https://github.com/imksoo/routerd/blob/main/pkg/controller/chain/chain.go) · [pkg/controller/chain/phase_status.go](https://github.com/imksoo/routerd/blob/main/pkg/controller/chain/phase_status.go) · [pkg/controller/chain/ipv4_main_routes.go](https://github.com/imksoo/routerd/blob/main/pkg/controller/chain/ipv4_main_routes.go) · [pkg/controller/pppoesession/controller.go](https://github.com/imksoo/routerd/blob/main/pkg/controller/pppoesession/controller.go) · [cmd/routerd-pppoe-client/main.go](https://github.com/imksoo/routerd/blob/main/cmd/routerd-pppoe-client/main.go) · [pkg/pppoeclient/client.go](https://github.com/imksoo/routerd/blob/main/pkg/pppoeclient/client.go) · [pkg/render/freebsd.go](https://github.com/imksoo/routerd/blob/main/pkg/render/freebsd.go) · [cmd/routerd/cmd_render.go](https://github.com/imksoo/routerd/blob/main/cmd/routerd/cmd_render.go)
 

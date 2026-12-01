@@ -56,15 +56,6 @@ func DefaultPaths() Paths {
 }
 
 func ReadSnapshot(paths Paths) (Snapshot, error) {
-	if paths.Entries == "" {
-		paths.Entries = "/proc/net/nf_conntrack"
-	}
-	if paths.Count == "" {
-		paths.Count = "/proc/sys/net/netfilter/nf_conntrack_count"
-	}
-	if paths.Max == "" {
-		paths.Max = "/proc/sys/net/netfilter/nf_conntrack_max"
-	}
 	count, countErr := readInt(paths.Count)
 	if countErr != nil {
 		var err error

@@ -197,7 +197,7 @@ const (
 )
 
 func doctorCommand(args []string, stdout, stderr io.Writer) error {
-	opts, err := parseDiagnoseOptions("doctor", args, stdout)
+	opts, err := parseDiagnoseOptions(args, stdout)
 	if err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil

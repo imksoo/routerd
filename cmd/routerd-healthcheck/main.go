@@ -76,17 +76,16 @@ type daemon struct {
 type eventsResponse struct {
 	Cursor string                  `json:"cursor,omitempty"`
 	Events []daemonapi.DaemonEvent `json:"events"`
-	More   bool                    `json:"more,omitempty"`
 }
 
 func main() {
-	if err := run(os.Args[1:], os.Stdout, os.Stderr); err != nil {
+	if err := run(os.Args[1:], os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
 
-func run(args []string, stdout, stderr io.Writer) error {
+func run(args []string, stdout io.Writer) error {
 	if len(args) > 0 {
 		switch args[0] {
 		case "selftest":

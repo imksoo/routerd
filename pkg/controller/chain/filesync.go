@@ -417,12 +417,7 @@ func defaultDHCPStickyLogFile() string {
 }
 
 func defaultDNSMasqLeaseFile() string {
-	defaults, features := platform.Current()
-	return defaultDNSMasqLeaseFileFor(defaults, features)
-}
-
-func defaultDNSMasqLeaseFileFor(defaults platform.Defaults, features platform.Features) string {
-	_ = features
+	defaults, _ := platform.Current()
 	return defaults.DnsmasqLeaseFile()
 }
 
