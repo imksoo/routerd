@@ -864,13 +864,9 @@ func (c SystemdUnitController) reconcileDNSResolverUnits(ctx context.Context, st
 		if resource.Kind != "DNSResolver" {
 			continue
 		}
-		spec, err := resource.DNSResolverSpec()
-		if err != nil {
-			return err
-		}
 		unitName := dnsResolverUnitName(resource.Metadata.Name)
 		configPath := filepath.Join(stateDir, "dns-resolver", resource.Metadata.Name, "config.json")
-		if err := c.reconcileLongLivedSystemdHelperUnit(ctx, unitName, "Router/"+c.Router.Metadata.Name+"/DNSResolver/"+resource.Metadata.Name, render.DNSResolverSystemdSpec(resource.Metadata.Name, spec, "/usr/local/sbin/routerd-dns-resolver", configPath)); err != nil {
+		if err := c.reconcileLongLivedSystemdHelperUnit(ctx, unitName, "Router/"+c.Router.Metadata.Name+"/DNSResolver/"+resource.Metadata.Name, render.DNSResolverSystemdSpec(resource.Metadata.Name, "/usr/local/sbin/routerd-dns-resolver", configPath)); err != nil {
 			return err
 		}
 	}

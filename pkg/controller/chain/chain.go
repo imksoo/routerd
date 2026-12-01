@@ -426,7 +426,6 @@ func volatileStatusEventField(apiVersion, kind, key string) bool {
 	case "IPAddressSet":
 		return key == "minTTLSeconds" || key == "nftVerifiedAt" || key == "resolvedAt" || key == "nextRefreshAt"
 	}
-	_ = apiVersion
 	return false
 }
 
@@ -1872,7 +1871,7 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 			current.MobilityDataplane = view.MobilityDataplane
 			return didWorkError(current.reconcile(ctx))
 		}},
-		framework.FuncController{ControllerName: "hybrid-route", Subs: hybridRouteStatusSubscriptions(), PeriodicFunc: func(ctx context.Context) (bool, error) {
+		framework.FuncController{ControllerName: "hybrid-route", Subs: hybridRouteStatusSubscriptions(), PeriodicFunc: func(_ context.Context) (bool, error) {
 			view, err := dynamicViewForReconcile()
 			if err != nil {
 				return false, err
@@ -1881,7 +1880,7 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 			current.Router = view.EffectiveRouter
 			current.EffectiveRouter = view.RouteRouter
 			current.Lowerings = view.HybridLowerings
-			return didWorkError(current.Reconcile(ctx))
+			return didWorkError(current.Reconcile())
 		}},
 		framework.FuncController{ControllerName: "sam", Every: 30 * time.Second, Subs: samStatusSubscriptions(), PeriodicFunc: func(ctx context.Context) (bool, error) {
 			view, err := dynamicViewForReconcile()

@@ -16,6 +16,7 @@ routerd のリリース履歴です。形式は [Keep a Changelog](https://keepa
 - 公開schemaのURLを維持しながら、同一内容のコピーを二重管理せず、`schemas/`の正本からWeb公開用ファイルを生成する構成にしました。
 - 型付き検証後に重複していたSAM/FIB検査、未使用のSQLite immutable読取とデーモンのメタデータ、テスト専用の履歴上限変更、残っていた未使用のhelperとwrapperを削除しました。pool間の重複拒否、live WAL読取、BGP unit経路、固定20件のエラー履歴は維持します。
 - 残っていた未使用のログprune入口、getter、リソース参照adapter、テスト専用の互換wrapperを削除しました。トランザクション内の保持期間処理、DHCPv6再送とPD期限処理、SAM/FIBポリシーの動作は維持します。
+- DNSリゾルバーのsystemd unit生成とHybridRouteのreconcileから、使われていない設定の正規化処理とcontext引数を削除しました。実行時検証、daemon再読込時の正規化、HybridRouteのstatus計算、`--once`の動作は維持します。
 
 ## v20261130.0108
 

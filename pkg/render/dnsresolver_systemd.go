@@ -6,11 +6,9 @@ import (
 	"strings"
 
 	"github.com/imksoo/routerd/pkg/api"
-	"github.com/imksoo/routerd/pkg/dnsresolver"
 )
 
-func DNSResolverSystemdSpec(name string, spec api.DNSResolverSpec, binaryPath, configPath string) api.SystemdUnitSpec {
-	_ = dnsresolver.NormalizeSpec(spec)
+func DNSResolverSystemdSpec(name, binaryPath, configPath string) api.SystemdUnitSpec {
 	if strings.TrimSpace(binaryPath) == "" {
 		binaryPath = "/usr/local/sbin/routerd-dns-resolver"
 	}
