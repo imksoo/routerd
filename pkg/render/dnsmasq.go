@@ -186,7 +186,6 @@ func DnsmasqConfig(router *api.Router, runtime DnsmasqRuntime) ([]byte, []string
 		if err != nil {
 			return nil, warnings, err
 		}
-		ifname := aliases[spec.Interface]
 		addrPrefix := staticIPv4[spec.Interface]
 		if !addrPrefix.IsValid() {
 			return nil, warnings, fmt.Errorf("%s needs an IPv4StaticAddress on %s to derive DHCP netmask/options", res.ID(), spec.Interface)
@@ -233,7 +232,6 @@ func DnsmasqConfig(router *api.Router, runtime DnsmasqRuntime) ([]byte, []string
 			}
 			buf.WriteString("dhcp-host=" + dnsmasqHostReservation(reservationSpec, leaseTime) + "\n")
 		}
-		_ = ifname
 	}
 	return buf.Bytes(), warnings, nil
 }

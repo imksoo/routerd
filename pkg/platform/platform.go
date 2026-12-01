@@ -42,9 +42,6 @@ type Defaults struct {
 
 	// DnsmasqConfigFile is the routerd-managed dnsmasq config.
 	DnsmasqConfigFile string
-	// NftablesFile is the routerd-managed nftables ruleset path.
-	// Empty on platforms without nftables.
-	NftablesFile string
 }
 
 // Features describes which host integrations the current platform
@@ -113,7 +110,7 @@ func (d Defaults) ManagedNftablesFile() string {
 	if d.OS == OSLinux {
 		return strings.TrimRight(d.RuntimeDir, "/") + "/nat44.nft"
 	}
-	return d.NftablesFile
+	return ""
 }
 
 // DnsmasqLeaseFile returns the default managed dnsmasq lease file path.

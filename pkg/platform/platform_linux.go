@@ -13,8 +13,6 @@ func currentDefaults() Defaults {
 		NetworkdDropinDir:   "/etc/systemd/network",
 		SystemdSystemDir:    "/etc/systemd/system",
 		TimesyncdDropinFile: "/etc/systemd/timesyncd.conf.d/routerd.conf",
-		DnsmasqConfigFile:   "/usr/local/etc/routerd/dnsmasq.conf",
-		NftablesFile:        "/usr/local/etc/routerd/nftables.nft",
 	}
 }
 

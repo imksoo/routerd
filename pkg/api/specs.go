@@ -2499,8 +2499,6 @@ type FirewallEventLogSpec struct {
 	Log        FirewallLogPolicySpec `yaml:"log,omitempty" json:"log,omitempty"`
 }
 
-type FirewallLogSpec = FirewallEventLogSpec
-
 type FirewallLogPolicySpec struct {
 	AcceptSampleRate int `yaml:"acceptSampleRate,omitempty" json:"acceptSampleRate,omitempty" jsonschema:"minimum=0"`
 	DropSampleRate   int `yaml:"dropSampleRate,omitempty" json:"dropSampleRate,omitempty" jsonschema:"minimum=0"`
@@ -2654,10 +2652,6 @@ func (r Resource) ControlAPISpec() (ControlAPISpec, error) {
 
 func (r Resource) ManagementAccessSpec() (ManagementAccessSpec, error) {
 	return specAs[ManagementAccessSpec](r)
-}
-
-func (r Resource) InventorySpec() (InventorySpec, error) {
-	return specAs[InventorySpec](r)
 }
 
 func (r Resource) InterfaceSpec() (InterfaceSpec, error) {
@@ -2966,10 +2960,6 @@ func (r Resource) ClientPolicySpec() (ClientPolicySpec, error) {
 
 func (r Resource) FirewallRuleSpec() (FirewallRuleSpec, error) {
 	return specAs[FirewallRuleSpec](r)
-}
-
-func (r Resource) FirewallLogSpec() (FirewallLogSpec, error) {
-	return specAs[FirewallLogSpec](r)
 }
 
 func (r Resource) FirewallEventLogSpec() (FirewallEventLogSpec, error) {

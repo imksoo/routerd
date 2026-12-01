@@ -3,7 +3,6 @@
 package main
 
 import (
-	"context"
 	"net"
 	"os"
 	"path/filepath"
@@ -17,7 +16,7 @@ func TestRestoreLeaseIgnoresEmptyFile(t *testing.T) {
 		t.Fatalf("write lease: %v", err)
 	}
 	daemon := &dhcpv6Daemon{opts: options{leaseFile: path}}
-	if err := daemon.restoreLease(context.Background()); err != nil {
+	if err := daemon.restoreLease(); err != nil {
 		t.Fatalf("restore empty lease: %v", err)
 	}
 }

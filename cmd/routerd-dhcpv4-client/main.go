@@ -245,7 +245,7 @@ func (d *dhcpv4Daemon) Run(ctx context.Context) error {
 			d.publish(daemonapi.EventDaemonCrashed, daemonapi.SeverityError, "ReadFailed", err.Error(), nil)
 			return err
 		}
-		if err := d.handlePacket(ctx, buf[:n]); err != nil {
+		if err := d.handlePacket(buf[:n]); err != nil {
 			d.publish("routerd.dhcpv4.client.packet.failed", daemonapi.SeverityWarning, "PacketFailed", err.Error(), nil)
 		}
 	}
@@ -365,7 +365,7 @@ func (d *dhcpv4Daemon) maintainLease(ctx context.Context) error {
 	return nil
 }
 
-func (d *dhcpv4Daemon) handlePacket(ctx context.Context, packet []byte) error {
+func (d *dhcpv4Daemon) handlePacket(packet []byte) error {
 	msg, err := dhcpv4client.Decode(packet)
 	if err != nil || msg.XID != d.xid {
 		return nil
