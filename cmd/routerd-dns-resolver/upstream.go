@@ -57,17 +57,14 @@ type upstreamPool struct {
 }
 
 type dnsUpstream struct {
-	Index       int       `json:"index"`
-	URL         string    `json:"url"`
-	Scheme      string    `json:"scheme"`
-	Address     string    `json:"address"`
-	ServerName  string    `json:"serverName,omitempty"`
-	Phase       string    `json:"phase"`
-	LastError   string    `json:"lastError,omitempty"`
-	LastSuccess time.Time `json:"lastSuccess,omitempty"`
-	LastFailure time.Time `json:"lastFailure,omitempty"`
-	Successes   int       `json:"successes,omitempty"`
-	Failures    int       `json:"failures,omitempty"`
+	Index      int    `json:"index"`
+	URL        string `json:"url"`
+	Scheme     string `json:"scheme"`
+	Address    string `json:"address"`
+	ServerName string `json:"serverName,omitempty"`
+	Phase      string `json:"phase"`
+	Successes  int    `json:"successes,omitempty"`
+	Failures   int    `json:"failures,omitempty"`
 }
 
 func newUpstreamPool(raw []string, cfg upstreamPoolConfig) (*upstreamPool, error) {
@@ -183,7 +180,7 @@ func (p *upstreamPool) probe(ctx context.Context, upstream *dnsUpstream) {
 
 func (p *upstreamPool) recordResult(upstream *dnsUpstream, err error) {
 	if err != nil {
-		p.markFailure(upstream, err)
+		p.markFailure(upstream)
 		return
 	}
 	p.markSuccess(upstream)
@@ -495,8 +492,6 @@ func (p *upstreamPool) markSuccess(upstream *dnsUpstream) {
 	defer p.mu.Unlock()
 	upstream.Successes++
 	upstream.Failures = 0
-	upstream.LastError = ""
-	upstream.LastSuccess = time.Now().UTC()
 	if upstream.Phase == upstreamHealthy || upstream.Successes >= p.config.PassThreshold {
 		upstream.Phase = upstreamHealthy
 	} else {
@@ -504,13 +499,11 @@ func (p *upstreamPool) markSuccess(upstream *dnsUpstream) {
 	}
 }
 
-func (p *upstreamPool) markFailure(upstream *dnsUpstream, err error) {
+func (p *upstreamPool) markFailure(upstream *dnsUpstream) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	upstream.Failures++
 	upstream.Successes = 0
-	upstream.LastError = err.Error()
-	upstream.LastFailure = time.Now().UTC()
 	if upstream.Failures >= p.config.FailThreshold {
 		upstream.Phase = upstreamDown
 	} else {
@@ -518,19 +511,11 @@ func (p *upstreamPool) markFailure(upstream *dnsUpstream, err error) {
 	}
 }
 
-func (p *upstreamPool) Snapshot() []dnsUpstream {
+func (p *upstreamPool) Summary() string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	out := make([]dnsUpstream, 0, len(p.upstreams))
-	for _, upstream := range p.upstreams {
-		out = append(out, *upstream)
-	}
-	return out
-}
-
-func (p *upstreamPool) Summary() string {
 	var parts []string
-	for _, upstream := range p.Snapshot() {
+	for _, upstream := range p.upstreams {
 		parts = append(parts, fmt.Sprintf("%d:%s:%s", upstream.Index, upstream.Scheme, upstream.Phase))
 	}
 	return strings.Join(parts, ",")

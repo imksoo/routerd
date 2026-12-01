@@ -45,9 +45,6 @@ This is explanatory notation, not YAML to copy. Unbracketed fields are required 
         [ sources:
             - <string>
         ]
-    [ metrics:
-        [ perUpstream: <boolean> ]
-    ]
     [ queryLog:
         [ enabled: <boolean> ]
         [ path: <string> ]
@@ -87,8 +84,6 @@ Required children of optional objects apply only when their parent is used. Othe
 | `spec.cache.minTTL` | *Optional* | string | Optional Go duration lower bound on cache lifetime. Empty imposes no lower bound; invalid duration is ignored by this path rather than rejected. Does not rewrite record TTLs in the response. |
 | `spec.cache.maxTTL` | *Optional* | string | Optional Go duration upper bound, applied after minTTL; empty imposes none and invalid duration is ignored. |
 | `spec.cache.negativeTTL` | *Optional* | string | Optional Go duration replacing lifetime for successful empty answers or NXDOMAIN, after min/max bounds. Default empty uses 60s before those bounds. SERVFAIL and other transient failures are not cached. |
-| `spec.metrics` | *Optional* | object | Metrics options; no current runtime consumer for perUpstream. |
-| `spec.metrics.perUpstream` | *Optional* | boolean | Decoded boolean default false; does not currently enable or disable per-upstream metrics. |
 | `spec.queryLog` | *Optional* | object | Optional query logging in a SQLite database; disabled by default. |
 | `spec.queryLog.enabled` | *Optional* | boolean | Default false; true records queries using queryLog.path. |
 | `spec.queryLog.path` | *Optional* | string | When enabled, omitted/blank defaults to /var/lib/routerd/dns-queries.db. This is a database path, not a text log. |

@@ -56,11 +56,7 @@ func (r *Runner) ReloadRuntimeWithOutcome(ctx context.Context, router *api.Route
 	}
 	request := generationReload{router: router, ctx: ctx, done: make(chan generationReloadResult, 1)}
 	stopping := r.runtimeStop
-	grace := r.reloadCancelGrace
 	r.reloadMu.Unlock()
-	if grace <= 0 {
-		grace = time.Second
-	}
 	select {
 	case ch <- request:
 	case <-ctx.Done():
@@ -78,7 +74,7 @@ func (r *Runner) ReloadRuntimeWithOutcome(ctx context.Context, router *api.Route
 	// or unlock the transaction while it can still mutate shared state. Ask the
 	// existing serve supervisor to stop once cooperative cancellation has had a
 	// short grace period; the acknowledgement still owns completion.
-	timer := time.NewTimer(grace)
+	timer := time.NewTimer(time.Second)
 	defer timer.Stop()
 	select {
 	case result := <-request.done:

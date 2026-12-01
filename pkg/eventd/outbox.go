@@ -32,23 +32,16 @@ type Outbox struct {
 	nodeName string
 	interval time.Duration
 	metrics  *Metrics
-
-	maxConcurrentPeerDrains int
 }
 
-// NewOutbox builds an Outbox. interval <= 0
-// falls back to DefaultPushInterval.
+// NewOutbox builds an Outbox from a validated runtime configuration.
 func NewOutbox(store *routerstate.SQLiteStore, pusher *Pusher, group, nodeName string, interval time.Duration) *Outbox {
-	if interval <= 0 {
-		interval = DefaultPushInterval
-	}
 	return &Outbox{
-		store:                   store,
-		pusher:                  pusher,
-		group:                   group,
-		nodeName:                nodeName,
-		interval:                interval,
-		maxConcurrentPeerDrains: DefaultMaxConcurrentPeerDrains,
+		store:    store,
+		pusher:   pusher,
+		group:    group,
+		nodeName: nodeName,
+		interval: interval,
 	}
 }
 
@@ -131,11 +124,7 @@ type outboxEvent struct {
 	delivered map[string]bool
 }
 
-type peerDrain struct {
-	peer PeerConfig
-}
-
-// drainPeers runs no more than maxConcurrentPeerDrains peer retry loops at a
+// drainPeers runs no more than DefaultMaxConcurrentPeerDrains peer retry loops at a
 // time. A single loop owns one peer's event sequence, which both prevents a
 // failing peer from becoming a global head-of-line blocker and preserves the
 // ordering of attempts to that peer.
@@ -143,33 +132,30 @@ func (o *Outbox) drainPeers(ctx context.Context, events []outboxEvent) error {
 	if len(events) == 0 {
 		return nil
 	}
-	jobs := make([]peerDrain, 0, len(o.pusher.peers))
+	jobs := make([]PeerConfig, 0, len(o.pusher.peers))
 	for _, peer := range o.pusher.peers {
 		if peerHasPendingEvents(peer, events) {
-			jobs = append(jobs, peerDrain{peer: peer})
+			jobs = append(jobs, peer)
 		}
 	}
 	if len(jobs) == 0 {
 		return nil
 	}
 
-	workers := o.maxConcurrentPeerDrains
-	if workers < 1 {
-		workers = DefaultMaxConcurrentPeerDrains
-	}
+	workers := DefaultMaxConcurrentPeerDrains
 	if workers > len(jobs) {
 		workers = len(jobs)
 	}
 
-	jobCh := make(chan peerDrain)
+	jobCh := make(chan PeerConfig)
 	errs := make(chan error, len(jobs))
 	var workersDone sync.WaitGroup
 	for range workers {
 		workersDone.Add(1)
 		go func() {
 			defer workersDone.Done()
-			for job := range jobCh {
-				if err := o.drainPeer(ctx, job.peer, events); err != nil {
+			for peer := range jobCh {
+				if err := o.drainPeer(ctx, peer, events); err != nil {
 					errs <- err
 				}
 			}

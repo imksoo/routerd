@@ -54,7 +54,6 @@ flowchart LR
     dhcpDerived:
       sources:
         - DHCPv4Server/lan-dhcpv4
-      ddns: true
 
 # [3] 通过 DHCP 将 router address 作为 gateway / DNS 下发。
 - kind: DHCPv4Server

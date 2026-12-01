@@ -96,11 +96,6 @@ type EventLister interface {
 	ListEvents(query EventQuery) ([]StoredEvent, error)
 }
 
-type EventConsumerCursorStore interface {
-	LoadOrInitializeEventConsumerCursor(consumer string) (int64, error)
-	SaveEventConsumerCursor(consumer string, cursor int64) error
-}
-
 // FederationEventStore is the cross-node Event Federation store surface
 // (ADR 0006), distinct from EventLister (observability events).
 type FederationEventStore interface {
@@ -180,10 +175,6 @@ type Event struct {
 
 type JSONStore struct {
 	Values map[string]Value `json:"variables"`
-}
-
-func New() Store {
-	return NewJSON()
 }
 
 func NewJSON() *JSONStore {

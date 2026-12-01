@@ -40,7 +40,6 @@ spec:
         dhcpDerived:
           sources:
             - DHCPv4Server/lan-dhcpv4
-          ddns: true
           ttl: 60
 
     - apiVersion: net.routerd.net/v1alpha1

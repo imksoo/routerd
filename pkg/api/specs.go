@@ -533,7 +533,6 @@ type PPPoESessionSpec struct {
 	ACName          string `yaml:"acName,omitempty" json:"acName,omitempty"`
 	DefaultRoute    bool   `yaml:"defaultRoute,omitempty" json:"defaultRoute,omitempty"`
 	UsePeerDNS      bool   `yaml:"usePeerDNS,omitempty" json:"usePeerDNS,omitempty"`
-	Persist         *bool  `yaml:"persist,omitempty" json:"persist,omitempty"`
 	LCPInterval     int    `yaml:"lcpInterval,omitempty" json:"lcpInterval,omitempty" jsonschema:"minimum=0"`
 	LCPFailure      int    `yaml:"lcpFailure,omitempty" json:"lcpFailure,omitempty" jsonschema:"minimum=0"`
 	LCPEchoInterval int    `yaml:"lcpEchoInterval,omitempty" json:"lcpEchoInterval,omitempty" jsonschema:"minimum=0"`
@@ -1090,7 +1089,6 @@ type DHCPv4ServerSpec struct {
 	ListenInterfaces []string                  `yaml:"listenInterfaces,omitempty" json:"listenInterfaces,omitempty"`
 	LogDHCP          bool                      `yaml:"logDHCP,omitempty" json:"logDHCP,omitempty"`
 	StickyHoldDays   int                       `yaml:"stickyHoldDays,omitempty" json:"stickyHoldDays,omitempty" jsonschema:"minimum=0"`
-	DNS              DHCPv4ServerDNSSpec       `yaml:"dns,omitempty" json:"dns,omitempty"`
 	Interface        string                    `yaml:"interface,omitempty" json:"interface,omitempty"`
 	AddressPool      DHCPAddressPoolSpec       `yaml:"addressPool,omitempty" json:"addressPool,omitempty"`
 	Profiles         []DHCPv4ServerProfileSpec `yaml:"profiles,omitempty" json:"profiles,omitempty"`
@@ -1148,14 +1146,6 @@ type DHCPv4ServerScopeSpec struct {
 type DHCPv4ServerScopeMatchSpec struct {
 	MACAddresses []string `yaml:"macAddresses,omitempty" json:"macAddresses,omitempty"`
 	OUIPrefixes  []string `yaml:"ouiPrefixes,omitempty" json:"ouiPrefixes,omitempty"`
-}
-
-type DHCPv4ServerDNSSpec struct {
-	Enabled           bool     `yaml:"enabled,omitempty" json:"enabled,omitempty"`
-	UpstreamSource    string   `yaml:"upstreamSource,omitempty" json:"upstreamSource,omitempty" jsonschema:"enum=dhcpv4,enum=static,enum=system,enum=none"`
-	UpstreamInterface string   `yaml:"upstreamInterface,omitempty" json:"upstreamInterface,omitempty"`
-	UpstreamServers   []string `yaml:"upstreamServers,omitempty" json:"upstreamServers,omitempty"`
-	CacheSize         int      `yaml:"cacheSize,omitempty" json:"cacheSize,omitempty" jsonschema:"minimum=0"`
 }
 
 type DHCPAddressPoolSpec struct {
@@ -1293,17 +1283,15 @@ type DHCPv6InformationSpec struct {
 }
 
 type DNSZoneSpec struct {
-	Zone         string                 `yaml:"zone" json:"zone"`
-	TTL          int                    `yaml:"ttl,omitempty" json:"ttl,omitempty" jsonschema:"minimum=0"`
-	DNSSEC       DNSZoneDNSSECSpec      `yaml:"dnssec,omitempty" json:"dnssec,omitempty"`
-	Records      []DNSZoneRecordSpec    `yaml:"records,omitempty" json:"records,omitempty"`
-	DHCPDerived  DNSZoneDHCPDerivedSpec `yaml:"dhcpDerived,omitempty" json:"dhcpDerived,omitempty"`
-	ReverseZones []DNSZoneReverseSpec   `yaml:"reverseZones,omitempty" json:"reverseZones,omitempty"`
+	Zone        string                 `yaml:"zone" json:"zone"`
+	TTL         int                    `yaml:"ttl,omitempty" json:"ttl,omitempty" jsonschema:"minimum=0"`
+	DNSSEC      DNSZoneDNSSECSpec      `yaml:"dnssec,omitempty" json:"dnssec,omitempty"`
+	Records     []DNSZoneRecordSpec    `yaml:"records,omitempty" json:"records,omitempty"`
+	DHCPDerived DNSZoneDHCPDerivedSpec `yaml:"dhcpDerived,omitempty" json:"dhcpDerived,omitempty"`
 }
 
 type DNSZoneDNSSECSpec struct {
-	Enabled bool   `yaml:"enabled,omitempty" json:"enabled,omitempty"`
-	Mode    string `yaml:"mode,omitempty" json:"mode,omitempty" jsonschema:"enum=,enum=validate,enum=sign"`
+	Enabled bool `yaml:"enabled,omitempty" json:"enabled,omitempty"`
 }
 
 type DNSZoneRecordSpec struct {
@@ -1323,22 +1311,15 @@ type DNSZoneRecordAddressSourceSpec struct {
 }
 
 type DNSZoneDHCPDerivedSpec struct {
-	Sources        []string `yaml:"sources,omitempty" json:"sources,omitempty"`
-	HostnameSuffix string   `yaml:"hostnameSuffix,omitempty" json:"hostnameSuffix,omitempty"`
-	DDNS           bool     `yaml:"ddns,omitempty" json:"ddns,omitempty"`
-	TTL            int      `yaml:"ttl,omitempty" json:"ttl,omitempty" jsonschema:"minimum=0"`
-	LeaseFile      string   `yaml:"leaseFile,omitempty" json:"leaseFile,omitempty"`
-}
-
-type DNSZoneReverseSpec struct {
-	Name string `yaml:"name" json:"name"`
+	Sources   []string `yaml:"sources,omitempty" json:"sources,omitempty"`
+	TTL       int      `yaml:"ttl,omitempty" json:"ttl,omitempty" jsonschema:"minimum=0"`
+	LeaseFile string   `yaml:"leaseFile,omitempty" json:"leaseFile,omitempty"`
 }
 
 type DNSResolverSpec struct {
 	Listen   []DNSResolverListenSpec `yaml:"listen" json:"listen"`
 	Sources  []DNSResolverSourceSpec `yaml:"-" json:"sources,omitempty" jsonschema:"-"`
 	Cache    DNSResolverCacheSpec    `yaml:"cache,omitempty" json:"cache,omitempty"`
-	Metrics  DNSResolverMetricsSpec  `yaml:"metrics,omitempty" json:"metrics,omitempty"`
 	QueryLog DNSResolverQueryLogSpec `yaml:"queryLog,omitempty" json:"queryLog,omitempty"`
 	When     ResourceWhenSpec        `yaml:"when,omitempty" json:"when,omitempty"`
 }
@@ -1404,10 +1385,6 @@ type DNSResolverCacheSpec struct {
 	NegativeTTL string `yaml:"negativeTTL,omitempty" json:"negativeTTL,omitempty"`
 }
 
-type DNSResolverMetricsSpec struct {
-	PerUpstream bool `yaml:"perUpstream,omitempty" json:"perUpstream,omitempty"`
-}
-
 type DNSResolverQueryLogSpec struct {
 	Enabled bool   `yaml:"enabled,omitempty" json:"enabled,omitempty"`
 	Path    string `yaml:"path,omitempty" json:"path,omitempty"`
@@ -1419,20 +1396,6 @@ type TrafficFlowLogSpec struct {
 	Source                  string `yaml:"source,omitempty" json:"source,omitempty" jsonschema:"enum=,enum=conntrack"`
 	IncludeApplicationLayer bool   `yaml:"includeApplicationLayer,omitempty" json:"includeApplicationLayer,omitempty"`
 	IncludeTLSSNI           bool   `yaml:"includeTLSSNI,omitempty" json:"includeTLSSNI,omitempty"`
-}
-
-type TrafficFlowLogStatus struct {
-	Phase         string `yaml:"phase,omitempty" json:"phase,omitempty"`
-	Reason        string `yaml:"reason,omitempty" json:"reason,omitempty"`
-	PendingReason string `yaml:"pendingReason,omitempty" json:"pendingReason,omitempty"`
-
-	Path        string `yaml:"path,omitempty" json:"path,omitempty"`
-	Source      string `yaml:"source,omitempty" json:"source,omitempty"`
-	ActiveFlows int    `yaml:"activeFlows,omitempty" json:"activeFlows,omitempty"`
-	Count       int    `yaml:"count,omitempty" json:"count,omitempty"`
-	ObservedAt  string `yaml:"observedAt,omitempty" json:"observedAt,omitempty"`
-
-	ApplicationLayer *TrafficFlowApplicationLayerStatus `yaml:"applicationLayer,omitempty" json:"applicationLayer,omitempty"`
 }
 
 type TrafficFlowApplicationLayerStatus struct {
@@ -2534,13 +2497,6 @@ type FirewallPolicySpec struct {
 type FirewallEventLogSpec struct {
 	Enabled    bool                  `yaml:"enabled,omitempty" json:"enabled,omitempty"`
 	Path       string                `yaml:"path,omitempty" json:"path,omitempty"`
-	Events     []string              `yaml:"events,omitempty" json:"events,omitempty" jsonschema:"enum=deny,enum=allow,enum=rateLimit,enum=connLimit"`
-	FromZones  []string              `yaml:"fromZones,omitempty" json:"fromZones,omitempty"`
-	ToZones    []string              `yaml:"toZones,omitempty" json:"toZones,omitempty"`
-	Rules      []string              `yaml:"rules,omitempty" json:"rules,omitempty"`
-	SampleRate int                   `yaml:"sampleRate,omitempty" json:"sampleRate,omitempty" jsonschema:"minimum=0"`
-	Sinks      []string              `yaml:"sinks,omitempty" json:"sinks,omitempty"`
-	Retention  string                `yaml:"retention,omitempty" json:"retention,omitempty"`
 	NFLogGroup int                   `yaml:"nflogGroup,omitempty" json:"nflogGroup,omitempty" jsonschema:"minimum=0,maximum=65535"`
 	Log        FirewallLogPolicySpec `yaml:"log,omitempty" json:"log,omitempty"`
 }

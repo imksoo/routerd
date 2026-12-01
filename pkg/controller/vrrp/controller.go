@@ -16,7 +16,6 @@ import (
 	"github.com/imksoo/routerd/internal/statusvalue"
 	"github.com/imksoo/routerd/internal/stringutil"
 	"github.com/imksoo/routerd/pkg/api"
-	"github.com/imksoo/routerd/pkg/bus"
 	"github.com/imksoo/routerd/pkg/platform"
 	"github.com/imksoo/routerd/pkg/render"
 	"github.com/imksoo/routerd/pkg/resourcequery"
@@ -26,11 +25,13 @@ import (
 type Store interface {
 	SaveObjectStatus(apiVersion, kind, name string, status map[string]any) error
 	ObjectStatus(apiVersion, kind, name string) map[string]any
+	Get(name string) routerstate.Value
+	Age(name string) time.Duration
+	Now() time.Time
 }
 
 type Controller struct {
 	Router     *api.Router
-	Bus        *bus.Bus
 	Store      Store
 	DryRun     bool
 	Logger     *slog.Logger
@@ -633,41 +634,9 @@ func (c *Controller) trackedResourceWhenFalse(kind, name string) bool {
 			continue
 		}
 		when := resourcequery.ResourceWhen(resource)
-		return resourcequery.ResourceWhenPresent(when) && !resourcequery.ResourceWhenMatches(when, newVRRPWhenStore(c.Store))
+		return resourcequery.ResourceWhenPresent(when) && !resourcequery.ResourceWhenMatches(when, c.Store)
 	}
 	return false
-}
-
-type vrrpWhenStore struct {
-	Store
-	state resourcequery.StateStore
-}
-
-func newVRRPWhenStore(store Store) vrrpWhenStore {
-	state, _ := store.(resourcequery.StateStore)
-	return vrrpWhenStore{Store: store, state: state}
-}
-
-func (s vrrpWhenStore) Get(name string) routerstate.Value {
-	if s.state != nil {
-		return s.state.Get(name)
-	}
-	now := s.Now()
-	return routerstate.Value{Status: routerstate.StatusUnknown, Since: now, UpdatedAt: now}
-}
-
-func (s vrrpWhenStore) Age(name string) time.Duration {
-	if s.state != nil {
-		return s.state.Age(name)
-	}
-	return 0
-}
-
-func (s vrrpWhenStore) Now() time.Time {
-	if s.state != nil {
-		return s.state.Now()
-	}
-	return time.Now().UTC()
 }
 
 func (c *Controller) trackStateFor(kind, vip string, track api.ResourceTrackSpec, state trackedResourceState) trackDecision {

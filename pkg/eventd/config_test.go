@@ -3,7 +3,6 @@
 package eventd
 
 import (
-	"encoding/json"
 	"reflect"
 	"testing"
 	"time"
@@ -31,7 +30,7 @@ func TestMarshalConfigJSONRoundTrip(t *testing.T) {
 		t.Fatalf("MarshalConfigJSON: %v", err)
 	}
 
-	got, err := DecodeConfig(func(v any) error { return json.Unmarshal(data, v) })
+	got, err := DecodeConfig(data)
 	if err != nil {
 		t.Fatalf("DecodeConfig: %v", err)
 	}

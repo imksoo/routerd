@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log/slog"
 	"net"
 	"net/http"
 	"net/netip"
@@ -400,7 +399,6 @@ type IPv4RouteController struct {
 	Store             Store
 	MobilityDataplane dynamicconfig.MobilityDataplanePlan
 	DryRun            bool
-	Logger            *slog.Logger
 }
 
 func (c IPv4RouteController) reconcile(ctx context.Context) error {
@@ -727,15 +725,13 @@ func routeInstallStatusChanged(previous, next map[string]any) bool {
 }
 
 type DHCPv6ServerController struct {
-	Router          *api.Router
-	Bus             *bus.Bus
-	Store           Store
-	DryRun          bool
-	Command         string
-	ConfigPath      string
-	PIDFile         string
-	Port            int
-	ListenAddresses []string
+	Router     *api.Router
+	Bus        *bus.Bus
+	Store      Store
+	DryRun     bool
+	Command    string
+	ConfigPath string
+	PIDFile    string
 }
 
 func (c DHCPv6ServerController) reconcile(ctx context.Context) error {
@@ -748,15 +744,11 @@ func (c DHCPv6ServerController) reconcile(ctx context.Context) error {
 		}
 		return removeDnsmasq(ctx, configPath, pidFile)
 	}
-	port := c.Port
-	if port == 0 {
-		port = 1053
-	}
 	hostsSnapshot, err := snapshotDnsmasqHostsFile(dnsmasqHostsFile(configPath))
 	if err != nil {
 		return err
 	}
-	changed, reloadOnly, err := writeDnsmasqConfig(effectiveRouter, c.Store, configPath, pidFile, port, c.ListenAddresses)
+	changed, reloadOnly, err := writeDnsmasqConfig(effectiveRouter, c.Store, configPath, pidFile)
 	if err != nil {
 		return err
 	}
@@ -766,7 +758,7 @@ func (c DHCPv6ServerController) reconcile(ctx context.Context) error {
 			return err
 		}
 	} else {
-		leaseChanged, err := pruneDHCPv4ProfileMismatchedLeases(effectiveRouter, configPath, pidFile)
+		leaseChanged, err := pruneDHCPv4ProfileMismatchedLeases(effectiveRouter)
 		if err != nil {
 			return err
 		}

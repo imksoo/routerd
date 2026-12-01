@@ -6,14 +6,10 @@
 
 Derive an event from patterns in the persisted local event journal, with optional per-correlation state.
 
-
-To prevent feedback loops, EventRule does not consume status-change events for EventRule resources. Status changes of other resources remain available.
-
-When adding the first EventRule through a running routerd, processing starts with events recorded after the configuration is applied; older events are not replayed. Restarting with EventRules configured resumes unprocessed events.
-
 ## Conditions and references
 
 - pattern.operator and emit.topic are required. At least one of topic, topics, trigger or expected must be supplied, but this loose validation does not guarantee a usable pattern: expected alone is not an input list and absence needs a trigger/topic. No topic-to-resource existence check is performed.
+- EventRule resource status-change events are excluded to prevent feedback loops; status changes for other resource kinds remain available. Adding the first EventRule to a running routerd starts at the journal tip after apply, while restart with configured rules resumes from the persisted cursor.
 - Input order is topics, then topic, then trigger. all_of and sequence use exact topic strings; any_of, window, count, throttle, debounce and absence support dot-separated * (one segment) and ** (zero or more segments).
 - all_of remembers each seen topic and does not clear the set after firing, so later matching events fire again once all have been seen. sequence resets only after completion or a strict out-of-order listed event. window clears its time bucket after reaching threshold; count resets its counter after reaching threshold.
 - Rule counters, partial sequences and timers are in memory and restart from empty after process restart. The journal consumer cursor is persisted; a new consumer starts at the current journal tip. Delivery is at least once, so cursor-save failure can repeat an input. Events emitted by routerd-eventrule are excluded from all rules to avoid chaining loops.

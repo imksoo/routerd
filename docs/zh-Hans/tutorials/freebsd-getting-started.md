@@ -7,7 +7,7 @@ title: 从 FreeBSD 开始
 FreeBSD 使用与 Ubuntu 相同的 routerd 资源模型，但它不是与 Ubuntu 首次实验相同的
 支持范围；它是具有部分原生集成的第二目标。第一次请在可使用控制台的隔离测试主机上操作。
 生成的主机产物对应 FreeBSD 的机制。
-routerd 负责处理 `rc.conf.d`、`rc.d` script、`pf.conf`、`dhclient.conf`、
+routerd 负责处理 `rc.conf.d`、`rc.d` script、`pf.conf`、
 dnsmasq 配置、`mpd5.conf`，以及 DS-Lite 用的动态 `ifconfig gif` 操作。
 
 本教程以 FreeBSD 14 系为前提。
@@ -68,7 +68,6 @@ sudo routerd render freebsd \
 主要输出如下。
 
 - `rc.conf.d-routerd`
-- `dhclient.conf`
 - `mpd5.conf`
 - `pf.conf`
 - `dnsmasq.conf`
@@ -94,7 +93,6 @@ routerd 将资源对应至以下 FreeBSD 机制。
 | `pf.conf` | zone 过滤、受管理服务的开口、NAT、防火墙日志 |
 | `pflog0` | `routerd-firewall-logger` 读取的防火墙日志 |
 | `dnsmasq.conf` | DHCPv4、DHCPv6、DHCP relay、RA |
-| `dhclient.conf` | 接管的上游接口的 DHCPv4 client 行为 |
 | `mpd5.conf` | PPPoE 的 bundle、link、认证、MTU/MRU、默认路由 |
 | `ifconfig gif` | 静态 `rc.conf` 不足时的动态 DS-Lite tunnel 应用 |
 

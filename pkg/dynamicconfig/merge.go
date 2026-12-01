@@ -18,7 +18,6 @@ type EffectiveResult struct {
 	AddedResources []AddedResource      `json:"addedResources" yaml:"addedResources"`
 	ActiveParts    []string             `json:"activeParts" yaml:"activeParts"`
 	ExpiredParts   []string             `json:"expiredParts" yaml:"expiredParts"`
-	Warnings       []string             `json:"warnings,omitempty" yaml:"warnings,omitempty"`
 }
 
 type SuppressedResource struct {
@@ -43,11 +42,10 @@ type resourceIdentity struct {
 }
 
 type maskRequest struct {
-	source     string
-	generation int64
-	expiresAt  time.Time
-	target     DirectiveTarget
-	reason     string
+	source    string
+	expiresAt time.Time
+	target    DirectiveTarget
+	reason    string
 }
 
 type suppressionAccumulator struct {
@@ -106,11 +104,10 @@ func BuildEffectiveConfigForOS(startup api.Router, parts []DynamicConfigPart, po
 				return api.Router{}, result, fmt.Errorf("unsupported dynamic directive op %q from source %q", directive.Op, part.Spec.Source)
 			}
 			mask := maskRequest{
-				source:     part.Spec.Source,
-				generation: part.Spec.Generation,
-				expiresAt:  part.Spec.ExpiresAt,
-				target:     directive.Target,
-				reason:     directive.Reason,
+				source:    part.Spec.Source,
+				expiresAt: part.Spec.ExpiresAt,
+				target:    directive.Target,
+				reason:    directive.Reason,
 			}
 			targetID := identityFromTarget(mask.target)
 			if !policyAllowsMask(policies, mask.source, mask.target) {

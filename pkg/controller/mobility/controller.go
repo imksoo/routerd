@@ -80,10 +80,6 @@ type Controller struct {
 	// withdraw liveness and lower local BGP preference first, but do not ask the
 	// local provider to unassign until the caller has observed peer takeover.
 	SuppressProviderDeprovision bool
-	// ForceSelfDrain is an ephemeral handoff fact, not a MobilityPool config
-	// mutation. It drains every resolved local placement member when no scoped
-	// pool set is supplied.
-	ForceSelfDrain bool
 	// ForceSelfDrainPools narrows an ephemeral drain to named MobilityPools. A
 	// graceful restart uses this to avoid changing unrelated or singleton pools
 	// while handing off an owned /32 from another pool.
@@ -95,10 +91,7 @@ type Controller struct {
 }
 
 func (c Controller) forceSelfDrainPool(name string) bool {
-	if len(c.ForceSelfDrainPools) > 0 {
-		return c.ForceSelfDrainPools[name]
-	}
-	return c.ForceSelfDrain
+	return c.ForceSelfDrainPools[name]
 }
 
 func (c Controller) reconcilesPool(name string) bool {

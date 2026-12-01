@@ -29,17 +29,14 @@ import (
 )
 
 type IPv4PolicyRouteController struct {
-	Router              *api.Router
-	DeclaredRouter      *api.Router
-	Bus                 *bus.Bus
-	Store               Store
-	DryRun              bool
-	ForceApply          bool
-	NftCommand          string
-	PolicyPath          string
-	DefaultRoutePath    string
-	HostPolicyStatePath string
-	Logger              *slog.Logger
+	Router         *api.Router
+	DeclaredRouter *api.Router
+	Bus            *bus.Bus
+	Store          Store
+	DryRun         bool
+	ForceApply     bool
+	NftCommand     string
+	Logger         *slog.Logger
 }
 
 func (c IPv4PolicyRouteController) Reconcile(ctx context.Context) error {
@@ -50,8 +47,8 @@ func (c IPv4PolicyRouteController) Reconcile(ctx context.Context) error {
 		return nil
 	}
 	nft := firstNonEmpty(c.NftCommand, "nft")
-	policyPath := firstNonEmpty(c.PolicyPath, "/run/routerd/policy-route.nft")
-	defaultRoutePath := firstNonEmpty(c.DefaultRoutePath, "/run/routerd/default-route.nft")
+	policyPath := "/run/routerd/policy-route.nft"
+	defaultRoutePath := "/run/routerd/default-route.nft"
 	aliases := c.aliases()
 	activeTargetCandidates := c.activeTargetCandidates()
 
@@ -102,7 +99,7 @@ func (p ipv6HostPolicy) isSourceRule() bool {
 }
 
 func (c IPv4PolicyRouteController) reconcileIPv6HostPolicies(ctx context.Context) error {
-	path := firstNonEmpty(c.HostPolicyStatePath, "/run/routerd/ipv6-host-policy.json")
+	path := "/run/routerd/ipv6-host-policy.json"
 	previous, err := loadIPv6HostPolicyState(path)
 	if err != nil {
 		return fmt.Errorf("load IPv6 host policy state: %w", err)

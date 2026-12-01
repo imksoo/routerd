@@ -44,12 +44,8 @@ dnsmasq のリースファイルは起動時にも読み直すので、デーモ
       sources:
         - DHCPv4Server/lan-dhcpv4
         - DHCPv6Server/lan-dhcpv6
-      hostnameSuffix: lan.example.org
-      ddns: true
       ttl: 60
-      leaseFile: /run/routerd/dnsmasq.leases
-    reverseZones:
-      - name: 2.0.192.in-addr.arpa
+      leaseFile: /var/lib/routerd/dnsmasq/dnsmasq.leases
 ```
 
 これを適用すると、`nas.lan.example.org` や `<dhcp-client-name>.lan.example.org` がローカルアドレスに解決され、`192.0.2.x` の PTR ルックアップも同じ名前を返します。
@@ -58,8 +54,8 @@ dnsmasq のリースファイルは起動時にも読み直すので、デーモ
 
 - 異なる静的ホスト名に同じ IPv4・IPv6 アドレスを指定できます。宣言した名前の A・AAAA 応答はすべて保持し、PTR 応答にはアドレスごとに最初に宣言した静的ホスト名を使います。DHCP 由来の名前は、これらの静的応答を置き換えません。
 - 管理権を持つドメインか、社内向けに予約されたドメイン（`example.org`、`home.arpa` など）を選んでください。`.lan` のように公衆 DNS と衝突する suffix は使わないでください。
-- DNSSEC を有効（`dnssec.enabled: true`）にしておけば、外部の DNSSEC 検証は引き続き動きます。ローカルゾーンは設計上 unsigned です。
-- 内部サブネットが複数ある場合は、`reverseZones` をサブネットの数だけ書いてください。これで両方向の PTR が動きます。
+- `dnssec.enabled: true` はローカル応答に AD bit を立てます。上流の DNSSEC 署名検証やローカルゾーンの署名は行いません。
+- PTR は設定済みアドレスと DHCP 由来アドレスから自動生成するため、逆引きゾーンの別指定は不要です。
 
 ## 関連項目
 

@@ -30,7 +30,6 @@ type PathMTUController struct {
 	DryRun            bool
 	NftCommand        string
 	Path              string
-	L2Path            string
 	ForceFragmentPath string
 }
 
@@ -67,7 +66,7 @@ func (c PathMTUController) Reconcile(ctx context.Context) error {
 	// Keep an implicit L2 artifact beside the regular MSS artifact. This keeps
 	// both outputs in the caller-selected dry-run directory while preserving the
 	// usual /run/routerd paths for a live controller.
-	l2Path := firstNonEmpty(c.L2Path, filepath.Join(filepath.Dir(path), "l2-mss.nft"))
+	l2Path := filepath.Join(filepath.Dir(path), "l2-mss.nft")
 	forceFragmentPath := firstNonEmpty(c.ForceFragmentPath, "/run/routerd/forcefrag.nft")
 	nft := firstNonEmpty(c.NftCommand, "nft")
 	mssChanged, err := c.applyTable(ctx, nft, path, "inet", "routerd_mss", mssData)

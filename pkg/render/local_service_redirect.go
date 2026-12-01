@@ -14,16 +14,12 @@ import (
 )
 
 type nftIPAddressSet struct {
-	ResourceID      string
-	Name            string
-	SetName         string
-	Addresses       []string
-	IPv4Addresses   []string
-	IPv6Addresses   []string
-	IPv4Enabled     bool
-	IPv6Enabled     bool
-	Names           []string
-	RefreshInterval string
+	Name          string
+	SetName       string
+	IPv4Addresses []string
+	IPv6Addresses []string
+	IPv4Enabled   bool
+	IPv6Enabled   bool
 }
 
 func NftIPAddressSetName(name string) string {
@@ -66,21 +62,17 @@ func nftIPAddressSets(router *api.Router) (map[string]nftIPAddressSet, error) {
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", res.ID(), err)
 		}
-		addresses, ipv4Addresses, ipv6Addresses, ipv4Enabled, ipv6Enabled, err := renderedIPAddressSetAddresses(spec.Addresses, names)
+		_, ipv4Addresses, ipv6Addresses, ipv4Enabled, ipv6Enabled, err := renderedIPAddressSetAddresses(spec.Addresses, names)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", res.ID(), err)
 		}
 		set := nftIPAddressSet{
-			ResourceID:      res.ID(),
-			Name:            res.Metadata.Name,
-			SetName:         NftIPAddressSetName(res.Metadata.Name),
-			Addresses:       addresses,
-			IPv4Addresses:   ipv4Addresses,
-			IPv6Addresses:   ipv6Addresses,
-			IPv4Enabled:     ipv4Enabled,
-			IPv6Enabled:     ipv6Enabled,
-			Names:           names,
-			RefreshInterval: strings.TrimSpace(spec.RefreshInterval),
+			Name:          res.Metadata.Name,
+			SetName:       NftIPAddressSetName(res.Metadata.Name),
+			IPv4Addresses: ipv4Addresses,
+			IPv6Addresses: ipv6Addresses,
+			IPv4Enabled:   ipv4Enabled,
+			IPv6Enabled:   ipv6Enabled,
 		}
 		sets[res.Metadata.Name] = set
 		sets["IPAddressSet/"+res.Metadata.Name] = set

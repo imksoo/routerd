@@ -41,10 +41,7 @@ type PlacementObservations struct {
 	// StartedAt is supplied by the process lifecycle owner. Keeping it in the
 	// snapshot makes placement deterministic and prevents package-load time
 	// from becoming a hidden second state source.
-	StartedAt time.Time
-	// SettleWindow is normally the default below. It remains an observation so
-	// tests and an explicitly configured lifecycle can use the same core.
-	SettleWindow            time.Duration
+	StartedAt               time.Time
 	LivenessMarkers         map[string]string
 	LivenessMarkersObserved bool
 	PrefixCommunities       map[string][]string
@@ -115,10 +112,7 @@ func plannerMembers(members []api.ResolvedMobilityPoolMember) map[string]memberP
 const defaultPlacementSettleWindow = 120 * time.Second
 
 func (o PlacementObservations) startupTiming(now time.Time) (time.Time, time.Duration) {
-	settleWindow := o.SettleWindow
-	if settleWindow <= 0 {
-		settleWindow = defaultPlacementSettleWindow
-	}
+	settleWindow := defaultPlacementSettleWindow
 	startedAt := o.StartedAt.UTC()
 	if startedAt.IsZero() {
 		// Direct callers without a lifecycle owner are deliberately treated as

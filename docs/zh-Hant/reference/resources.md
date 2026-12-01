@@ -432,7 +432,7 @@ spec:
 
 [FirewallEventLog](resources/FirewallEventLog.md)
 
-啟用防火牆封包紀錄收集器，設定資料庫、Linux NFLOG 群組與規則產生時的紀錄選項。部分接受的篩選與封存欄位目前沒有執行期使用者。
+啟用防火牆封包紀錄收集器，設定資料庫、Linux NFLOG 群組與規則產生時的紀錄選項。
 
 ### LogRetention
 

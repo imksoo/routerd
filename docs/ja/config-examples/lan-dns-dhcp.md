@@ -59,7 +59,6 @@ flowchart LR
     dhcpDerived:
       sources:
         - DHCPv4Server/lan-dhcpv4
-      ddns: true
 
 # [3] DHCP でルーターのアドレスをゲートウェイと DNS として配る。
 - kind: DHCPv4Server

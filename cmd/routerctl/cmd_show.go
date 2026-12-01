@@ -6,20 +6,6 @@ import (
 	"encoding/json"
 )
 
-type showOptions struct {
-	Target           string
-	Output           string
-	ConfigPath       string
-	StatePath        string
-	Diff             bool
-	Events           bool
-	SpecOnly         bool
-	StatusOnly       bool
-	Verbose          bool
-	IncludeStale     bool
-	ConnectionsLimit int
-}
-
 func flattenAny(value any) map[string]any {
 	data, err := json.Marshal(value)
 	if err != nil {

@@ -2139,9 +2139,6 @@
                       "passwordFile": {
                         "type": "string"
                       },
-                      "persist": {
-                        "type": "boolean"
-                      },
                       "secretEncoding": {
                         "enum": [
                           "plain"
@@ -4409,37 +4406,6 @@
                       "authoritative": {
                         "type": "boolean"
                       },
-                      "dns": {
-                        "additionalProperties": false,
-                        "properties": {
-                          "cacheSize": {
-                            "minimum": 0,
-                            "type": "integer"
-                          },
-                          "enabled": {
-                            "type": "boolean"
-                          },
-                          "upstreamInterface": {
-                            "type": "string"
-                          },
-                          "upstreamServers": {
-                            "items": {
-                              "type": "string"
-                            },
-                            "type": "array"
-                          },
-                          "upstreamSource": {
-                            "enum": [
-                              "dhcpv4",
-                              "static",
-                              "system",
-                              "none"
-                            ],
-                            "type": "string"
-                          }
-                        },
-                        "type": "object"
-                      },
                       "dnsInterface": {
                         "type": "string"
                       },
@@ -6636,12 +6602,6 @@
                       "dhcpDerived": {
                         "additionalProperties": false,
                         "properties": {
-                          "ddns": {
-                            "type": "boolean"
-                          },
-                          "hostnameSuffix": {
-                            "type": "string"
-                          },
                           "leaseFile": {
                             "type": "string"
                           },
@@ -6663,14 +6623,6 @@
                         "properties": {
                           "enabled": {
                             "type": "boolean"
-                          },
-                          "mode": {
-                            "enum": [
-                              "",
-                              "validate",
-                              "sign"
-                            ],
-                            "type": "string"
                           }
                         },
                         "type": "object"
@@ -6735,21 +6687,6 @@
                           },
                           "required": [
                             "hostname"
-                          ],
-                          "type": "object"
-                        },
-                        "type": "array"
-                      },
-                      "reverseZones": {
-                        "items": {
-                          "additionalProperties": false,
-                          "properties": {
-                            "name": {
-                              "type": "string"
-                            }
-                          },
-                          "required": [
-                            "name"
                           ],
                           "type": "object"
                         },
@@ -6881,15 +6818,6 @@
                           "type": "object"
                         },
                         "type": "array"
-                      },
-                      "metrics": {
-                        "additionalProperties": false,
-                        "properties": {
-                          "perUpstream": {
-                            "type": "boolean"
-                          }
-                        },
-                        "type": "object"
                       },
                       "queryLog": {
                         "additionalProperties": false,
@@ -13199,24 +13127,6 @@
                       "enabled": {
                         "type": "boolean"
                       },
-                      "events": {
-                        "items": {
-                          "enum": [
-                            "deny",
-                            "allow",
-                            "rateLimit",
-                            "connLimit"
-                          ],
-                          "type": "string"
-                        },
-                        "type": "array"
-                      },
-                      "fromZones": {
-                        "items": {
-                          "type": "string"
-                        },
-                        "type": "array"
-                      },
                       "log": {
                         "additionalProperties": false,
                         "properties": {
@@ -13245,31 +13155,6 @@
                       },
                       "path": {
                         "type": "string"
-                      },
-                      "retention": {
-                        "type": "string"
-                      },
-                      "rules": {
-                        "items": {
-                          "type": "string"
-                        },
-                        "type": "array"
-                      },
-                      "sampleRate": {
-                        "minimum": 0,
-                        "type": "integer"
-                      },
-                      "sinks": {
-                        "items": {
-                          "type": "string"
-                        },
-                        "type": "array"
-                      },
-                      "toZones": {
-                        "items": {
-                          "type": "string"
-                        },
-                        "type": "array"
                       }
                     },
                     "type": "object"

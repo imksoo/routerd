@@ -42,9 +42,6 @@ type Defaults struct {
 	// RCScriptDir is where the FreeBSD rc.d script is installed.
 	// Empty on platforms that do not use rc.d.
 	RCScriptDir string
-	// NetplanFile is the routerd-managed netplan drop-in path.
-	// Empty on platforms that do not use netplan.
-	NetplanFile string
 	// NetworkdDropinDir is the systemd-networkd drop-in directory.
 	// Empty on platforms without systemd-networkd.
 	NetworkdDropinDir string
@@ -57,11 +54,6 @@ type Defaults struct {
 
 	// DnsmasqConfigFile is the routerd-managed dnsmasq config.
 	DnsmasqConfigFile string
-	// DnsmasqServiceFile is the routerd-managed dnsmasq service unit
-	// or rc.d script.
-	DnsmasqServiceFile string
-	// FreeBSDDHClientConfigFile is the dhclient.conf path on FreeBSD.
-	FreeBSDDHClientConfigFile string
 	// FreeBSDDHCPv6CConfigFile is the dhcp6c.conf path on FreeBSD.
 	FreeBSDDHCPv6CConfigFile string
 	// FreeBSDDHCPv6CDUIDFile is the KAME dhcp6c client DUID file on FreeBSD.

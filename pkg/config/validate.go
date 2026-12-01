@@ -100,7 +100,7 @@ func validateForOS(router *api.Router, targetOS platform.OS, allowRuntimePayload
 	if err := validateListenPortCollisions(router); err != nil {
 		return err
 	}
-	if err := validateDNSForwarderGraph(router, idx.DNSResolvers, idx.DNSForwarders, idx.DNSUpstreams, idx.DNSZones, idx.Interfaces, idx.WireGuardInterfaces); err != nil {
+	if err := validateDNSForwarderGraph(idx.DNSResolvers, idx.DNSForwarders, idx.DNSUpstreams, idx.DNSZones, idx.Interfaces, idx.WireGuardInterfaces); err != nil {
 		return err
 	}
 	if err := validateStatusReferences(router); err != nil {
@@ -743,40 +743,6 @@ func validateForOS(router *api.Router, targetOS platform.OS, allowRuntimePayload
 		if res.Kind == "FirewallPolicy" {
 			if _, err := res.FirewallPolicySpec(); err != nil {
 				return err
-			}
-		}
-		if res.Kind == "FirewallEventLog" {
-			spec, err := res.FirewallEventLogSpec()
-			if err != nil {
-				return err
-			}
-			for i, name := range spec.FromZones {
-				if name != "self" && !idx.Zones[name] {
-					return fmt.Errorf("%s spec.fromZones[%d] references missing FirewallZone %q", res.ID(), i, name)
-				}
-			}
-			for i, name := range spec.ToZones {
-				if name != "self" && !idx.Zones[name] {
-					return fmt.Errorf("%s spec.toZones[%d] references missing FirewallZone %q", res.ID(), i, name)
-				}
-			}
-			for i, ref := range spec.Rules {
-				kind, name := splitKindNameRef(ref, "FirewallRule")
-				if kind != "FirewallRule" || !idx.FirewallRules[name] {
-					return fmt.Errorf("%s spec.rules[%d] references missing FirewallRule %q", res.ID(), i, ref)
-				}
-			}
-			for i, ref := range spec.Sinks {
-				kind, name := splitKindNameRef(ref, "LogSink")
-				if kind != "LogSink" || !idx.LogSinks[name] {
-					return fmt.Errorf("%s spec.sinks[%d] references missing LogSink %q", res.ID(), i, ref)
-				}
-			}
-			if strings.TrimSpace(spec.Retention) != "" {
-				kind, name := splitKindNameRef(spec.Retention, "LogRetention")
-				if kind != "LogRetention" || !idx.LogRetentions[name] {
-					return fmt.Errorf("%s spec.retention references missing LogRetention %q", res.ID(), spec.Retention)
-				}
 			}
 		}
 	}

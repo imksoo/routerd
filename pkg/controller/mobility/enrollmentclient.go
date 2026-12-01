@@ -55,8 +55,6 @@ type SAMEnrollmentClientStore interface {
 type SAMEnrollmentClientController struct {
 	Router *api.Router
 	Store  SAMEnrollmentClientStore
-
-	requestTimeout time.Duration
 }
 
 func (c SAMEnrollmentClientController) Reconcile(ctx context.Context) error {
@@ -1087,11 +1085,7 @@ func (c SAMEnrollmentClientController) clients(spec api.SAMEnrollmentClientSpec)
 }
 
 func (c SAMEnrollmentClientController) enrollmentRequestContext(ctx context.Context) (context.Context, context.CancelFunc) {
-	timeout := c.requestTimeout
-	if timeout <= 0 {
-		timeout = defaultSAMEnrollmentRequestTimeout
-	}
-	return context.WithTimeout(ctx, timeout)
+	return context.WithTimeout(ctx, defaultSAMEnrollmentRequestTimeout)
 }
 
 func samEnrollmentClientControlAPIToken(source api.SecretValueSourceSpec) (string, error) {

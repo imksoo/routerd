@@ -8,7 +8,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"log/slog"
 	"net/netip"
 	"sort"
 	"strconv"
@@ -31,7 +30,6 @@ type WireGuardController struct {
 	Bus    *bus.Bus
 	Store  Store
 	DryRun bool
-	Logger *slog.Logger
 }
 
 type wireGuardPeersFromStatus struct {

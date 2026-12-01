@@ -84,13 +84,9 @@ type Controller struct {
 	Daemon manageddaemon.Spec
 	FIB    FIBSyncer
 
-	MaxPrefixes         int
-	WatchReconnectDelay time.Duration
-
 	mu        sync.Mutex
 	started   bool
 	startedAt time.Time
-	globalKey string
 	// policyKey covers both import and export policy objects. importPolicyKey
 	// deliberately excludes exports and is only used to determine whether the
 	// existing RIB must be soft-reset inbound.
@@ -114,9 +110,6 @@ type Controller struct {
 	observed             bool
 	lastState            bgpstate.State
 	peerEvents           map[string]time.Time
-	lastFIBRoutesSig     string
-	lastFIBResult        FIBSyncResult
-	lastFIBValid         bool
 	bfdPeerSeenUp        map[string]bool
 	bfdPeerDownSince     map[string]time.Time
 	bfdPeerResetPending  map[string]bool
@@ -384,7 +377,6 @@ func (c *Controller) stopServerLocked() {
 	}
 	c.started = false
 	c.startedAt = time.Time{}
-	c.globalKey = ""
 	c.policyKey = ""
 	c.desiredPeerKeys = nil
 	c.appliedPeerKeys = nil
@@ -398,8 +390,6 @@ func (c *Controller) stopServerLocked() {
 	c.pathUUIDs = nil
 	c.observed = false
 	c.lastState = bgpstate.State{}
-	c.lastFIBRoutesSig = ""
-	c.lastFIBValid = false
 	c.lastDynamicPeers = nil
 	c.lastDynamicAdmission = dynamicRouteAdmissionSummary{}
 }
@@ -416,7 +406,7 @@ func (c *Controller) watchEventLoop(ctx context.Context) {
 		if err := c.watchBestPathEvents(ctx); err != nil {
 			c.logDebug("bgp watch event stream unavailable; poll fallback remains active", "error", err)
 		}
-		if !sleepContext(ctx, c.watchReconnectDelay()) {
+		if !sleepContext(ctx, time.Second) {
 			return
 		}
 	}
@@ -521,15 +511,11 @@ func (c *Controller) syncBGPFIBLocked(ctx context.Context, routes []FIBRoute) (F
 	if c.FIB == nil {
 		c.FIB = defaultFIBSyncer()
 	}
-	sig := fibRoutesSignature(routes)
 	result, err := c.FIB.SyncBGP(ctx, routes)
 	if err != nil {
 		return result, err
 	}
-	c.lastFIBRoutesSig = sig
-	c.lastFIBResult = normalizeFIBSyncResult(result)
-	c.lastFIBValid = true
-	return c.lastFIBResult, nil
+	return normalizeFIBSyncResult(result), nil
 }
 
 func watchEventHasBestPathChange(resp *gobgpapi.WatchEventResponse) bool {
@@ -543,13 +529,6 @@ func watchEventHasBestPathChange(resp *gobgpapi.WatchEventResponse) bool {
 func watchEventHasPeerStateChange(resp *gobgpapi.WatchEventResponse) bool {
 	pe := resp.GetPeer()
 	return pe != nil && pe.GetType() == gobgpapi.WatchEventResponse_PeerEvent_TYPE_STATE
-}
-
-func (c *Controller) watchReconnectDelay() time.Duration {
-	if c.WatchReconnectDelay > 0 {
-		return c.WatchReconnectDelay
-	}
-	return time.Second
 }
 
 func sleepContext(ctx context.Context, d time.Duration) bool {
@@ -596,7 +575,6 @@ func (c *Controller) hydrateAppliedState(applied bgpdaemon.AppliedConfig) {
 }
 
 func (c *Controller) ensureServer(ctx context.Context, spec routerapi.BGPRouterSpec) error {
-	key := bgpGlobalKey(spec)
 	if c.Server == nil {
 		c.Server = newRemoteGoBGPServer(c.daemonSpec())
 	}
@@ -623,7 +601,6 @@ func (c *Controller) ensureServer(ctx context.Context, spec routerapi.BGPRouterS
 			return fmt.Errorf("managed GoBGP global config differs from desired BGPRouter; restart routerd-bgp during a maintenance window to change ASN/router-id/listen socket")
 		}
 		c.started = true
-		c.globalKey = key
 		return nil
 	}
 	if err := c.Server.StartBgp(ctx, req); err != nil {
@@ -631,7 +608,6 @@ func (c *Controller) ensureServer(ctx context.Context, spec routerapi.BGPRouterS
 	}
 	c.started = true
 	c.startedAt = time.Now().UTC()
-	c.globalKey = key
 	c.desiredPeerKeys = nil
 	c.pathUUIDs = map[string][]byte{}
 	return nil
@@ -3229,10 +3205,6 @@ func (c *Controller) bgpRouters() []routerapi.Resource {
 	return out
 }
 
-func bgpGlobalKey(spec routerapi.BGPRouterSpec) string {
-	return fmt.Sprintf("%d|%s|%s|%d|%t", spec.ASN, strings.TrimSpace(spec.RouterID), strings.TrimSpace(spec.Listen.Address), bgpListenPort(spec.Listen), cBool(spec.GracefulRestart.Enabled))
-}
-
 func bgpListenPort(spec routerapi.BGPListenSpec) int {
 	if spec.Port > 0 {
 		return spec.Port
@@ -4781,39 +4753,6 @@ func PollInterval(router *routerapi.Router) time.Duration {
 	return out
 }
 
-func fibRoutesSignature(routes []FIBRoute) string {
-	normalized := make([]FIBRoute, 0, len(routes))
-	for _, route := range routes {
-		route = normalizeFIBRouteForSignature(route)
-		if route.Prefix != "" {
-			normalized = append(normalized, route)
-		}
-	}
-	sort.SliceStable(normalized, func(i, j int) bool { return normalized[i].Prefix < normalized[j].Prefix })
-	var b strings.Builder
-	for _, route := range normalized {
-		b.WriteString(route.Prefix)
-		b.WriteByte('=')
-		b.WriteString(strings.Join(route.NextHops, ","))
-		if route.PreferredSource != "" {
-			b.WriteString("|src=")
-			b.WriteString(route.PreferredSource)
-		}
-		if route.RetainOnMissing {
-			b.WriteString("|retain")
-		}
-		b.WriteByte(';')
-	}
-	sum := sha256.Sum256([]byte(b.String()))
-	return hex.EncodeToString(sum[:])
-}
-
-func normalizeFIBRouteForSignature(route FIBRoute) FIBRoute {
-	prefix := normalizeRoutePrefix(route.Prefix)
-	nextHops := normalizeRouteNextHops(route.NextHops)
-	return FIBRoute{Prefix: prefix, NextHops: nextHops, PreferredSource: strings.TrimSpace(route.PreferredSource), RetainOnMissing: route.RetainOnMissing}
-}
-
 func normalizeFIBSyncResult(result FIBSyncResult) FIBSyncResult {
 	out := FIBSyncResult{
 		Installed:        map[string]bool{},
@@ -4858,9 +4797,6 @@ func (c *Controller) logDebug(msg string, args ...any) {
 }
 
 func (c *Controller) maxPrefixes() int {
-	if c.MaxPrefixes > 0 {
-		return c.MaxPrefixes
-	}
 	for _, resource := range c.Router.Spec.Resources {
 		if resource.APIVersion != routerapi.NetAPIVersion || resource.Kind != "BGPRouter" {
 			continue
@@ -5160,14 +5096,4 @@ func firstNonZero(values ...uint32) uint32 {
 		}
 	}
 	return 0
-}
-
-func cBool(value *bool) bool {
-	return value != nil && *value
-}
-
-func (c *Controller) Close() {
-	if c.Server != nil {
-		c.Server.Stop()
-	}
 }

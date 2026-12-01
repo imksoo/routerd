@@ -8,7 +8,7 @@ FreeBSD は、Ubuntu と同じ routerd リソースモデルを使います。�
 同じ初回ラボの対応範囲ではなく、選択されたネイティブ連携を持つ第 2 対象です。
 最初はコンソールを使える隔離テストホストで試してください。生成されるホスト成果物は
 FreeBSD の機構に合わせます。
-routerd は、`rc.conf.d`、`rc.d` スクリプト、`pf.conf`、`dhclient.conf`、
+routerd は、`rc.conf.d`、`rc.d` スクリプト、`pf.conf`、
 dnsmasq 設定、`mpd5.conf`、そして DS-Lite 用の動的な `ifconfig gif` 操作を扱います。
 
 このチュートリアルは、FreeBSD 14 系を前提とします。
@@ -69,7 +69,6 @@ sudo routerd render freebsd \
 主な出力は次のとおりです。
 
 - `rc.conf.d-routerd`
-- `dhclient.conf`
 - `mpd5.conf`
 - `pf.conf`
 - `dnsmasq.conf`
@@ -95,7 +94,6 @@ routerd は、リソースを次の FreeBSD の機構へ対応付けます。
 | `pf.conf` | ゾーンフィルター、管理対象サービス用の許可、NAT、ファイアウォールログ |
 | `pflog0` | `routerd-firewall-logger` が読むファイアウォールログ |
 | `dnsmasq.conf` | DHCPv4、DHCPv6、DHCP 中継、RA |
-| `dhclient.conf` | 引き継いだ上流インターフェースの DHCPv4 クライアント動作 |
 | `mpd5.conf` | PPPoE の bundle、link、認証、MTU/MRU、既定経路 |
 | `ifconfig gif` | 静的な `rc.conf` だけでは足りない DS-Lite トンネルの動的な適用 |
 

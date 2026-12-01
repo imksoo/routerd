@@ -41,7 +41,6 @@ type ResourceObserver interface {
 
 type Runner struct {
 	Bus          EventBus
-	Locker       *lock.ResourceLocker
 	MutationGate *sync.RWMutex
 	Exclusive    bool
 	Logger       *slog.Logger
@@ -115,10 +114,7 @@ func (r Runner) Run(ctx context.Context, controllers ...Controller) error {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	locker := r.Locker
-	if locker == nil {
-		locker = lock.NewResourceLocker()
-	}
+	locker := lock.NewResourceLocker()
 
 	var wg sync.WaitGroup
 	var cancels []func()
@@ -173,10 +169,7 @@ func (r Runner) Bootstrap(ctx context.Context, controllers ...Controller) error 
 	if logger == nil {
 		logger = slog.Default()
 	}
-	locker := r.Locker
-	if locker == nil {
-		locker = lock.NewResourceLocker()
-	}
+	locker := lock.NewResourceLocker()
 	event := daemonapi.NewEvent(daemonapi.DaemonRef{Name: "routerd", Kind: "routerd", Instance: "event-loop"}, "routerd.controller.bootstrap", daemonapi.SeverityInfo)
 	for _, controller := range controllers {
 		interval := controllerInterval(controller, r.Interval)
@@ -202,10 +195,7 @@ func (r Runner) RunOnce(ctx context.Context, controllers ...Controller) error {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	locker := r.Locker
-	if locker == nil {
-		locker = lock.NewResourceLocker()
-	}
+	locker := lock.NewResourceLocker()
 
 	var errs []error
 	for _, controller := range controllers {

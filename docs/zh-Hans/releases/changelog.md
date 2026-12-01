@@ -11,6 +11,9 @@ routerd 的版本历程。格式遵循 [Keep a Changelog](https://keepachangelog
 
 ## Unreleased
 
+- 移除不会影响运行时行为的配置项、被忽略的命令行参数和未连接的 DHCPv6 callback endpoint。保留 DHCP 通告的 DNS、租约派生 DNS 记录、PD 客户端和现行 control API。
+- 从 BGP、事件投递、守护进程客户端、controller、renderer 和状态输出中移除未读状态、未使用覆盖入口、重复验证和测试专用入口。
+- 保持公开 schema URL 不变，同时不再提交第二份相同副本，改为从 `schemas/` 正本生成网站发布文件。
 - 移除类型化验证后重复的 SAM/FIB 检查、未使用的 SQLite immutable 读取和守护进程元数据、测试专用的历史上限调整，以及残留的未使用 helper 与 wrapper。保留跨 pool 重叠拒绝、live WAL 读取、BGP unit 路径和固定 20 条错误历史。
 - 移除残留的未使用日志 prune 入口、getter、资源引用 adapter 与测试专用兼容 wrapper。保持事务内保留期处理、DHCPv6 重试与 PD 到期处理，以及 SAM/FIB 策略行为不变。
 

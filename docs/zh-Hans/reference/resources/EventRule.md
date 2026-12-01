@@ -6,14 +6,10 @@
 
 从持久化的本机事件记录匹配模式并生成事件，可按关联键分别维护状态。
 
-
-为防止反馈循环，EventRule 不将 EventRule 资源的状态变更事件作为输入；其他资源的状态变更事件仍可使用。
-
-向运行中的 routerd 添加第一个 EventRule 时，仅处理配置应用后记录的事件，不重放更早的事件。保留 EventRule 配置重启时，会继续处理尚未处理的事件。
-
 ## 指定条件与引用关系
 
 - pattern.operator 与 emit.topic 必填。topic、topics、trigger、expected 至少提供一项，但宽松的验证不保证模式可运行：只有 expected 不构成输入列表，absence 需要 trigger/topic。不会检查主题对应的资源是否存在。
+- 为避免反馈循环，不会把 EventRule 资源的 status 变更事件作为输入；其他资源的 status 变更仍可使用。在运行中的 routerd 首次添加 EventRule 时，会从应用后的 journal 末尾开始；已配置规则的重启则从持久化读取位置继续。
 - 输入顺序为 topics、topic、trigger。all_of 与 sequence 使用完整主题字符串匹配；any_of、window、count、throttle、debounce、absence 支持以点分隔的 *（一段）与 **（零段以上）。
 - all_of 触发后仍保留已见主题，全部见过后每个符合事件都会再次触发。sequence 完成后重置；strict 时列表内乱序事件也会重置。window 达阈值后清空时间桶，count 达阈值后重置计数。
 - 计数、未完成序列与计时器仅存于内存，进程重启后从空状态开始。事件读取位置会持久化；新读取者从当前记录末尾开始。位置保存失败可能重复处理输入。所有规则都排除 routerd-eventrule 生成的事件，以避免连锁循环。

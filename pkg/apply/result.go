@@ -13,20 +13,12 @@ type Result struct {
 }
 
 type ResourceResult struct {
-	ID         string            `json:"id"`
-	Phase      string            `json:"phase"`
-	Observed   map[string]string `json:"observed,omitempty"`
-	Plan       []string          `json:"plan,omitempty"`
-	Artifacts  []ArtifactIntent  `json:"artifacts,omitempty"`
-	Warnings   []string          `json:"warnings,omitempty"`
-	Conditions []Condition       `json:"conditions,omitempty"`
-}
-
-type Condition struct {
-	Type    string `json:"type"`
-	Status  string `json:"status"`
-	Reason  string `json:"reason,omitempty"`
-	Message string `json:"message,omitempty"`
+	ID        string            `json:"id"`
+	Phase     string            `json:"phase"`
+	Observed  map[string]string `json:"observed,omitempty"`
+	Plan      []string          `json:"plan,omitempty"`
+	Artifacts []ArtifactIntent  `json:"artifacts,omitempty"`
+	Warnings  []string          `json:"warnings,omitempty"`
 }
 
 type ArtifactIntent struct {

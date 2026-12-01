@@ -24,7 +24,7 @@ def doc_url(path):
     return "/docs/" + path.with_suffix(".html").as_posix()
 
 
-def rewrite(url, source):
+def rewrite(url):
     prefix = "https://github.com/imksoo/routerd/blob/main/"
     if url.startswith(prefix + "docs/"):
         url = "/" + url[len(prefix):]
@@ -51,7 +51,7 @@ for source in sorted(DOCS.rglob("*.md")):
     text = re.sub(r"\A---\n.*?\n---\n", "", text, flags=re.S)
     md = markdown.Markdown(extensions=["fenced_code", "tables", "toc"], extension_configs={"toc": {"slugify": slugify_unicode, "toc_depth": "2-3"}})
     body = md.convert(text)
-    body = re.sub(r'href="([^"<>]+)"', lambda m: 'href="' + html.escape(rewrite(html.unescape(m[1]), source), quote=True) + '"', body)
+    body = re.sub(r'href="([^"<>]+)"', lambda m: 'href="' + html.escape(rewrite(html.unescape(m[1])), quote=True) + '"', body)
     heading = re.search(r"<h1[^>]*>(.*?)</h1>", body, re.S)
     title = re.sub("<[^>]+>", "", heading[1]) if heading else source.stem
     languages = []

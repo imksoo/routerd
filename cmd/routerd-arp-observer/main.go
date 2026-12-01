@@ -121,7 +121,6 @@ type arpPacket struct {
 	Operation uint16
 	SenderMAC net.HardwareAddr
 	SenderIP  netip.Addr
-	TargetMAC net.HardwareAddr
 	TargetIP  netip.Addr
 }
 
@@ -965,7 +964,6 @@ func parseEthernetARP(frame []byte) (arpPacket, bool, error) {
 		Operation: op,
 		SenderMAC: append(net.HardwareAddr(nil), arp[8:14]...),
 		SenderIP:  netip.AddrFrom4([4]byte{arp[14], arp[15], arp[16], arp[17]}),
-		TargetMAC: append(net.HardwareAddr(nil), arp[18:24]...),
 		TargetIP:  netip.AddrFrom4([4]byte{arp[24], arp[25], arp[26], arp[27]}),
 	}, true, nil
 }

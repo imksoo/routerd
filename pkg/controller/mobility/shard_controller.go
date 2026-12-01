@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/imksoo/routerd/pkg/api"
-	"github.com/imksoo/routerd/pkg/bus"
 	routerstate "github.com/imksoo/routerd/pkg/state"
 )
 
@@ -30,12 +29,7 @@ type ShardStore interface {
 
 type ShardController struct {
 	Router *api.Router
-	Bus    *bus.Bus
 	Store  ShardStore
-}
-
-func (c ShardController) HandleEvent(ctx context.Context, _ interface{}) error {
-	return c.Reconcile(ctx)
 }
 
 func (c ShardController) Reconcile(ctx context.Context) error {

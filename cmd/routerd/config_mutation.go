@@ -243,11 +243,6 @@ func (m serveConfigMutator) planRouter(router *api.Router, configYAML string) (*
 	return nil, err
 }
 
-func (m serveConfigMutator) reconcile(router *api.Router, configYAML string) (*apply.Result, error) {
-	outcome, err := m.reconcileWithOutcome(router, configYAML)
-	return outcome.Result, err
-}
-
 func (m serveConfigMutator) reconcileWithOutcome(router *api.Router, configYAML string) (applyAttemptOutcome, error) {
 	outcome := applyAttemptOutcome{Stage: "admission", Canonical: canonicalNotRequested}
 	if err := m.rejectIfStopping(); err != nil {

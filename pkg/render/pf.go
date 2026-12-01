@@ -797,20 +797,20 @@ func pfClientPolicyInputExprs(zone firewallZone, policy pfClientPolicy, logging 
 		onExpr := ifname
 		selfExpr := "(" + ifname + ")"
 		if stringInSlice("dns", policy.GuestServices) {
-			exprs = append(exprs, pfClientPolicyServiceExpr(onExpr, selfExpr, policy.Name, match, "udp", 53, "dns", logging))
-			exprs = append(exprs, pfClientPolicyServiceExpr(onExpr, selfExpr, policy.Name, match, "tcp", 53, "dns", logging))
+			exprs = append(exprs, pfClientPolicyServiceExpr(onExpr, selfExpr, policy.Name, match, "udp", 53, "dns"))
+			exprs = append(exprs, pfClientPolicyServiceExpr(onExpr, selfExpr, policy.Name, match, "tcp", 53, "dns"))
 		}
 		if stringInSlice("dhcp", policy.GuestServices) {
-			exprs = append(exprs, pfClientPolicyServiceExpr(onExpr, selfExpr, policy.Name, match, "udp", 67, "dhcp", logging))
+			exprs = append(exprs, pfClientPolicyServiceExpr(onExpr, selfExpr, policy.Name, match, "udp", 67, "dhcp"))
 		}
 		if stringInSlice("ntp", policy.GuestServices) {
-			exprs = append(exprs, pfClientPolicyServiceExpr(onExpr, selfExpr, policy.Name, match, "udp", 123, "ntp", logging))
+			exprs = append(exprs, pfClientPolicyServiceExpr(onExpr, selfExpr, policy.Name, match, "udp", 123, "ntp"))
 		}
 		if stringInSlice("mdns", policy.GuestServices) {
-			exprs = append(exprs, pfClientPolicyServiceExpr(onExpr, selfExpr, policy.Name, match, "udp", 5353, "mdns", logging))
+			exprs = append(exprs, pfClientPolicyServiceExpr(onExpr, selfExpr, policy.Name, match, "udp", 5353, "mdns"))
 		}
 		if stringInSlice("ssdp", policy.GuestServices) {
-			exprs = append(exprs, pfClientPolicyServiceExpr(onExpr, selfExpr, policy.Name, match, "udp", 1900, "ssdp", logging))
+			exprs = append(exprs, pfClientPolicyServiceExpr(onExpr, selfExpr, policy.Name, match, "udp", 1900, "ssdp"))
 		}
 		exprs = append(exprs, "block drop in "+pfLogExpr(logging)+" quick on "+onExpr+" from "+match+" to "+selfExpr+" label "+pfQuote("routerd:client-policy:"+policy.Name+":self-deny"))
 	}
@@ -900,7 +900,7 @@ func pfCompactAddresses(values []string) []string {
 	return compactStrings(values)
 }
 
-func pfClientPolicyServiceExpr(onExpr, selfExpr, name, source, proto string, port int, service string, logging firewallLogging) string {
+func pfClientPolicyServiceExpr(onExpr, selfExpr, name, source, proto string, port int, service string) string {
 	return "pass in quick on " + onExpr + " proto " + proto + " from " + source + " to " + selfExpr + " port " + strconv.Itoa(port) + " keep state label " + pfQuote("routerd:client-policy:"+name+":"+service)
 }
 

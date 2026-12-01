@@ -76,16 +76,9 @@ type Controller struct {
 	Bus        *bus.Bus
 	Store      Store
 	DryRun     bool
-	RuntimeDir string
-	StateDir   string
 	mu         sync.Mutex
 	schedules  map[string]*subscriptionSchedule
 	processing map[string]bool
-}
-
-// HandleEvent reconciles in response to a bus event (bridge for FuncController).
-func (c *Controller) HandleEvent(ctx context.Context, _ daemonapi.DaemonEvent) error {
-	return c.Reconcile(ctx)
 }
 
 type subscriptionSchedule struct {

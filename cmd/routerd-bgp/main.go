@@ -109,15 +109,10 @@ func run(args []string) error {
 	defer stop()
 	<-ctx.Done()
 	logger.Info("routerd-bgp daemon stopping")
-	stopBGPDaemon(control, server.Stop, logger, defaultControlShutdownTimeout, defaultBGPShutdownTimeout)
+	stopBGPDaemon(control, server, logger)
 	_ = os.Remove(*socketPath)
 	_ = os.Remove(*controlSocketPath)
 	return nil
-}
-
-type bgpControlShutdowner interface {
-	Shutdown(context.Context) error
-	Close() error
 }
 
 // stopBGPDaemon gives the control HTTP server a brief graceful drain, then
@@ -125,15 +120,9 @@ type bgpControlShutdowner interface {
 // dependencies have historically exposed unbounded stop operations.  Returning
 // after the deadline is safe here: process exit closes the remaining sockets,
 // and the next daemon start removes its owned Unix sockets before listening.
-func stopBGPDaemon(control bgpControlShutdowner, stop func(), logger *slog.Logger, controlTimeout, bgpTimeout time.Duration) {
-	if controlTimeout <= 0 {
-		controlTimeout = defaultControlShutdownTimeout
-	}
-	if bgpTimeout <= 0 {
-		bgpTimeout = defaultBGPShutdownTimeout
-	}
+func stopBGPDaemon(control *http.Server, server *gobgpserver.BgpServer, logger *slog.Logger) {
 	if control != nil {
-		controlCtx, cancel := context.WithTimeout(context.Background(), controlTimeout)
+		controlCtx, cancel := context.WithTimeout(context.Background(), defaultControlShutdownTimeout)
 		err := control.Shutdown(controlCtx)
 		cancel()
 		if err != nil {
@@ -146,48 +135,28 @@ func stopBGPDaemon(control bgpControlShutdowner, stop func(), logger *slog.Logge
 			_ = control.Close()
 		}
 	}
-	if stop == nil {
+	if server == nil {
 		return
 	}
 	done := make(chan struct{})
 	go func() {
-		stop()
+		server.Stop()
 		close(done)
 	}()
-	timer := time.NewTimer(bgpTimeout)
+	timer := time.NewTimer(defaultBGPShutdownTimeout)
 	defer timer.Stop()
 	select {
 	case <-done:
 	case <-timer.C:
 		if logger != nil {
-			logger.Warn("routerd-bgp GoBGP shutdown exceeded deadline; exiting process", "timeout", bgpTimeout)
+			logger.Warn("routerd-bgp GoBGP shutdown exceeded deadline; exiting process", "timeout", defaultBGPShutdownTimeout)
 		}
 	}
 }
 
-type pathServer interface {
-	AddPath(context.Context, *gobgpapi.AddPathRequest) (*gobgpapi.AddPathResponse, error)
-	DeletePath(context.Context, *gobgpapi.DeletePathRequest) error
-}
-
-type policyPathServer interface {
-	pathServer
-	SetPolicies(context.Context, *gobgpapi.SetPoliciesRequest) error
-	SetPolicyAssignment(context.Context, *gobgpapi.SetPolicyAssignmentRequest) error
-	ResetPeer(context.Context, *gobgpapi.ResetPeerRequest) error
-}
-
-// observedPathServer is intentionally separate from pathServer.  The control
-// API's /v1/paths endpoint is a serialized read-modify-write view of
-// applied.json; a live RIB observation must never be mistaken for that local
-// desired-path journal.
-type observedPathServer interface {
-	ListObservedPaths(context.Context) ([]bgpdaemon.ObservedPath, error)
-}
-
-// localPathServer keeps routerd's narrow protobuf-shaped path interface while
-// adapting GoBGP v4's in-process native path API. The remote controller uses
-// the same protobuf requests over gRPC.
+// localPathServer adapts routerd's protobuf-shaped requests to GoBGP v4's
+// in-process native path API. The remote controller uses the same requests over
+// gRPC.
 type localPathServer struct {
 	*gobgpserver.BgpServer
 }
@@ -345,16 +314,13 @@ func nativePath(path *gobgpapi.Path) (*gobgpapiutil.Path, error) {
 	return out, nil
 }
 
-func serveControlSocket(socketPath, statePath string, paths pathServer) (*http.Server, error) {
-	return serveControlSocketWithStateLock(socketPath, statePath, paths, &sync.Mutex{})
-}
-
-func serveControlSocketWithStateLock(socketPath, statePath string, paths pathServer, appliedStateMu sync.Locker) (*http.Server, error) {
+func serveControlSocket(socketPath, statePath string, paths *localPathServer) (*http.Server, error) {
 	listener, err := net.Listen("unix", socketPath)
 	if err != nil {
 		return nil, fmt.Errorf("listen control socket: %w", err)
 	}
 	mux := http.NewServeMux()
+	var appliedStateMu sync.Mutex
 	// All applied.json access through this control socket is serialized. Path
 	// requests are read-modify-write transactions; without this gate a request
 	// which read state before routerd stored a direct-peer transition fence could
@@ -447,12 +413,7 @@ func serveControlSocketWithStateLock(socketPath, statePath string, paths pathSer
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		observer, ok := paths.(observedPathServer)
-		if !ok {
-			http.Error(w, "live BGP RIB observation is unavailable", http.StatusServiceUnavailable)
-			return
-		}
-		observed, err := observer.ListObservedPaths(r.Context())
+		observed, err := paths.ListObservedPaths(r.Context())
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
@@ -473,7 +434,7 @@ func writeJSON(w http.ResponseWriter, value any) {
 	_ = json.NewEncoder(w).Encode(value)
 }
 
-func restoreApplied(ctx context.Context, server *gobgpserver.BgpServer, paths policyPathServer, statePath string, logger *slog.Logger) error {
+func restoreApplied(ctx context.Context, server *gobgpserver.BgpServer, paths *localPathServer, statePath string, logger *slog.Logger) error {
 	applied, ok, err := bgpdaemon.ReadApplied(statePath)
 	if err != nil {
 		return fmt.Errorf("read applied BGP state: %w", err)
@@ -540,7 +501,7 @@ func pendingDirectPeerTransitions(applied bgpdaemon.AppliedConfig) map[string]bo
 	return out
 }
 
-func applyAppliedPolicies(ctx context.Context, server policyPathServer, applied bgpdaemon.AppliedConfig) error {
+func applyAppliedPolicies(ctx context.Context, server *localPathServer, applied bgpdaemon.AppliedConfig) error {
 	policies, assignment := appliedPolicies(applied)
 	if len(assignment.GetPolicies()) == 0 {
 		if err := server.SetPolicyAssignment(ctx, &gobgpapi.SetPolicyAssignmentRequest{Assignment: assignment}); err != nil {
@@ -558,7 +519,7 @@ func applyAppliedPolicies(ctx context.Context, server policyPathServer, applied 
 	return nil
 }
 
-func restoreAppliedPaths(ctx context.Context, server pathServer, applied *bgpdaemon.AppliedConfig) error {
+func restoreAppliedPaths(ctx context.Context, server *localPathServer, applied *bgpdaemon.AppliedConfig) error {
 	if applied == nil {
 		return nil
 	}
@@ -1042,7 +1003,7 @@ func validateDynamicMobilityPath(path bgpdaemon.AppliedPath) (bgpdaemon.AppliedP
 	return path, nil
 }
 
-func upsertDynamicPath(ctx context.Context, server pathServer, statePath string, path bgpdaemon.AppliedPath) (bgpdaemon.AppliedConfig, *bgpdaemon.AppliedPath, error) {
+func upsertDynamicPath(ctx context.Context, server *localPathServer, statePath string, path bgpdaemon.AppliedPath) (bgpdaemon.AppliedConfig, *bgpdaemon.AppliedPath, error) {
 	applied, ok, err := bgpdaemon.ReadApplied(statePath)
 	if err != nil {
 		return bgpdaemon.AppliedConfig{}, nil, err
@@ -1106,7 +1067,7 @@ func upsertDynamicPath(ctx context.Context, server pathServer, statePath string,
 	return applied, nil, nil
 }
 
-func deleteDynamicPath(ctx context.Context, server pathServer, statePath string, path bgpdaemon.AppliedPath) (bgpdaemon.AppliedConfig, error) {
+func deleteDynamicPath(ctx context.Context, server *localPathServer, statePath string, path bgpdaemon.AppliedPath) (bgpdaemon.AppliedConfig, error) {
 	applied, ok, err := bgpdaemon.ReadApplied(statePath)
 	if err != nil {
 		return bgpdaemon.AppliedConfig{}, err
@@ -1148,16 +1109,12 @@ func deleteDynamicPath(ctx context.Context, server pathServer, statePath string,
 	return applied, nil
 }
 
-func refreshDynamicPathPolicies(ctx context.Context, server pathServer, applied bgpdaemon.AppliedConfig) error {
-	policyServer, ok := server.(policyPathServer)
-	if !ok {
-		return nil
-	}
-	if err := applyAppliedPolicies(ctx, policyServer, applied); err != nil {
+func refreshDynamicPathPolicies(ctx context.Context, server *localPathServer, applied bgpdaemon.AppliedConfig) error {
+	if err := applyAppliedPolicies(ctx, server, applied); err != nil {
 		return err
 	}
 	for _, address := range dynamicExportPolicyPeerAddresses(applied) {
-		if err := policyServer.ResetPeer(ctx, &gobgpapi.ResetPeerRequest{
+		if err := server.ResetPeer(ctx, &gobgpapi.ResetPeerRequest{
 			Address:   address,
 			Soft:      true,
 			Direction: gobgpapi.ResetPeerRequest_DIRECTION_OUT,

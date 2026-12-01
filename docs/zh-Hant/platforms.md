@@ -101,7 +101,7 @@ routerd 不使用 Linux 用的機制，而是將資源對應至 FreeBSD 的 `rc.
 - 透過 `mpd5.conf`、`mpd_enable`、`mpd5` 服務重啟實現 PPPoE
 - `Package` 透過 `pkg` 安裝
 - `gateway_enable`、`ipv6_gateway_enable`、`cloned_interfaces`、`ifconfig_*`、`static_routes`、`ipv6_static_routes`、`pf_enable`、`pflog_enable`、`mpd_enable` 的 FreeBSD 風格 `rc.conf.d` 輸出
-- `routerd render freebsd --out-dir` 產生 `dhclient.conf`、`mpd5.conf`、`pf.conf`、dnsmasq 設定、`rc.d` script
+- `routerd render freebsd --out-dir` 產生 `mpd5.conf`、`pf.conf`、dnsmasq 設定、`rc.d` script
 - 從 `FirewallZone` / `FirewallPolicy` / `FirewallRule` 產生（render）pf 規則
 - 從 `NAT44Rule` 產生 pf NAT
 - 對產生的 `pf.conf` 執行 `pfctl -nf` 驗證與 `pfctl -f` 套用
@@ -144,7 +144,6 @@ LAN 的 DHCP/RA 使用 dnsmasq，WireGuard、Tailscale、strongSwan 使用 ports
 `routerd render freebsd --out-dir <dir>` 輸出以下內容。
 
 - `rc.conf.d-routerd`
-- `dhclient.conf`
 - `mpd5.conf`
 - `pf.conf`
 - `dnsmasq.conf`

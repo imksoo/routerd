@@ -66,9 +66,8 @@ type runtimeSource struct {
 }
 
 type boundListener struct {
-	Addr string
-	UDP  *dns.Server
-	TCP  *dns.Server
+	UDP *dns.Server
+	TCP *dns.Server
 }
 
 type dnsServeError struct {
@@ -375,9 +374,8 @@ func (d *daemon) openBoundListeners(ctx context.Context, addrs map[string]struct
 			return nil, fmt.Errorf("listen tcp %s: %w", addr, err)
 		}
 		bound := &boundListener{
-			Addr: addr,
-			UDP:  &dns.Server{PacketConn: packetConn, Net: "udp", Handler: handler, UDPSize: dnsUDPSize},
-			TCP:  &dns.Server{Listener: listener, Net: "tcp", Handler: handler},
+			UDP: &dns.Server{PacketConn: packetConn, Net: "udp", Handler: handler, UDPSize: dnsUDPSize},
+			TCP: &dns.Server{Listener: listener, Net: "tcp", Handler: handler},
 		}
 		listeners[addr] = bound
 		udpStarted, tcpStarted := make(chan error, 1), make(chan error, 1)

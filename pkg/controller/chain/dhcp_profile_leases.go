@@ -25,8 +25,8 @@ type dhcpv4ProfileLeaseScope struct {
 // pool. Static reservations are deliberately retained. The caller restarts
 // dnsmasq when this returns changed, so its in-memory lease table agrees with
 // the persisted file before another DHCP request is served.
-func pruneDHCPv4ProfileMismatchedLeases(router *api.Router, configPath, pidFile string) (bool, error) {
-	leaseFile, err := dnsmasqLeaseFile(router, configPath, pidFile)
+func pruneDHCPv4ProfileMismatchedLeases(router *api.Router) (bool, error) {
+	leaseFile, err := dnsmasqLeaseFile(router)
 	if err != nil {
 		return false, err
 	}

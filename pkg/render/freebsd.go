@@ -20,21 +20,11 @@ import (
 type FreeBSDConfig struct {
 	RCConf         []byte
 	NTP            []byte
-	DHCPClient     []byte
 	MPD5           []byte
 	PF             []byte
 	PackageInstall []byte
 	RCDScripts     map[string][]byte
 	Warnings       []string
-}
-
-func FreeBSD(router *api.Router) (FreeBSDConfig, error) {
-	return FreeBSDWithPPPoEPasswords(router, func(_ api.Resource, spec api.PPPoESessionSpec) (string, error) {
-		if spec.Password != "" {
-			return spec.Password, nil
-		}
-		return "CHANGEME-read-" + spec.PasswordFile, nil
-	})
 }
 
 func FreeBSDWithPPPoEPasswords(router *api.Router, passwordFor func(api.Resource, api.PPPoESessionSpec) (string, error)) (FreeBSDConfig, error) {
@@ -223,7 +213,7 @@ func FreeBSDWithPPPoEPasswords(router *api.Router, passwordFor func(api.Resource
 			if err != nil {
 				return FreeBSDConfig{}, fmt.Errorf("%s: %w", res.ID(), err)
 			}
-			dslites = append(dslites, freeBSDDSLite{Name: res.Metadata.Name, IfName: ifname, LocalAddress: local, RemoteAddress: remote, InnerLocalAddress: innerLocal, MTU: spec.MTU, DefaultRoute: spec.DefaultRoute})
+			dslites = append(dslites, freeBSDDSLite{IfName: ifname, LocalAddress: local, RemoteAddress: remote, InnerLocalAddress: innerLocal, MTU: spec.MTU})
 			if spec.DefaultRoute {
 				staticV4Routes = append(staticV4Routes, freeBSDStaticRoute{Name: res.Metadata.Name + "-default", IfName: ifname, Destination: "default", Via: dsliteInnerRemoteIPv4})
 			}
@@ -334,13 +324,11 @@ type freeBSDStaticRoute struct {
 }
 
 type freeBSDDSLite struct {
-	Name              string
 	IfName            string
 	LocalAddress      string
 	RemoteAddress     string
 	InnerLocalAddress string
 	MTU               int
-	DefaultRoute      bool
 }
 
 func freeBSDDSLiteInnerLocalIPv4(spec api.DSLiteTunnelSpec) (string, error) {

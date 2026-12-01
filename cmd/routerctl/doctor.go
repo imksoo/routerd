@@ -10,7 +10,6 @@ import (
 	"io"
 	"net/netip"
 	"os"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -39,8 +38,6 @@ const (
 	doctorExpiredEventType              = "routerd.client.ipv4.expired"
 	doctorFederationSourceProviderOwner = "provider-discovery"
 )
-
-var doctorMACAddressPattern = regexp.MustCompile(`(?i)\b(?:[0-9a-f]{2}:){5}[0-9a-f]{2}\b`)
 
 type doctorCheck struct {
 	Area   string `json:"area" yaml:"area"`

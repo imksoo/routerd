@@ -67,7 +67,6 @@ type options struct {
 	leaseFile    string
 	eventFile    string
 	srcLL        string
-	srcMAC       string
 	hopLimit     int
 	listenPort   int
 	renewMargin  time.Duration
@@ -84,7 +83,6 @@ func bindOptions(fs *flag.FlagSet, opts *options) {
 	fs.StringVar(&opts.leaseFile, "lease-file", "", "lease snapshot path")
 	fs.StringVar(&opts.eventFile, "event-file", "", "event JSONL path")
 	fs.StringVar(&opts.srcLL, "src-ll", "", "link-local source address for ablation testing")
-	fs.StringVar(&opts.srcMAC, "src-mac", "", "source MAC ablation value; reserved for raw transport")
 	fs.IntVar(&opts.hopLimit, "hop-limit", 1, "IPv6 multicast hop limit")
 	fs.IntVar(&opts.listenPort, "listen-port", 546, "UDP listen port")
 	fs.DurationVar(&opts.renewMargin, "renew-margin", 30*time.Second, "renew before T1 by this margin")
@@ -103,9 +101,6 @@ func parseOptions(name string, args []string) (options, error) {
 	}
 	if opts.ifname == "" {
 		return options{}, errors.New("--interface is required")
-	}
-	if strings.TrimSpace(opts.srcMAC) != "" {
-		return options{}, errors.New("--src-mac requires raw Ethernet transport, which is not implemented in Phase 0")
 	}
 	if opts.socketPath == "" {
 		opts.socketPath = filepath.Join("/run/routerd/dhcpv6-client", opts.resource+".sock")
@@ -189,12 +184,10 @@ func onceCommand(args []string, stdout io.Writer) error {
 }
 
 type dhcpv6Daemon struct {
-	opts       options
-	ifi        *net.Interface
-	clientDUID []byte
-	conn       *net.UDPConn
-	transport  *udpTransport
-	client     *pdclient.Client
+	opts      options
+	conn      *net.UDPConn
+	transport *udpTransport
+	client    *pdclient.Client
 
 	startedAt  time.Time
 	mu         sync.Mutex
@@ -256,14 +249,12 @@ func newDHCPv6Daemon(opts options) (*dhcpv6Daemon, error) {
 		return nil, err
 	}
 	d := &dhcpv6Daemon{
-		opts:       opts,
-		ifi:        ifi,
-		clientDUID: clientDUID,
-		conn:       conn,
-		transport:  transport,
-		client:     client,
-		startedAt:  time.Now().UTC(),
-		recorder:   recorder,
+		opts:      opts,
+		conn:      conn,
+		transport: transport,
+		client:    client,
+		startedAt: time.Now().UTC(),
+		recorder:  recorder,
 	}
 	d.cond = sync.NewCond(&d.mu)
 	d.initTelemetry()

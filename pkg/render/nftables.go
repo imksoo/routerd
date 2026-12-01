@@ -461,21 +461,15 @@ func nftOutboundAliasesWithLocalCaptureIntents(router *api.Router, intents []dyn
 	return aliases, nil
 }
 
-type vxlanUnderlayPort struct {
-	IfName  string
-	UDPPort int
-}
-
 type FirewallHole struct {
-	Name      string
-	FromZone  string
-	ToZone    string
-	IfNames   []string
-	Protocol  string
-	Port      int
-	Action    string
-	Direction string
-	Comment   string
+	Name     string
+	FromZone string
+	ToZone   string
+	IfNames  []string
+	Protocol string
+	Port     int
+	Action   string
+	Comment  string
 }
 
 func NftablesFirewall(router *api.Router, holes []FirewallHole) ([]byte, error) {

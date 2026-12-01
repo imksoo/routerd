@@ -432,7 +432,7 @@ Serves the read-only router web console from routerd. Its HTTP listener is separ
 
 [FirewallEventLog](resources/FirewallEventLog.md)
 
-Enable the firewall packet-log collector and configure its database, Linux NFLOG group and renderer logging options. Several accepted filter/archive fields currently have no runtime consumer.
+Enable the firewall packet-log collector and configure its database, Linux NFLOG group and renderer logging options.
 
 ### LogRetention
 

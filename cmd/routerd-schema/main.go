@@ -106,8 +106,6 @@ func controlSchema() map[string]any {
 			reflectedSchema(controlapi.SAMEnrollmentClaimRevokeResult{}),
 			reflectedSchema(controlapi.SAMEnrollmentTopologyGetRequest{}),
 			reflectedSchema(controlapi.SAMEnrollmentTopologyGetResult{}),
-			reflectedSchema(controlapi.DHCPv6EventRequest{}),
-			reflectedSchema(controlapi.DHCPv6EventResult{}),
 			reflectedSchema(controlapi.Error{}),
 		},
 	}
@@ -274,23 +272,6 @@ func controlOpenAPISchema() map[string]any {
 				queryParam("subject", "Probe subject.", "string", ""),
 				queryParam("target", "Optional probe target.", "string", ""),
 			}),
-			controlapi.Prefix + "/dhcpv6-event": map[string]any{
-				"post": map[string]any{
-					"operationId": "recordDHCPv6Event",
-					"requestBody": map[string]any{
-						"required": true,
-						"content": map[string]any{
-							"application/json": map[string]any{
-								"schema": schemaRef("DHCPv6EventRequest"),
-							},
-						},
-					},
-					"responses": map[string]any{
-						"200":     responseRef("DHCPv6EventResult"),
-						"default": responseRef("Error"),
-					},
-				},
-			},
 		},
 		"components": map[string]any{
 			"schemas": map[string]any{
@@ -312,8 +293,6 @@ func controlOpenAPISchema() map[string]any {
 				"SAMEnrollmentClaimRevokeResult":  reflectedSchema(controlapi.SAMEnrollmentClaimRevokeResult{}),
 				"SAMEnrollmentTopologyGetRequest": reflectedSchema(controlapi.SAMEnrollmentTopologyGetRequest{}),
 				"SAMEnrollmentTopologyGetResult":  reflectedSchema(controlapi.SAMEnrollmentTopologyGetResult{}),
-				"DHCPv6EventRequest":              reflectedSchema(controlapi.DHCPv6EventRequest{}),
-				"DHCPv6EventResult":               reflectedSchema(controlapi.DHCPv6EventResult{}),
 				"Error":                           reflectedSchema(controlapi.Error{}),
 			},
 		},

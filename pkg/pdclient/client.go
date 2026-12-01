@@ -51,7 +51,6 @@ type Lease struct {
 	Preferred  time.Duration
 	Valid      time.Duration
 	AcquiredAt time.Time
-	RenewedAt  time.Time
 }
 
 // PreviousPrefix records a delegated prefix which is no longer current but
@@ -88,9 +87,8 @@ type Transport interface {
 }
 
 type OutboundPacket struct {
-	Interface string
-	Message   Message
-	Payload   []byte
+	Message Message
+	Payload []byte
 }
 
 type Client struct {
@@ -103,7 +101,6 @@ type Client struct {
 
 	lastTransaction     uint32
 	lastInfoTransaction uint32
-	advertise           Message
 	lastMessage         Message
 	solicitRetryAt      time.Time
 	solicitRetryTimeout time.Duration
@@ -222,18 +219,9 @@ func (c *Client) InfoRequest(ctx context.Context) error {
 	}
 	c.lastInfoTransaction = xid
 	return c.Transport.Send(ctx, OutboundPacket{
-		Interface: c.Config.Interface,
-		Message:   msg,
-		Payload:   payload,
+		Message: msg,
+		Payload: payload,
 	})
-}
-
-func (c *Client) Handle(ctx context.Context, payload []byte) error {
-	msg, err := DecodeMessage(payload)
-	if err != nil {
-		return err
-	}
-	return c.HandleMessage(ctx, msg)
 }
 
 func (c *Client) HandleMessage(ctx context.Context, msg Message) error {
@@ -256,7 +244,6 @@ func (c *Client) HandleMessage(ctx context.Context, msg Message) error {
 
 	switch {
 	case c.State == StateSoliciting && msg.Type == MessageAdvertise:
-		c.advertise = msg
 		return c.send(ctx, StateRequesting, Message{
 			Type:       MessageRequest,
 			ServerDUID: msg.ServerDUID,
@@ -300,7 +287,6 @@ func (c *Client) acceptReply(msg Message) {
 		Preferred:  preferred,
 		Valid:      valid,
 		AcquiredAt: now,
-		RenewedAt:  now,
 	}
 	c.State = StateBound
 	c.clearLeaseRetry()
@@ -411,9 +397,8 @@ func (c *Client) retransmitSolicit(ctx context.Context, now time.Time) error {
 
 func (c *Client) sendMessage(ctx context.Context, msg Message, payload []byte) error {
 	return c.Transport.Send(ctx, OutboundPacket{
-		Interface: c.Config.Interface,
-		Message:   msg,
-		Payload:   payload,
+		Message: msg,
+		Payload: payload,
 	})
 }
 

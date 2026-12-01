@@ -2350,6 +2350,12 @@
         "pattern.operator 与 emit.topic 必填。topic、topics、trigger、expected 至少提供一项，但宽松的验证不保证模式可运行：只有 expected 不构成输入列表，absence 需要 trigger/topic。不会检查主题对应的资源是否存在。"
       ],
       [
+        "EventRule resource status-change events are excluded to prevent feedback loops; status changes for other resource kinds remain available. Adding the first EventRule to a running routerd starts at the journal tip after apply, while restart with configured rules resumes from the persisted cursor.",
+        "循環を防ぐため、EventRuleリソースのstatus変更イベントは入力にしません。他のリソースのstatus変更イベントは利用できます。稼働中に最初のEventRuleを追加した場合は設定適用後のjournal末尾から開始し、EventRuleを設定した再起動では保存済みの読取位置から再開します。",
+        "為避免回饋迴圈，不會把 EventRule 資源的 status 變更事件作為輸入；其他資源的 status 變更仍可使用。在執行中的 routerd 首次新增 EventRule 時，會從套用後的 journal 尾端開始；已設定規則的重新啟動則從持久化讀取位置繼續。",
+        "为避免反馈循环，不会把 EventRule 资源的 status 变更事件作为输入；其他资源的 status 变更仍可使用。在运行中的 routerd 首次添加 EventRule 时，会从应用后的 journal 末尾开始；已配置规则的重启则从持久化读取位置继续。"
+      ],
+      [
         "Input order is topics, then topic, then trigger. all_of and sequence use exact topic strings; any_of, window, count, throttle, debounce and absence support dot-separated * (one segment) and ** (zero or more segments).",
         "入力順はtopics、topic、triggerです。all_of・sequenceはトピックの完全一致を使います。any_of・window・count・throttle・debounce・absenceはドット区切りの*（1区間）と**（0区間以上）に対応します。",
         "輸入順序為 topics、topic、trigger。all_of 與 sequence 使用完整主題字串比對；any_of、window、count、throttle、debounce、absence 支援以點分隔的 *（一段）與 **（零段以上）。",
@@ -2614,10 +2620,10 @@
   },
   "FirewallEventLog": {
     "purpose": [
-      "Enable the firewall packet-log collector and configure its database, Linux NFLOG group and renderer logging options. Several accepted filter/archive fields currently have no runtime consumer.",
-      "ファイアウォールのパケットログ収集と、保存DB・Linux NFLOGグループ・描画時のログ設定を指定します。受理される項目の一部は、現在の実行処理で使われません。",
-      "啟用防火牆封包紀錄收集器，設定資料庫、Linux NFLOG 群組與規則產生時的紀錄選項。部分接受的篩選與封存欄位目前沒有執行期使用者。",
-      "启用防火墙数据包日志收集器，配置数据库、Linux NFLOG 组与规则生成时的日志选项。部分接受的筛选与归档字段当前没有运行时使用者。"
+      "Enable the firewall packet-log collector and configure its database, Linux NFLOG group and renderer logging options.",
+      "ファイアウォールのパケットログ収集と、保存DB・Linux NFLOGグループ・描画時のログ設定を指定します。",
+      "啟用防火牆封包紀錄收集器，設定資料庫、Linux NFLOG 群組與規則產生時的紀錄選項。",
+      "启用防火墙数据包日志收集器，配置数据库、Linux NFLOG 组与规则生成时的日志选项。"
     ],
     "rules": [
       [
@@ -2631,12 +2637,6 @@
         "有効なリソースは1件にしてください。描画設定は最初の有効リソースを使い、サービス生成は共通のrouterd-firewall-logger名を使います。名前を増やしても独立した収集プロセスにはなりません。",
         "請只啟用一個資源：規則產生使用第一個啟用資源的選項，服務產生則共用 routerd-firewall-logger 名稱。多個資源名稱不會建立獨立收集器。",
         "请仅启用一个资源：规则生成使用第一个启用资源的选项，服务生成则共用 routerd-firewall-logger 名称。多个资源名称不会创建独立收集器。"
-      ],
-      [
-        "fromZones/toZones must reference existing FirewallZone names or self; rules accepts FirewallRule/name or a bare rule name; sinks accepts LogSink/name or a bare sink name; retention accepts LogRetention/name or a bare retention name. These references are validated even though these fields currently do not filter, export or select retention at runtime.",
-        "fromZones・toZonesは既存FirewallZone名またはself、rulesはFirewallRule/nameまたは裸のルール名、sinksはLogSink/nameまたは裸の出力先名、retentionはLogRetention/nameまたは裸の名前です。これらは実行時の絞り込み・転送・保持ポリシー選択に使われませんが、参照検証は行います。",
-        "fromZones/toZones 須為既有 FirewallZone 名稱或 self；rules 接受 FirewallRule/name 或單純規則名稱；sinks 接受 LogSink/name 或單純輸出名稱；retention 接受 LogRetention/name 或單純名稱。雖然目前不會用這些欄位篩選、匯出或選擇保留規則，仍會驗證參照。",
-        "fromZones/toZones 须为已有 FirewallZone 名称或 self；rules 接受 FirewallRule/name 或单独规则名称；sinks 接受 LogSink/name 或单独输出名称；retention 接受 LogRetention/name 或单独名称。虽然当前不会用这些字段筛选、导出或选择保留规则，仍会验证引用。"
       ]
     ],
     "fields": {
@@ -2652,54 +2652,6 @@
         "選用 SQLite 資料庫路徑。Linux 預設 /var/lib/routerd/firewall-logs.db，FreeBSD 為 /var/db/routerd/firewall-logs.db。這是資料庫，不是逐行 JSON 檔案。",
         "可选 SQLite 数据库路径。Linux 默认 /var/lib/routerd/firewall-logs.db，FreeBSD 为 /var/db/routerd/firewall-logs.db。这是数据库，不是逐行 JSON 文件。"
       ],
-      "events": [
-        "Accepted values deny, allow, rateLimit, connLimit; default empty. Currently validated but not used to filter collector input or generated firewall logging.",
-        "deny・allow・rateLimit・connLimitを受け付け、既定は空です。検証のみで、現在の収集入力・生成ログの絞り込みには使いません。",
-        "接受 deny、allow、rateLimit、connLimit，預設空。目前僅驗證，不篩選收集輸入或產生的防火牆紀錄。",
-        "接受 deny、allow、rateLimit、connLimit，默认空。当前仅验证，不筛选收集输入或生成的防火墙日志。"
-      ],
-      "fromZones": [
-        "Default empty. Source-zone references validated against FirewallZone names or self, but not used as a logging filter at runtime.",
-        "既定は空です。送信元としてFirewallZone名またはselfを検証しますが、実行時のログ絞り込みには使いません。",
-        "預設空。來源區域須為 FirewallZone 名稱或 self，但執行時不作紀錄篩選。",
-        "默认空。源区域须为 FirewallZone 名称或 self，但运行时不作日志筛选。"
-      ],
-      "fromZones[]": [
-        "Existing FirewallZone metadata.name or the special self zone; not Kind/name. No runtime filtering effect currently.",
-        "既存FirewallZoneのmetadata.nameまたは特別なselfです。Kind/name形式ではなく、現在の絞り込み効果はありません。",
-        "既有 FirewallZone 的 metadata.name 或特殊 self 區域，不是 Kind/name。目前不影響篩選。",
-        "已有 FirewallZone 的 metadata.name 或特殊 self 区域，不是 Kind/name。当前不影响筛选。"
-      ],
-      "toZones": [
-        "Default empty. Destination-zone references validated against FirewallZone names or self, but not used as a logging filter at runtime.",
-        "既定は空です。宛先としてFirewallZone名またはselfを検証しますが、実行時のログ絞り込みには使いません。",
-        "預設空。目的區域須為 FirewallZone 名稱或 self，但執行時不作紀錄篩選。",
-        "默认空。目标区域须为 FirewallZone 名称或 self，但运行时不作日志筛选。"
-      ],
-      "rules": [
-        "Default empty. Existing FirewallRule references (bare name or FirewallRule/name) are required when supplied; currently not used to select logged rules. Set FirewallRule.log on the actual rule.",
-        "既定は空です。指定時は既存FirewallRuleの裸の名前またはFirewallRule/nameが必要ですが、現在の記録ルール選択には使いません。対象ルールのFirewallRule.logを設定してください。",
-        "預設空。指定時須參照既有 FirewallRule（單純名稱或 FirewallRule/name），目前不選擇記錄規則。請設定實際規則的 FirewallRule.log。",
-        "默认空。指定时须引用已有 FirewallRule（单独名称或 FirewallRule/name），当前不选择记录规则。请设置实际规则的 FirewallRule.log。"
-      ],
-      "sampleRate": [
-        "Nonnegative integer, default 0; accepted but unused by the collector and renderer. Use log.acceptSampleRate/log.dropSampleRate for the supported renderer controls.",
-        "0以上の整数で既定は0ですが、収集・描画は使用しません。対応する描画制御にはlog.acceptSampleRate・log.dropSampleRateを使います。",
-        "非負整數，預設 0；收集器與規則產生器均未使用。支援的產生控制請用 log.acceptSampleRate/log.dropSampleRate。",
-        "非负整数，默认 0；收集器与规则生成器均未使用。支持的生成控制请用 log.acceptSampleRate/log.dropSampleRate。"
-      ],
-      "sinks": [
-        "Default empty. Existing LogSink references are validated but the collector does not export to them; its output is the path database.",
-        "既定は空です。既存LogSinkへの参照は検証しますが、収集処理は転送しません。出力先はpathのDBです。",
-        "預設空。會驗證既有 LogSink 參照，但收集器不會匯出至這些來源，輸出為 path 資料庫。",
-        "默认空。会验证已有 LogSink 引用，但收集器不会导出至这些目标，输出为 path 数据库。"
-      ],
-      "retention": [
-        "Optional existing LogRetention reference, default empty; currently not read to select a retention policy. Configure LogRetention with the firewallEvents signal to perform retention on this database.",
-        "任意の既存LogRetention参照で、既定は空です。現在の保持ポリシー選択には使いません。本DBの保持処理にはLogRetention側でfirewallEventsを指定してください。",
-        "選用的既有 LogRetention 參照，預設空；目前不讀取以選擇保留規則。請在 LogRetention 設定 firewallEvents 訊號以處理此資料庫。",
-        "可选的已有 LogRetention 引用，默认空；当前不读取以选择保留规则。请在 LogRetention 配置 firewallEvents 信号以处理此数据库。"
-      ],
       "nflogGroup": [
         "Integer 0–65535; omitted or 0 selects group 1 on Linux for both nftables logging and the collector. FreeBSD uses pflog0 and ignores this group.",
         "0～65535の整数です。Linuxでは省略・0をグループ1にし、nftablesと収集で合わせます。FreeBSDはpflog0を使い、このグループを使いません。",
@@ -2707,10 +2659,10 @@
         "整数 0–65535；Linux 省略或 0 时，nftables 与收集器都使用组 1。FreeBSD 使用 pflog0，忽略此组。"
       ],
       "log": [
-        "Optional renderer logging options; omitted fields decode to zero/false. These options do not implement the unused top-level event/zone/rule filters.",
-        "任意の描画ログ設定です。省略項目は0・falseになります。未使用のトップレベルのイベント・ゾーン・ルール絞り込みを実現する項目ではありません。",
-        "選用的規則產生紀錄選項，省略欄位為 0/false。這些選項不會實作未使用的頂層事件、區域或規則篩選。",
-        "可选的规则生成日志选项，省略字段为 0/false。这些选项不会实现未使用的顶层事件、区域或规则筛选。"
+        "Optional renderer logging options; omitted fields decode to zero or false.",
+        "任意の描画ログ設定です。省略項目は0またはfalseになります。",
+        "選用的規則產生紀錄選項，省略欄位為 0 或 false。",
+        "可选的规则生成日志选项，省略字段为 0 或 false。"
       ],
       "log.acceptSampleRate": [
         "Default 0 disables extra implicit-accept logging. On nftables, positive N logs approximately 1/N of eligible packets (1 logs all). PF uses a positive value only as an enable switch, not a 1/N sampler. Explicit FirewallRule.log is separate.",
@@ -2853,18 +2805,6 @@
         "空の正常応答・NXDOMAINの保持時間をGo durationで上書きし、min/max制限より後に適用します。既定空では制限適用前60秒です。SERVFAILなど一時失敗は保存しません。",
         "選用的 Go duration，於 min/max 之後覆寫空的成功回應或 NXDOMAIN 保留時間。預設空值使用套用上下限前的 60 秒；不快取 SERVFAIL 等暫時失敗。",
         "可选的 Go duration，在 min/max 之后覆盖空的成功响应或 NXDOMAIN 保留时间。默认空值使用应用上下限前的 60 秒；不缓存 SERVFAIL 等暂时失败。"
-      ],
-      "metrics": [
-        "Metrics options; no current runtime consumer for perUpstream.",
-        "メトリクス設定ですが、現行実行処理にperUpstreamの利用箇所はありません。",
-        "指標選項；目前執行程式未使用 perUpstream。",
-        "指标选项；当前运行代码未使用 perUpstream。"
-      ],
-      "metrics.perUpstream": [
-        "Decoded boolean default false; does not currently enable or disable per-upstream metrics.",
-        "既定falseの真偽値として読み込みますが、現行実装では上流別メトリクスを切り替えません。",
-        "解碼為布林值，預設 false；目前不切換個別上游指標。",
-        "解码为布尔值，默认 false；当前不切换各上游指标。"
       ],
       "queryLog": [
         "Optional query logging in a SQLite database; disabled by default.",
@@ -3141,10 +3081,10 @@
         "固定 ipv4/ipv6 可与动态 ipv4From/ipv6From 并用。已解析动态值替换同地址族固定值，未解析时保留固定值。必要来源缺值记录于各记录的等待信息，不阻挡整个解析器；可选缺值不记录等待。地址族错误或无效值会报错。"
       ],
       [
-        "dnssec.enabled only sets AD on local answers; it does not generate RRSIG/DNSKEY or validate signatures. dnssec.mode, dhcpDerived.hostnameSuffix, dhcpDerived.ddns and reverseZones do not currently change answer behavior. Do not interpret these fields as working signing, DDNS or reverse-zone access controls.",
-        "dnssec.enabledはローカル応答にADを立てるだけで、RRSIG・DNSKEYの生成や署名検証は行いません。dnssec.mode、dhcpDerived.hostnameSuffix、dhcpDerived.ddns、reverseZonesは現行の応答処理を変えません。署名・DDNS・逆引きゾーン制限として機能すると解釈しないでください。",
-        "dnssec.enabled 僅在本機回應設定 AD，不產生 RRSIG/DNSKEY 或驗證簽章。dnssec.mode、dhcpDerived.hostnameSuffix、dhcpDerived.ddns、reverseZones 目前不改變回應行為，不能視為可用的簽署、DDNS 或反向區域存取控制。",
-        "dnssec.enabled 仅在本地响应设置 AD，不生成 RRSIG/DNSKEY 或验证签名。dnssec.mode、dhcpDerived.hostnameSuffix、dhcpDerived.ddns、reverseZones 当前不改变响应行为，不能视为可用的签名、DDNS 或反向区域访问控制。"
+        "dnssec.enabled only sets AD on local answers; it does not generate RRSIG/DNSKEY or validate signatures.",
+        "dnssec.enabledはローカル応答にADを立てるだけで、RRSIG・DNSKEYの生成や署名検証は行いません。",
+        "dnssec.enabled 僅在本機回應設定 AD，不產生 RRSIG/DNSKEY 或驗證簽章。",
+        "dnssec.enabled 仅在本地响应设置 AD，不生成 RRSIG/DNSKEY 或验证签名。"
       ],
       [
         "Only A/AAAA and generated PTR records are answered. An existing name with no requested address family returns NOERROR/NODATA; an absent name within the zone returns NXDOMAIN. Wildcard names are supported. Repeated static hostnames use the last record rather than accumulating addresses across entries.",
@@ -3177,12 +3117,6 @@
         "既定falseです。trueは署名を生成せず、ローカルの否定・NODATA応答にもADを立てます。",
         "預設 false；true 不產生簽章，連本機否定或 NODATA 回應也設定 AD。",
         "默认 false；true 不生成签名，连本地否定或 NODATA 响应也设置 AD。"
-      ],
-      "dnssec.mode": [
-        "Schema accepts empty, validate or sign; default empty. Decoded but not used by current local-zone answer logic.",
-        "スキーマは空・validate・signを許し、既定空です。読み込みますが、現行のローカルゾーン応答では使いません。",
-        "結構描述接受空值、validate 或 sign，預設空值。會解碼但目前本機區域回應邏輯不使用。",
-        "模式接受空值、validate 或 sign，默认空值。会解码但当前本地区域响应逻辑不使用。"
       ],
       "records": [
         "Optional static A/AAAA record list, default empty. A hostname with no addresses is accepted but has no A/AAAA answer.",
@@ -3238,18 +3172,6 @@
         "預設空值停用即時租約事件與保存主機快照匯入。任意非空清單會啟用，但目前不依字串篩選來源或驗證 DHCP 資源參照；所有收到的租約事件皆提供給各啟用區域。",
         "默认空值禁用实时租约事件与保存主机快照导入。任意非空列表会启用，但当前不按字符串筛选来源或验证 DHCP 资源引用；所有收到的租约事件均提供给各启用区域。"
       ],
-      "dhcpDerived.hostnameSuffix": [
-        "Decoded optional string, default empty; not read by current lease record generation. Zone suffixing uses zone instead.",
-        "任意文字列として読み込み、既定空です。現行リースレコード生成では使わず、末尾補完はzoneを使います。",
-        "解碼的選用字串，預設空值；目前租約記錄產生不讀取，後綴使用 zone。",
-        "解码的可选字符串，默认空值；当前租约记录生成不读取，后缀使用 zone。"
-      ],
-      "dhcpDerived.ddns": [
-        "Decoded boolean default false; current daemon neither gates event updates on this flag nor implements DNS UPDATE from it.",
-        "既定falseの真偽値として読み込みますが、イベント更新の可否判定にもDNS UPDATE実装にも使いません。",
-        "解碼布林值，預設 false；目前不以此旗標控制事件更新，也不據此實作 DNS UPDATE。",
-        "解码布尔值，默认 false；当前不以此标志控制事件更新，也不据此实现 DNS UPDATE。"
-      ],
       "dhcpDerived.ttl": [
         "TTL seconds for DHCP-derived forward records; omitted/0 becomes 60, independent of zone TTL. PTR replies use zone TTL.",
         "DHCP由来の正引きレコードのTTL秒数です。省略・0はゾーンTTLと独立して60です。PTR応答はゾーンTTLを使います。",
@@ -3261,18 +3183,6 @@
         "ゾーン構築・再読込時に読むdnsmasqリースファイルです。空ならファイル取込なしで、ライブイベントの有効化とは別です。継続監視するファイルではありません。",
         "建構或重新載入區域時讀取的選用 dnsmasq 租約檔案。空值不匯入，與即時事件啟用分開，並非持續監看檔案。",
         "构建或重新加载区域时读取的可选 dnsmasq 租约文件。空值不导入，与实时事件启用分开，并非持续监视文件。"
-      ],
-      "reverseZones": [
-        "Optional reverse-zone metadata list, default empty. Current daemon records these names but does not consult them when answering PTR; PTR is generated from records regardless of this list.",
-        "逆引きゾーンの補助情報で、既定空です。現行デーモンは名前を保持してもPTR応答時に参照せず、この一覧によらずレコードからPTRを生成します。",
-        "選用反向區域中繼資料清單，預設空。常駐程序保存名稱但不在 PTR 回應時查閱；PTR 依記錄產生，不受此清單控制。",
-        "可选反向区域元数据列表，默认空。守护进程保存名称但不在 PTR 响应时查阅；PTR 按记录生成，不受此列表控制。"
-      ],
-      "reverseZones[].name": [
-        "Schema-required string inside each entry. Stored as a fully qualified reverse-zone name but currently has no answer-selection effect.",
-        "各項目内でスキーマ上必須の文字列です。完全逆引きゾーン名として保持しますが、現行の応答選択には影響しません。",
-        "每項內結構描述要求的字串，保存為完整反向區域名稱，但目前不影響回應選擇。",
-        "每项内模式要求的字符串，保存为完整反向区域名称，但当前不影响响应选择。"
       ]
     },
     "sources": [
@@ -3678,10 +3588,10 @@
         "interface 必须引用同一 Router 的基本 Interface，不可使用 PPPoESession、隧道等作为底层接口。即使 enabled:false，仍需 username 及 password/passwordFile 其中一项。"
       ],
       [
-        "The service controller passes authMethod, mtu/mru, serviceName/acName and lcpEchoInterval/lcpEchoFailure to the daemon. It does not pass ifname, managed, persist, ipv6, usePeerDNS, lcpInterval or lcpFailure. Do not infer live behavior from the separate manual FreeBSD render artifact.",
-        "サービス生成処理はauthMethod・mtu/mru・serviceName/acName・lcpEchoInterval/lcpEchoFailureをデーモンへ渡しますが、ifname・managed・persist・ipv6・usePeerDNS・lcpInterval/lcpFailureは渡しません。別経路のFreeBSD手動render出力から実動作を推測しないでください。",
-        "服務產生流程傳入 authMethod、mtu/mru、serviceName/acName、lcpEchoInterval/lcpEchoFailure，不傳入 ifname、managed、persist、ipv6、usePeerDNS、lcpInterval/lcpFailure。請勿由另一條手動 FreeBSD render 路徑推定實際行為。",
-        "服务生成流程传入 authMethod、mtu/mru、serviceName/acName、lcpEchoInterval/lcpEchoFailure，不传入 ifname、managed、persist、ipv6、usePeerDNS、lcpInterval/lcpFailure。请勿由另一条手动 FreeBSD render 路径推定实际行为。"
+        "The service controller passes authMethod, mtu/mru, serviceName/acName and lcpEchoInterval/lcpEchoFailure to the daemon. It does not pass ifname, managed, ipv6, usePeerDNS, lcpInterval or lcpFailure. Do not infer live behavior from the separate manual FreeBSD render artifact.",
+        "サービス生成処理はauthMethod・mtu/mru・serviceName/acName・lcpEchoInterval/lcpEchoFailureをデーモンへ渡しますが、ifname・managed・ipv6・usePeerDNS・lcpInterval/lcpFailureは渡しません。別経路のFreeBSD手動render出力から実動作を推測しないでください。",
+        "服務產生流程傳入 authMethod、mtu/mru、serviceName/acName、lcpEchoInterval/lcpEchoFailure，不傳入 ifname、managed、ipv6、usePeerDNS、lcpInterval/lcpFailure。請勿由另一條手動 FreeBSD render 路徑推定實際行為。",
+        "服务生成流程传入 authMethod、mtu/mru、serviceName/acName、lcpEchoInterval/lcpEchoFailure，不传入 ifname、managed、ipv6、usePeerDNS、lcpInterval/lcpFailure。请勿由另一条手动 FreeBSD render 路径推定实际行为。"
       ],
       [
         "The live daemon defaults to MTU/MRU 1454 and LCP echo 30s/4 on both platforms. The separate manual FreeBSD mpd5 rendering defaults to 1492 and legacy LCP 20s/3. Neither the configured plan nor Connected status proves real upstream reachability.",
@@ -3768,12 +3678,6 @@
         "既定falseですが、主デーモン経路は参照しません。LinuxPeerは常にusepeerdnsを出し、取得DNSはPPP状態に公開します。この項目でrouterdのDNS転送・resolv.confへの適用は制御できません。",
         "預設 false，但主精靈路徑不讀取。LinuxPeer 一律輸出 usepeerdns，協商 DNS 會公開於 PPP 狀態；此欄位不控制 routerd DNS 轉送或 resolv.conf 套用。",
         "默认 false，但主守护进程路径不读取。LinuxPeer 一律输出 usepeerdns，协商 DNS 会公开于 PPP 状态；此字段不控制 routerd DNS 转发或 resolv.conf 应用。"
-      ],
-      "persist": [
-        "Optional boolean decoded but not used by the current managed daemon configuration; omission does not establish a resource-specific retry policy. Service lifecycle is separate.",
-        "任意の真偽値ですが、現行の監視デーモン設定では使いません。省略時にリソース独自の再試行ポリシーが決まるものではなく、監視処理のライフサイクルは別です。",
-        "選用布林值，目前受監督精靈設定不使用；省略不會建立此資源的重試原則，監督生命週期另行處理。",
-        "可选布尔值，目前受监督守护进程配置不使用；省略不会建立此资源的重试策略，监督生命周期另行处理。"
       ],
       "lcpInterval": [
         "Legacy nonnegative interval used only by manual FreeBSD render, with 0/omitted →20 seconds. The live daemon ignores it; use lcpEchoInterval.",
@@ -4578,10 +4482,10 @@
     ],
     "rules": [
       [
-        "Use interface plus addressPool and gateway/gatewayFrom, dnsServers/dnsServerFrom, ntpServers/ntpServerFrom for the current live controller. The static renderer and runtime writer have different behavior; older routerSource/dnsSource, embedded dns and authoritative settings must not be presented as working runtime controls.",
-        "現行の実行処理ではinterface・addressPoolとgateway/gatewayFrom、dnsServers/dnsServerFrom、ntpServers/ntpServerFromを使います。静的生成と実行時生成の挙動は異なり、旧routerSource・dnsSource、内蔵dns、authoritativeを実行時制御として扱えません。",
-        "目前即時控制器請用 interface/addressPool 與 gateway/gatewayFrom、dnsServers/dnsServerFrom、ntpServers/ntpServerFrom。靜態轉譯與即時寫入行為不同，舊 routerSource/dnsSource、內嵌 dns、authoritative 不應視為可用即時控制。",
-        "当前实时控制器请用 interface/addressPool 与 gateway/gatewayFrom、dnsServers/dnsServerFrom、ntpServers/ntpServerFrom。静态渲染与实时写入行为不同，旧 routerSource/dnsSource、内嵌 dns、authoritative 不应视为可用实时控制。"
+        "Use interface plus addressPool and gateway/gatewayFrom, dnsServers/dnsServerFrom, ntpServers/ntpServerFrom for the current live controller. The static renderer and runtime writer have different behavior; older routerSource/dnsSource and authoritative settings must not be presented as working runtime controls.",
+        "現行の実行処理ではinterface・addressPoolとgateway/gatewayFrom、dnsServers/dnsServerFrom、ntpServers/ntpServerFromを使います。静的生成と実行時生成の挙動は異なり、旧routerSource・dnsSource、authoritativeを実行時制御として扱えません。",
+        "目前即時控制器請用 interface/addressPool 與 gateway/gatewayFrom、dnsServers/dnsServerFrom、ntpServers/ntpServerFrom。靜態轉譯與即時寫入行為不同，舊 routerSource/dnsSource、authoritative 不應視為可用即時控制。",
+        "当前实时控制器请用 interface/addressPool 与 gateway/gatewayFrom、dnsServers/dnsServerFrom、ntpServers/ntpServerFrom。静态渲染与实时写入行为不同，旧 routerSource/dnsSource、authoritative 不应视为可用实时控制。"
       ],
       [
         "An existing logical interface and valid IPv4 start/end are needed for an active pool. Pool start <= end is checked; subnet membership, cross-pool overlaps and reachability of offered gateways are not established by validation.",
@@ -4776,42 +4680,6 @@
         "共通の状態条件で既定無条件です。不成立ならプールを除外してPending/WhenFalseとなり、別途必須動的値の未解決でもPendingになります。",
         "選用共用狀態條件，預設無條件。不成立則排除集區並為 Pending/WhenFalse；必要動態值未解析也可另使其 Pending。",
         "可选通用状态条件，默认无条件。不成立则排除地址池并为 Pending/WhenFalse；必要动态值未解析也可另使其 Pending。"
-      ],
-      "dns": [
-        "Legacy embedded dnsmasq DNS settings. Current live writer forces port=0 and no-resolv, so these settings do not enable DNS forwarding. Use DNSResolver/DNSForwarder/DNSUpstream instead. Some values still affect validation.",
-        "旧dnsmasq内蔵DNS設定です。現行実行時はport=0・no-resolvを固定出力するため、この設定でDNS転送を有効にできません。DNSResolver・DNSForwarder・DNSUpstreamを使用します。一部は検証に影響します。",
-        "舊式 dnsmasq 內嵌 DNS 設定。目前即時寫入固定 port=0 與 no-resolv，無法以此啟用 DNS 轉送，請改用 DNSResolver/DNSForwarder/DNSUpstream；部分值仍影響驗證。",
-        "旧式 dnsmasq 内嵌 DNS 配置。当前实时写入固定 port=0 与 no-resolv，无法以此启用 DNS 转发，请改用 DNSResolver/DNSForwarder/DNSUpstream；部分值仍影响验证。"
-      ],
-      "dns.enabled": [
-        "Default false. true reserves TCP/UDP 53 in listener-conflict validation but does not actually open a live DNS listener.",
-        "既定falseです。trueは待受競合の検証でTCP/UDP 53を予約しますが、実行時のDNS待受は開きません。",
-        "預設 false；true 在接聽衝突驗證中保留 TCP/UDP 53，但不實際開啟 DNS 接聽。",
-        "默认 false；true 在监听冲突验证中保留 TCP/UDP 53，但不实际开启 DNS 监听。"
-      ],
-      "dns.upstreamSource": [
-        "Accepted empty/dhcpv4/static/system/none. dhcpv4 requires upstreamInterface, static requires upstreamServers. No current live DNS-forwarding effect.",
-        "空・dhcpv4・static・system・noneを許します。dhcpv4はupstreamInterface、staticはupstreamServersが必要です。現行実行時のDNS転送には影響しません。",
-        "接受空值/dhcpv4/static/system/none；dhcpv4 須有 upstreamInterface，static 須有 upstreamServers，目前不影響即時 DNS 轉送。",
-        "接受空值/dhcpv4/static/system/none；dhcpv4 须有 upstreamInterface，static 须有 upstreamServers，当前不影响实时 DNS 转发。"
-      ],
-      "dns.upstreamInterface": [
-        "Required nonempty string with dns.upstreamSource: dhcpv4; not used for current live DNS resolution. Unlike dnsInterface, this legacy field is not checked against the interface index here.",
-        "dns.upstreamSource: dhcpv4で非空必須です。現行実行時のDNS解決には使わず、dnsInterfaceと異なりこの旧値はインターフェース索引との照合もありません。",
-        "dns.upstreamSource: dhcpv4 時必須非空，目前不參與即時 DNS 解析。不同於 dnsInterface，此舊欄位不對照介面索引。",
-        "dns.upstreamSource: dhcpv4 时必须非空，当前不参与实时 DNS 解析。不同于 dnsInterface，此旧字段不对照接口索引。"
-      ],
-      "dns.upstreamServers": [
-        "IPv4/IPv6 literals required when upstreamSource is static; default empty. Validated but not consumed by current live DNS forwarding.",
-        "upstreamSourceがstaticなら必須のIPv4/IPv6固定値です。既定空で、検証しますが現行実行時のDNS転送では使いません。",
-        "upstreamSource 為 static 時必填 IPv4/IPv6 固定值，預設空；會驗證但目前即時 DNS 轉送不使用。",
-        "upstreamSource 为 static 时必填 IPv4/IPv6 固定值，默认空；会验证但当前实时 DNS 转发不使用。"
-      ],
-      "dns.cacheSize": [
-        "Nonnegative schema integer, default 0; not used by the current live config writer. DNSResolver.cache is separate.",
-        "スキーマ上0以上の整数で、既定0です。現行実行時の設定生成では使いません。DNSResolver.cacheとは別です。",
-        "結構描述要求非負整數，預設 0，目前即時設定寫入不使用，與 DNSResolver.cache 分開。",
-        "模式要求非负整数，默认 0，当前实时配置写入不使用，与 DNSResolver.cache 分开。"
       ],
       "profiles": [
         "Optional reusable settings local to this server. Profiles are inert unless selected by scopes[].profileRef; they are not separate resources. Default empty.",

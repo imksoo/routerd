@@ -8,7 +8,7 @@ Serve IPv4 DHCP pools, tagged selector scopes and reservations through the curre
 
 ## Conditions and references
 
-- Use interface plus addressPool and gateway/gatewayFrom, dnsServers/dnsServerFrom, ntpServers/ntpServerFrom for the current live controller. The static renderer and runtime writer have different behavior; older routerSource/dnsSource, embedded dns and authoritative settings must not be presented as working runtime controls.
+- Use interface plus addressPool and gateway/gatewayFrom, dnsServers/dnsServerFrom, ntpServers/ntpServerFrom for the current live controller. The static renderer and runtime writer have different behavior; older routerSource/dnsSource and authoritative settings must not be presented as working runtime controls.
 - An existing logical interface and valid IPv4 start/end are needed for an active pool. Pool start <= end is checked; subnet membership, cross-pool overlaps and reachability of offered gateways are not established by validation.
 - Common value sources require an existing resource and explicit provided field. A missing required gateway/DNS/NTP/domain source with optional false suspends the pool even if literal alternatives exist; optional true skips missing values. Dynamic address readers do not themselves enforce IPv4 on every resolved status value.
 - Scopes use MAC/OUI alternatives and either a local profileRef or inline settings, never both. Profiles/scopes require valid endpoint pairs. When a dynamic lease matches a selector but lies outside all matching pools, apply prunes it and restarts dnsmasq; explicit reservations are preserved. This does not force the client to renew immediately.
@@ -29,15 +29,6 @@ This is explanatory notation, not YAML to copy. Unbracketed fields are required 
         [ start: <string> ]
     ]
     [ authoritative: <boolean> ]
-    [ dns:
-        [ cacheSize: <integer> ]
-        [ enabled: <boolean> ]
-        [ upstreamInterface: <string> ]
-        [ upstreamServers:
-            - <string>
-        ]
-        [ upstreamSource: ("dhcpv4" | "static" | "system" | "none") ]
-    ]
     [ dnsInterface: <string> ]
     [ dnsServerFrom:
         -
@@ -195,12 +186,6 @@ Required children of optional objects apply only when their parent is used. Othe
 | `spec.authoritative` | *Optional* | boolean | Default false. Affects the older static renderer and selects its scope-style path; current live writer does not emit dhcp-authoritative from it. |
 | `spec.leaseFile` | *Optional* | string | Optional path, default <StateDir>/dnsmasq/dnsmasq.leases (normally /var/lib/routerd/dnsmasq/dnsmasq.leases). One dnsmasq instance shares the file: all explicit DHCPv4/6 server leaseFile values must agree or runtime fails. |
 | `spec.when` | *Optional* | object | Optional common state predicate; default unconditional. False excludes the pool and yields Pending/WhenFalse. Required dynamic values can separately keep the server Pending. |
-| `spec.dns` | *Optional* | object | Legacy embedded dnsmasq DNS settings. Current live writer forces port=0 and no-resolv, so these settings do not enable DNS forwarding. Use DNSResolver/DNSForwarder/DNSUpstream instead. Some values still affect validation. |
-| `spec.dns.enabled` | *Optional* | boolean | Default false. true reserves TCP/UDP 53 in listener-conflict validation but does not actually open a live DNS listener. |
-| `spec.dns.upstreamSource` | *Optional* | string; enum=["dhcpv4", "static", "system", "none"] | Accepted empty/dhcpv4/static/system/none. dhcpv4 requires upstreamInterface, static requires upstreamServers. No current live DNS-forwarding effect. |
-| `spec.dns.upstreamInterface` | **Conditionally required** | string | Required nonempty string with dns.upstreamSource: dhcpv4; not used for current live DNS resolution. Unlike dnsInterface, this legacy field is not checked against the interface index here. |
-| `spec.dns.upstreamServers` | **Conditionally required** | array | IPv4/IPv6 literals required when upstreamSource is static; default empty. Validated but not consumed by current live DNS forwarding. |
-| `spec.dns.cacheSize` | *Optional* | integer; minimum=0 | Nonnegative schema integer, default 0; not used by the current live config writer. DNSResolver.cache is separate. |
 | `spec.profiles` | *Optional* | array | Optional reusable settings local to this server. Profiles are inert unless selected by scopes[].profileRef; they are not separate resources. Default empty. |
 | `spec.profiles[].name` | **Conditionally required** | string | Required unique profile name within the server, with no whitespace or commas. No Kind/name prefix. |
 | `spec.scopes` | *Optional* | array | Optional selector-specific pools rendered before the primary catch-all pool. Clients that match no selector use the primary pool. Default empty. Multiple matching scopes are not rejected by validation. |

@@ -224,9 +224,7 @@ func serveCommand(args []string, stdout, stderr io.Writer) (err error) {
 	httpTLSClientCAFile := fs.String("http-tls-client-ca-file", "", "CA bundle for requiring and verifying HTTP ControlAPI client certificates")
 	statePath := fs.String("state-file", defaultStatePath, "routerd state database file")
 	controllerNames := fs.String("controllers", "all", "comma-separated controller names to run; use bgp for isolated BGP labs")
-	netplanPath := fs.String("netplan-file", defaultNetplanPath, "routerd-managed netplan file")
 	dnsmasqConfigPath := fs.String("dnsmasq-file", defaultDnsmasqConfigPath, "routerd-managed dnsmasq config file")
-	dnsmasqServicePath := fs.String("dnsmasq-service-file", defaultDnsmasqServicePath, "routerd-managed dnsmasq systemd unit file")
 	nftablesPath := fs.String("nftables-file", defaultNftablesPath, "routerd-managed nftables ruleset file")
 	bgpSocketPath := fs.String("bgp-socket", defaultBGPSocket, "routerd-bgp GoBGP gRPC Unix socket path")
 	bgpControlSocketPath := fs.String("bgp-control-socket", defaultBGPControlSocket, "routerd-bgp control Unix socket path")
@@ -340,9 +338,7 @@ func serveCommand(args []string, stdout, stderr io.Writer) (err error) {
 	applyOpts := applyOptions{
 		ConfigPath:           *configPath,
 		StatusFile:           *statusFile,
-		NetplanPath:          *netplanPath,
 		DnsmasqConfigPath:    *dnsmasqConfigPath,
-		DnsmasqServicePath:   *dnsmasqServicePath,
 		NftablesPath:         *nftablesPath,
 		StatePath:            *statePath,
 		BGPSocketPath:        *bgpSocketPath,
@@ -406,7 +402,6 @@ func serveCommand(args []string, stdout, stderr io.Writer) (err error) {
 		DnsmasqConfig:        *dnsmasqConfigPath,
 		DnsmasqPID:           filepath.Join(platformDefaults.RuntimeDir, "dnsmasq.pid"),
 		DnsmasqPort:          53,
-		DnsmasqListen:        []string{"127.0.0.1"},
 		NftablesPath:         *nftablesPath,
 		FirewallPath:         "/run/routerd/firewall.nft",
 		NftCommand:           "nft",
@@ -481,7 +476,7 @@ func serveCommand(args []string, stdout, stderr io.Writer) (err error) {
 						BGPPaths:         bgpdaemon.NewControlClient(controllerOpts.BGPControlSocketPath),
 						ProviderAction:   provideractioncontroller.Controller{Bus: controllerBus, DryRun: controllerOpts.DryRunProviderAction},
 						Logger:           logger,
-						ControllerLogger: controllerOpts.Logger,
+						ControllerLogger: slog.Default(),
 					})
 				})
 			})

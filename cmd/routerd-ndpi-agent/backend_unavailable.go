@@ -4,11 +4,7 @@
 
 package main
 
-import (
-	"context"
-
-	"github.com/imksoo/routerd/pkg/dpi"
-)
+import "github.com/imksoo/routerd/pkg/dpi"
 
 func newBackend(options) ndpiBackend {
 	return unavailableBackend{}
@@ -20,7 +16,7 @@ func (unavailableBackend) Status() backendStatus {
 	return backendStatus{Reason: "libndpi backend is not enabled in this build"}
 }
 
-func (unavailableBackend) Classify(_ context.Context, _ string, req dpi.ClassifyRequest, _ *flowState) (dpi.ClassifyResult, error) {
+func (unavailableBackend) Classify(_ string, req dpi.ClassifyRequest, _ *flowState) (dpi.ClassifyResult, error) {
 	result := metadataOnlyResult(req)
 	result.Engine = "ndpi-agent"
 	result.Source = "ndpi-agent"

@@ -9,7 +9,7 @@ Linuxのpppd・FreeBSDのmpd5を使うrouterd-pppoe-clientをサービスとし�
 ## 指定条件と参照関係
 
 - interfaceは同じRouterの基本Interfaceを参照し、PPPoESession・トンネル等を下位インターフェースには使えません。enabled:falseでもusernameとpassword・passwordFileのどちらか一方が必須です。
-- サービス生成処理はauthMethod・mtu/mru・serviceName/acName・lcpEchoInterval/lcpEchoFailureをデーモンへ渡しますが、ifname・managed・persist・ipv6・usePeerDNS・lcpInterval/lcpFailureは渡しません。別経路のFreeBSD手動render出力から実動作を推測しないでください。
+- サービス生成処理はauthMethod・mtu/mru・serviceName/acName・lcpEchoInterval/lcpEchoFailureをデーモンへ渡しますが、ifname・managed・ipv6・usePeerDNS・lcpInterval/lcpFailureは渡しません。別経路のFreeBSD手動render出力から実動作を推測しないでください。
 - 主デーモンの既定値は両OSともMTU・MRU 1454、LCP echo 30秒・4回です。別のFreeBSD手動mpd5生成では1492、旧LCP 20秒・3回です。設定計画やConnectedは実際の上流疎通を保証しません。
 
 ## 設定構文
@@ -38,7 +38,6 @@ Linuxのpppd・FreeBSDのmpd5を使うrouterd-pppoe-clientをサービスとし�
     [ mtu: <integer> ]
     [ password: <string> ]
     [ passwordFile: <string> ]
-    [ persist: <boolean> ]
     [ secretEncoding: ("plain") ]
     [ serviceName: <string> ]
     [ usePeerDNS: <boolean> ]
@@ -64,7 +63,6 @@ Linuxのpppd・FreeBSDのmpd5を使うrouterd-pppoe-clientをサービスとし�
 | `spec.acName` | *任意* | string | 任意のアクセスコンセントレーター選択名です。空なら明示指定せず、改行は禁止です。 |
 | `spec.defaultRoute` | *任意* | boolean | 既定falseです。trueでは主経路のクリーンアップが観測済みPPPデバイスの既存デフォルト経路を保持しますが、デーモン設定は経路を追加しません。FreeBSD手動renderは追加指示を出します。実動作で自動追加が必要ならIPv4Routeを明示してください。 |
 | `spec.usePeerDNS` | *任意* | boolean | 既定falseですが、主デーモン経路は参照しません。LinuxPeerは常にusepeerdnsを出し、取得DNSはPPP状態に公開します。この項目でrouterdのDNS転送・resolv.confへの適用は制御できません。 |
-| `spec.persist` | *任意* | boolean | 任意の真偽値ですが、現行の監視デーモン設定では使いません。省略時にリソース独自の再試行ポリシーが決まるものではなく、監視処理のライフサイクルは別です。 |
 | `spec.lcpInterval` | *任意* | integer; minimum=0 | 旧形式の0以上の間隔で、FreeBSD手動renderだけが使い、省略・0は20秒です。主デーモンは無視し、lcpEchoIntervalを使用します。 |
 | `spec.lcpFailure` | *任意* | integer; minimum=0 | 旧形式の0以上の失敗回数で、FreeBSD手動renderだけが使い、省略・0は3です。主デーモンは無視し、lcpEchoFailureを使用します。 |
 | `spec.lcpEchoInterval` | *任意* | integer; minimum=0 | 0以上のLCP echo間隔（秒）です。省略・0は主デーモンの既定30秒で、echo無効化ではありません。FreeBSD手動renderはこの項目を使いません。 |

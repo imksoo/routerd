@@ -163,13 +163,12 @@ DHCPv4 の domain-name、RA の DNSSL、DHCPv6 の domain-search がいずれも
       sources:
         - DHCPv4Server/lan-dhcpv4
         - DHCPv6Server/lan-dhcpv6
-      ddns: true
       ttl: 60
 ```
 
 固定レコードは `records:` に、DHCP リース由来のレコードは `dhcpDerived.sources` に書きます。
 両者は問い合わせ時に統合されます。
-DHCP 由来の hostname が相対名の場合は DNSZone 自身の下に公開されるため、通常は `hostnameSuffix` を書く必要はありません。
+DHCP 由来の相対 hostname は DNSZone 自身の下に公開されます。
 
 ## DNS リゾルバーの待ち受け
 

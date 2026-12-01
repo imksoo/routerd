@@ -19,7 +19,7 @@ func TestFreeBSDRenderSkipsIdentityOnlyEventFederationRCD(t *testing.T) {
 			},
 		},
 	}}}
-	cfg, err := FreeBSD(router)
+	cfg, err := FreeBSDWithPPPoEPasswords(router, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

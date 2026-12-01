@@ -5,16 +5,14 @@ package main
 import "flag"
 
 type applyFlagValues struct {
-	ConfigPath         *string
-	StatusFile         *string
-	NetplanPath        *string
-	DnsmasqConfigPath  *string
-	DnsmasqServicePath *string
-	NftablesPath       *string
-	StatePath          *string
-	Once               *bool
-	DryRun             *bool
-	AllowMgmtLockout   *bool
+	ConfigPath        *string
+	StatusFile        *string
+	DnsmasqConfigPath *string
+	NftablesPath      *string
+	StatePath         *string
+	Once              *bool
+	DryRun            *bool
+	AllowMgmtLockout  *bool
 }
 
 func registerApplyFlags(fs *flag.FlagSet, includeConfig, includeOnce bool) applyFlagValues {
@@ -23,9 +21,7 @@ func registerApplyFlags(fs *flag.FlagSet, includeConfig, includeOnce bool) apply
 		flags.ConfigPath = fs.String("config", defaultConfigPath, "config path")
 	}
 	flags.StatusFile = fs.String("status-file", defaultStatusFile(), "status file")
-	flags.NetplanPath = fs.String("netplan-file", defaultNetplanPath, "routerd-managed netplan file")
 	flags.DnsmasqConfigPath = fs.String("dnsmasq-file", defaultDnsmasqConfigPath, "routerd-managed dnsmasq config file")
-	flags.DnsmasqServicePath = fs.String("dnsmasq-service-file", defaultDnsmasqServicePath, "routerd-managed dnsmasq systemd unit file")
 	flags.NftablesPath = fs.String("nftables-file", defaultNftablesPath, "routerd-managed nftables ruleset file")
 	flags.StatePath = fs.String("state-file", defaultStatePath, "routerd state database file")
 	if includeOnce {
@@ -40,9 +36,7 @@ func (flags applyFlagValues) applyOptions(configPath string) applyOptions {
 	return applyOptions{
 		ConfigPath:          configPath,
 		StatusFile:          *flags.StatusFile,
-		NetplanPath:         *flags.NetplanPath,
 		DnsmasqConfigPath:   *flags.DnsmasqConfigPath,
-		DnsmasqServicePath:  *flags.DnsmasqServicePath,
 		NftablesPath:        *flags.NftablesPath,
 		StatePath:           *flags.StatePath,
 		DryRun:              *flags.DryRun,

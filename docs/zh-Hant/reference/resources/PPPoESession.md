@@ -9,7 +9,7 @@
 ## 指定條件與參照關係
 
 - interface 必須參照同一 Router 的基本 Interface，不可使用 PPPoESession、隧道等作為底層介面。即使 enabled:false，仍需 username 及 password/passwordFile 其中一項。
-- 服務產生流程傳入 authMethod、mtu/mru、serviceName/acName、lcpEchoInterval/lcpEchoFailure，不傳入 ifname、managed、persist、ipv6、usePeerDNS、lcpInterval/lcpFailure。請勿由另一條手動 FreeBSD render 路徑推定實際行為。
+- 服務產生流程傳入 authMethod、mtu/mru、serviceName/acName、lcpEchoInterval/lcpEchoFailure，不傳入 ifname、managed、ipv6、usePeerDNS、lcpInterval/lcpFailure。請勿由另一條手動 FreeBSD render 路徑推定實際行為。
 - 主精靈在兩個平台預設 MTU/MRU 1454、LCP echo 30 秒/4 次。獨立的手動 FreeBSD mpd5 產生路徑預設 1492、舊 LCP 20 秒/3 次。設定計畫或 Connected 不代表上游實際可達。
 
 ## 設定語法
@@ -38,7 +38,6 @@
     [ mtu: <integer> ]
     [ password: <string> ]
     [ passwordFile: <string> ]
-    [ persist: <boolean> ]
     [ secretEncoding: ("plain") ]
     [ serviceName: <string> ]
     [ usePeerDNS: <boolean> ]
@@ -64,7 +63,6 @@
 | `spec.acName` | *選填* | string | 選用的存取集中器選擇名稱，空值不明確指定，不接受換行。 |
 | `spec.defaultRoute` | *選填* | boolean | 預設 false。true 時主路由清理保留觀察到的 PPP 裝置既有預設路由，但精靈設定不建立該路由。手動 FreeBSD render 會輸出預設路由指令。實際路徑若需自動安裝，請明確設定 IPv4Route。 |
 | `spec.usePeerDNS` | *選填* | boolean | 預設 false，但主精靈路徑不讀取。LinuxPeer 一律輸出 usepeerdns，協商 DNS 會公開於 PPP 狀態；此欄位不控制 routerd DNS 轉送或 resolv.conf 套用。 |
-| `spec.persist` | *選填* | boolean | 選用布林值，目前受監督精靈設定不使用；省略不會建立此資源的重試原則，監督生命週期另行處理。 |
 | `spec.lcpInterval` | *選填* | integer; minimum=0 | 僅手動 FreeBSD render 使用的舊式非負間隔，省略或 0 為 20 秒。主精靈忽略，請用 lcpEchoInterval。 |
 | `spec.lcpFailure` | *選填* | integer; minimum=0 | 僅手動 FreeBSD render 使用的舊式非負失敗倍數，省略或 0 為 3。主精靈忽略，請用 lcpEchoFailure。 |
 | `spec.lcpEchoInterval` | *選填* | integer; minimum=0 | 非負的 LCP echo 間隔秒數，省略或 0 使用主精靈預設 30 秒，不表示停用 echo。手動 FreeBSD render 忽略。 |

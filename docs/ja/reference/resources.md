@@ -432,7 +432,7 @@ routerdから読取り用のWebコンソールを公開します。設定変更�
 
 [FirewallEventLog](resources/FirewallEventLog.md)
 
-ファイアウォールのパケットログ収集と、保存DB・Linux NFLOGグループ・描画時のログ設定を指定します。受理される項目の一部は、現在の実行処理で使われません。
+ファイアウォールのパケットログ収集と、保存DB・Linux NFLOGグループ・描画時のログ設定を指定します。
 
 ### LogRetention
 

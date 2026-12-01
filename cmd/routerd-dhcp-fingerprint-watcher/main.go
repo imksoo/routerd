@@ -110,7 +110,7 @@ func newFingerprintIngester(store *logstore.DHCPFingerprintLog) *fingerprintInge
 }
 
 func (i *fingerprintIngester) line(ctx context.Context, line string, now time.Time) error {
-	event, ok := dhcpfingerprint.ParseDnsmasqLine(line, now)
+	event, ok := dhcpfingerprint.ParseDnsmasqLine(line)
 	if !ok {
 		return nil
 	}
@@ -182,12 +182,6 @@ func mergeEvents(base, next dhcpfingerprint.Event) dhcpfingerprint.Event {
 	}
 	if len(next.RequestedOptions) > 0 {
 		base.RequestedOptions = next.RequestedOptions
-	}
-	if !next.ObservedAt.IsZero() {
-		base.ObservedAt = next.ObservedAt
-	}
-	if next.Source != "" {
-		base.Source = next.Source
 	}
 	return base
 }

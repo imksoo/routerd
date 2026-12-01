@@ -15,7 +15,6 @@ import (
 
 type vrrpInstance struct {
 	Name               string
-	Kind               string
 	Interface          string
 	Address            string
 	Family             string
@@ -124,7 +123,6 @@ func vrrpInstances(router *api.Router, aliases map[string]string, opts Keepalive
 		}
 		instances = append(instances, vrrpInstance{
 			Name:               res.Metadata.Name,
-			Kind:               res.Kind,
 			Interface:          ifname,
 			Address:            address,
 			Family:             spec.Family,
@@ -146,10 +144,8 @@ func vrrpInstances(router *api.Router, aliases map[string]string, opts Keepalive
 type virtualAddressSpec struct {
 	Interface   string
 	Address     string
-	Hostname    string
 	Mode        string
 	VRRP        virtualVRRPSpec
-	Track       []api.ResourceTrackSpec
 	AddressFrom api.StatusValueSourceSpec
 	Family      string
 }
@@ -181,10 +177,8 @@ func virtualAddressResourceSpec(res api.Resource) (virtualAddressSpec, bool, err
 		return virtualAddressSpec{
 			Interface:   spec.Interface,
 			Address:     spec.Address,
-			Hostname:    spec.Hostname,
 			Mode:        spec.Mode,
 			VRRP:        virtualAddressVRRPSpec(spec.VRRP),
-			Track:       spec.Track,
 			AddressFrom: spec.AddressFrom,
 			Family:      spec.Family,
 		}, true, nil

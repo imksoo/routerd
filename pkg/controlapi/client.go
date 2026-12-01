@@ -158,18 +158,6 @@ func (c *Client) Runtime(ctx context.Context) (*RuntimeStats, error) {
 	return &stats, nil
 }
 
-func (c *Client) Controllers(ctx context.Context) (*Controllers, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+Prefix+"/controllers", nil)
-	if err != nil {
-		return nil, err
-	}
-	var controllers Controllers
-	if err := c.do(req, &controllers); err != nil {
-		return nil, err
-	}
-	return &controllers, nil
-}
-
 func (c *Client) Get(ctx context.Context, request GetRequest) (*GetResult, error) {
 	values := url.Values{}
 	values.Set("subject", request.Subject)
@@ -430,19 +418,6 @@ func (c *Client) DNSQueries(ctx context.Context, query DNSQueriesRequest) (*DNSQ
 	return &rows, nil
 }
 
-func (c *Client) DNSQueriesAggregate(ctx context.Context, query DNSQueriesRequest) (*DNSQueriesAggregate, error) {
-	path := c.baseURL + Prefix + "/dns-queries/aggregate?" + dnsQueryValues(query).Encode()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, path, nil)
-	if err != nil {
-		return nil, err
-	}
-	var agg DNSQueriesAggregate
-	if err := c.do(req, &agg); err != nil {
-		return nil, err
-	}
-	return &agg, nil
-}
-
 func (c *Client) TrafficFlows(ctx context.Context, query TrafficFlowsRequest) (*TrafficFlows, error) {
 	path := c.baseURL + Prefix + "/traffic-flows?" + trafficFlowValues(query).Encode()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, path, nil)
@@ -454,19 +429,6 @@ func (c *Client) TrafficFlows(ctx context.Context, query TrafficFlowsRequest) (*
 		return nil, err
 	}
 	return &rows, nil
-}
-
-func (c *Client) TrafficFlowsAggregate(ctx context.Context, query TrafficFlowsRequest) (*TrafficFlowsAggregate, error) {
-	path := c.baseURL + Prefix + "/traffic-flows/aggregate?" + trafficFlowValues(query).Encode()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, path, nil)
-	if err != nil {
-		return nil, err
-	}
-	var agg TrafficFlowsAggregate
-	if err := c.do(req, &agg); err != nil {
-		return nil, err
-	}
-	return &agg, nil
 }
 
 func dnsQueryValues(query DNSQueriesRequest) url.Values {

@@ -51,12 +51,8 @@ var retentionTablesBySignal = map[string][]RetentionTable{
 	RetentionSignalDHCPFingerprints: {{Name: "dhcp_fingerprint", Column: "observed_at", Kind: "unix_ns"}},
 }
 
-// RetentionTables returns the registered tables for signals. Empty keeps the
-// legacy all-operational-logs behaviour for callers outside the controller.
+// RetentionTables returns the registered tables for signals.
 func RetentionTables(signals []string) []RetentionTable {
-	if len(signals) == 0 {
-		signals = []string{RetentionSignalEvents, RetentionSignalAccessLogs, RetentionSignalPluginRuns, RetentionSignalDNSQueries, RetentionSignalTrafficFlows, RetentionSignalFirewallEvents, RetentionSignalDHCPFingerprints}
-	}
 	seen := map[string]bool{}
 	var out []RetentionTable
 	for _, signal := range signals {
@@ -72,16 +68,13 @@ func RetentionTables(signals []string) []RetentionTable {
 }
 
 type RetentionResult struct {
-	File          string `json:"file"`
-	Deleted       int64  `json:"deleted"`
-	Skipped       bool   `json:"skipped,omitempty"`
-	Vacuumed      bool   `json:"vacuumed,omitempty"`
-	FreelistPages int64  `json:"freelistPages,omitempty"`
+	File    string `json:"file"`
+	Deleted int64  `json:"deleted"`
+	Skipped bool   `json:"skipped,omitempty"`
 }
 
 type RetentionRecord struct {
 	Signal string
-	Table  string
 	Values map[string]any
 }
 
@@ -117,42 +110,39 @@ func ApplyRetention(ctx context.Context, target RetentionTarget, incrementalVacu
 	}
 	result.Deleted = deleted
 	if incrementalVacuum {
-		vacuumed, freelistPages, err := vacuumAfterRetention(ctx, db)
-		if err != nil {
+		if err := vacuumAfterRetention(ctx, db); err != nil {
 			return result, err
 		}
-		result.Vacuumed = vacuumed
-		result.FreelistPages = freelistPages
 	}
 	return result, nil
 }
 
-func vacuumAfterRetention(ctx context.Context, db *sql.DB) (bool, int64, error) {
+func vacuumAfterRetention(ctx context.Context, db *sql.DB) error {
 	_, _ = db.ExecContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE);`)
 
 	freelistPages := int64(0)
 	if err := db.QueryRowContext(ctx, `PRAGMA freelist_count;`).Scan(&freelistPages); err != nil {
-		return false, 0, err
+		return err
 	}
 	if freelistPages == 0 {
-		return false, 0, nil
+		return nil
 	}
 
 	autoVacuum := 0
 	if err := db.QueryRowContext(ctx, `PRAGMA auto_vacuum;`).Scan(&autoVacuum); err != nil {
-		return false, freelistPages, err
+		return err
 	}
 	if autoVacuum == 0 {
 		if _, err := db.ExecContext(ctx, `VACUUM;`); err != nil {
-			return false, freelistPages, err
+			return err
 		}
 	} else {
 		if _, err := db.ExecContext(ctx, `PRAGMA incremental_vacuum;`); err != nil {
-			return false, freelistPages, err
+			return err
 		}
 	}
 	_, _ = db.ExecContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE);`)
-	return true, freelistPages, nil
+	return nil
 }
 
 func deleteExpired(ctx context.Context, db *sql.DB, cutoff time.Time, tables []RetentionTable, beforeDelete func(RetentionRecord) error) (int64, error) {
@@ -215,7 +205,7 @@ func exportExpired(ctx context.Context, db *sql.DB, table RetentionTable, cutoff
 				record[columns[i]] = value
 			}
 		}
-		if err := emit(RetentionRecord{Signal: table.Signal, Table: table.Name, Values: record}); err != nil {
+		if err := emit(RetentionRecord{Signal: table.Signal, Values: record}); err != nil {
 			return err
 		}
 	}

@@ -162,13 +162,12 @@ DHCPv4 的 domain-name、RA 的 DNSSL、DHCPv6 的 domain-search 均参照相同
       sources:
         - DHCPv4Server/lan-dhcpv4
         - DHCPv6Server/lan-dhcpv6
-      ddns: true
       ttl: 60
 ```
 
 固定记录写在 `records:` 中，DHCP 租约派生的记录写在 `dhcpDerived.sources` 中。
 两者在查询时会合并。
-若 DHCP 派生的 hostname 为相对名称，会发布于 DNSZone 本身之下，通常无需编写 `hostnameSuffix`。
+DHCP 派生的相对 hostname 会发布于 DNSZone 本身之下。
 
 ## DNS 解析器监听
 

@@ -4,25 +4,23 @@ package dhcpfingerprint
 
 import (
 	"testing"
-	"time"
 )
 
 func TestParseDnsmasqLogDHCPLine(t *testing.T) {
-	now := time.Unix(100, 0)
-	event, ok := ParseDnsmasqLine(`dnsmasq-dhcp[1234]: DHCPDISCOVER(eth0) aa:bb:cc:dd:ee:ff`, now)
+	event, ok := ParseDnsmasqLine(`dnsmasq-dhcp[1234]: DHCPDISCOVER(eth0) aa:bb:cc:dd:ee:ff`)
 	if !ok {
 		t.Fatal("line was not parsed")
 	}
-	if event.MAC != "aa:bb:cc:dd:ee:ff" || event.Interface != "eth0" || !event.ObservedAt.Equal(now) {
+	if event.MAC != "aa:bb:cc:dd:ee:ff" || event.Interface != "eth0" {
 		t.Fatalf("unexpected event: %+v", event)
 	}
 
-	event, ok = ParseDnsmasqLine(`dnsmasq-dhcp[1234]: requested options: 1,15,3,6,44,46,47,31,33,249,43`, now)
+	event, ok = ParseDnsmasqLine(`dnsmasq-dhcp[1234]: requested options: 1,15,3,6,44,46,47,31,33,249,43`)
 	if !ok || len(event.RequestedOptions) != 11 || event.RequestedOptions[0] != 1 || event.RequestedOptions[9] != 249 {
 		t.Fatalf("unexpected options event: %+v", event)
 	}
 
-	event, ok = ParseDnsmasqLine(`1946195393 requested options: 1:netmask, 3:router, 28:broadcast, 6:dns-server`, now)
+	event, ok = ParseDnsmasqLine(`1946195393 requested options: 1:netmask, 3:router, 28:broadcast, 6:dns-server`)
 	if !ok || len(event.RequestedOptions) != 4 || event.RequestedOptions[0] != 1 || event.RequestedOptions[3] != 6 {
 		t.Fatalf("unexpected named options event: %+v", event)
 	}

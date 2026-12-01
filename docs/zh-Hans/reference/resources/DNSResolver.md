@@ -45,9 +45,6 @@
         [ sources:
             - <string>
         ]
-    [ metrics:
-        [ perUpstream: <boolean> ]
-    ]
     [ queryLog:
         [ enabled: <boolean> ]
         [ path: <string> ]
@@ -87,8 +84,6 @@
 | `spec.cache.minTTL` | *选填* | string | 可选的 Go duration 缓存时间下限；空值不限制。无效时长在此路径会被忽略，不会改写响应中的 TTL。 |
 | `spec.cache.maxTTL` | *选填* | string | 可选的 Go duration 上限，在 minTTL 之后应用；空值不限制，无效时长忽略。 |
 | `spec.cache.negativeTTL` | *选填* | string | 可选的 Go duration，在 min/max 之后覆盖空的成功响应或 NXDOMAIN 保留时间。默认空值使用应用上下限前的 60 秒；不缓存 SERVFAIL 等暂时失败。 |
-| `spec.metrics` | *选填* | object | 指标选项；当前运行代码未使用 perUpstream。 |
-| `spec.metrics.perUpstream` | *选填* | boolean | 解码为布尔值，默认 false；当前不切换各上游指标。 |
 | `spec.queryLog` | *选填* | object | 可选的 SQLite 查询记录，默认禁用。 |
 | `spec.queryLog.enabled` | *选填* | boolean | 默认 false；true 按 queryLog.path 记录查询。 |
 | `spec.queryLog.path` | *选填* | string | 启用时省略或空白默认 /var/lib/routerd/dns-queries.db，为数据库路径而非文本日志。 |

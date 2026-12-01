@@ -774,17 +774,6 @@ func transition(state *State, phase string, now time.Time) {
 	}
 }
 
-func durationOr(value string, fallback time.Duration) time.Duration {
-	if strings.TrimSpace(value) == "" {
-		return fallback
-	}
-	parsed, err := time.ParseDuration(value)
-	if err != nil {
-		return fallback
-	}
-	return parsed
-}
-
 func healthyThreshold(spec api.HealthCheckSpec) int {
 	if spec.HealthyThreshold > 0 {
 		return spec.HealthyThreshold

@@ -8,7 +8,7 @@
 
 ## 指定条件と参照関係
 
-- 現行の実行処理ではinterface・addressPoolとgateway/gatewayFrom、dnsServers/dnsServerFrom、ntpServers/ntpServerFromを使います。静的生成と実行時生成の挙動は異なり、旧routerSource・dnsSource、内蔵dns、authoritativeを実行時制御として扱えません。
+- 現行の実行処理ではinterface・addressPoolとgateway/gatewayFrom、dnsServers/dnsServerFrom、ntpServers/ntpServerFromを使います。静的生成と実行時生成の挙動は異なり、旧routerSource・dnsSource、authoritativeを実行時制御として扱えません。
 - 有効プールには既存論理インターフェースと有効なIPv4開始・終了が必要です。start<=endを検証しますが、サブネット内所属・プール間重複・配布ゲートウェイの到達性は検証で保証しません。
 - 共通の値参照は既存リソースと提供フィールドの明示が必要です。gateway・DNS・NTP・domainの必須参照がoptional falseで未解決なら、固定値があってもプールを見送ります。optional trueなら未解決値を省略します。動的アドレス読み取りは全解決値のIPv4系統を強制しません。
 - スコープはMAC/OUIの選択条件と、ローカルprofileRefまたはインライン設定の片方を使います。プロファイル・スコープは有効な開始・終了が必要です。条件一致の動的リースが全一致プールの外なら適用時に除去してdnsmasqを再起動し、明示予約は残します。クライアントへの即時更新強制ではありません。
@@ -29,15 +29,6 @@
         [ start: <string> ]
     ]
     [ authoritative: <boolean> ]
-    [ dns:
-        [ cacheSize: <integer> ]
-        [ enabled: <boolean> ]
-        [ upstreamInterface: <string> ]
-        [ upstreamServers:
-            - <string>
-        ]
-        [ upstreamSource: ("dhcpv4" | "static" | "system" | "none") ]
-    ]
     [ dnsInterface: <string> ]
     [ dnsServerFrom:
         -
@@ -195,12 +186,6 @@
 | `spec.authoritative` | *任意* | boolean | 既定falseです。旧静的生成の切替とdhcp-authoritativeに使いますが、現行実行時はこの指定を出力しません。 |
 | `spec.leaseFile` | *任意* | string | 任意パスで、既定<StateDir>/dnsmasq/dnsmasq.leases、通常/var/lib/routerd/dnsmasq/dnsmasq.leasesです。共有dnsmasqなので全DHCPv4/6Serverの明示leaseFileが一致しないと実行時エラーです。 |
 | `spec.when` | *任意* | object | 共通の状態条件で既定無条件です。不成立ならプールを除外してPending/WhenFalseとなり、別途必須動的値の未解決でもPendingになります。 |
-| `spec.dns` | *任意* | object | 旧dnsmasq内蔵DNS設定です。現行実行時はport=0・no-resolvを固定出力するため、この設定でDNS転送を有効にできません。DNSResolver・DNSForwarder・DNSUpstreamを使用します。一部は検証に影響します。 |
-| `spec.dns.enabled` | *任意* | boolean | 既定falseです。trueは待受競合の検証でTCP/UDP 53を予約しますが、実行時のDNS待受は開きません。 |
-| `spec.dns.upstreamSource` | *任意* | string; enum=["dhcpv4", "static", "system", "none"] | 空・dhcpv4・static・system・noneを許します。dhcpv4はupstreamInterface、staticはupstreamServersが必要です。現行実行時のDNS転送には影響しません。 |
-| `spec.dns.upstreamInterface` | **条件付き必須** | string | dns.upstreamSource: dhcpv4で非空必須です。現行実行時のDNS解決には使わず、dnsInterfaceと異なりこの旧値はインターフェース索引との照合もありません。 |
-| `spec.dns.upstreamServers` | **条件付き必須** | array | upstreamSourceがstaticなら必須のIPv4/IPv6固定値です。既定空で、検証しますが現行実行時のDNS転送では使いません。 |
-| `spec.dns.cacheSize` | *任意* | integer; minimum=0 | スキーマ上0以上の整数で、既定0です。現行実行時の設定生成では使いません。DNSResolver.cacheとは別です。 |
 | `spec.profiles` | *任意* | array | このサーバー内で再利用する設定一覧です。scopes[].profileRefから選ばなければ作用しない、別リソースではない項目です。既定空です。 |
 | `spec.profiles[].name` | **条件付き必須** | string | サーバー内で一意のプロファイル名が必須です。空白・カンマ不可で、Kind/name接頭辞は付けません。 |
 | `spec.scopes` | *任意* | array | 主プールより先に生成する、選別条件付きの追加プール一覧です。条件不一致のクライアントは主プールを使います。既定空で、複数条件への同時一致は検証で拒否しません。 |

@@ -63,14 +63,6 @@ func (r *listenPortRegistry) addResource(router *api.Router, res api.Resource) e
 			if err := r.add(iface, "udp", 67, "daemon", "", res.ID()+".dhcpv4-server"); err != nil {
 				return err
 			}
-			if spec.DNS.Enabled {
-				if err := r.add(iface, "udp", 53, "daemon", "", res.ID()+".dns"); err != nil {
-					return err
-				}
-				if err := r.add(iface, "tcp", 53, "daemon", "", res.ID()+".dns"); err != nil {
-					return err
-				}
-			}
 		}
 	case res.APIVersion == api.NetAPIVersion && res.Kind == "DHCPv4Client":
 		spec, err := res.DHCPv4ClientSpec()

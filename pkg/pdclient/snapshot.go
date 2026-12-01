@@ -40,7 +40,6 @@ type Snapshot struct {
 	DomainSearch     []string                 `json:"domainSearch,omitempty"`
 	InfoUpdatedAt    time.Time                `json:"infoUpdatedAt,omitempty"`
 	UpdatedAt        time.Time                `json:"updatedAt"`
-	LastError        string                   `json:"lastError,omitempty"`
 }
 
 func (c *Client) Snapshot() Snapshot {
@@ -123,7 +122,6 @@ func (c *Client) Restore(snapshot Snapshot) {
 		Preferred:  time.Duration(snapshot.Preferred) * time.Second,
 		Valid:      time.Duration(snapshot.Valid) * time.Second,
 		AcquiredAt: snapshot.AcquiredAt,
-		RenewedAt:  snapshot.UpdatedAt,
 	}
 	previous := make(map[netip.Prefix]time.Time, len(snapshot.PreviousPrefixes))
 	for _, entry := range snapshot.PreviousPrefixes {

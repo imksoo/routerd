@@ -45,13 +45,12 @@ GIT_COMMIT ?= $(shell git rev-parse --short HEAD 2>/dev/null || true)
 GO_LDFLAGS ?= -s -w -X github.com/imksoo/routerd/pkg/version.Version=$(VERSION) $(if $(GIT_COMMIT),-X github.com/imksoo/routerd/pkg/version.Commit=$(GIT_COMMIT))
 GO_BUILD_FLAGS ?= -buildvcs=false -trimpath -ldflags="$(GO_LDFLAGS)"
 EXAMPLE_CONFIGS ?= $(wildcard examples/*.yaml)
-WEBSITE_SCHEMA_DIR := website/static/schemas
 CONFIG_SCHEMA := routerd-config-v1alpha1.schema.json
 CONTROL_SCHEMA := routerd-control-v1alpha1.schema.json
 CONTROL_OPENAPI_SCHEMA := routerd-control-openapi-v1alpha1.json
 
 
-.PHONY: build-routerd test check-version-ldflags build build-daemons build-provider-executors build-ndpi-agent build-ndpi-agent-libndpi build-daemons-freebsd check-freebsd-cross-compile check-linux-static check-ndpi-agent-libndpi cloudedge-acceptance-lint webconsole-build generate-schema generate-resource-docs sync-website-schemas check-schema check-website-schemas website-build third-party-licenses check-build-deps dist deb deb-ndpi live-iso validate-example release clean
+.PHONY: build-routerd test check-version-ldflags build build-daemons build-provider-executors build-ndpi-agent build-ndpi-agent-libndpi build-daemons-freebsd check-freebsd-cross-compile check-linux-static check-ndpi-agent-libndpi cloudedge-acceptance-lint webconsole-build generate-schema generate-resource-docs check-schema check-website-schemas website-build third-party-licenses check-build-deps dist deb deb-ndpi live-iso validate-example release clean
 
 test: check-version-ldflags
 	go test ./...
@@ -154,12 +153,6 @@ generate-schema:
 generate-resource-docs:
 	python3 scripts/generate-resource-docs.py
 
-sync-website-schemas: generate-schema
-	install -d $(WEBSITE_SCHEMA_DIR)
-	cp schemas/$(CONFIG_SCHEMA) $(WEBSITE_SCHEMA_DIR)/$(CONFIG_SCHEMA)
-	cp schemas/$(CONTROL_SCHEMA) $(WEBSITE_SCHEMA_DIR)/$(CONTROL_SCHEMA)
-	cp schemas/$(CONTROL_OPENAPI_SCHEMA) $(WEBSITE_SCHEMA_DIR)/$(CONTROL_OPENAPI_SCHEMA)
-
 check-schema:
 	go run ./cmd/routerd-schema > /tmp/$(CONFIG_SCHEMA)
 	diff -u schemas/$(CONFIG_SCHEMA) /tmp/$(CONFIG_SCHEMA)
@@ -169,12 +162,9 @@ check-schema:
 	diff -u schemas/$(CONTROL_OPENAPI_SCHEMA) /tmp/$(CONTROL_OPENAPI_SCHEMA)
 
 check-website-schemas:
-	cmp schemas/$(CONFIG_SCHEMA) $(WEBSITE_SCHEMA_DIR)/$(CONFIG_SCHEMA)
-	cmp schemas/$(CONTROL_SCHEMA) $(WEBSITE_SCHEMA_DIR)/$(CONTROL_SCHEMA)
-	cmp schemas/$(CONTROL_OPENAPI_SCHEMA) $(WEBSITE_SCHEMA_DIR)/$(CONTROL_OPENAPI_SCHEMA)
-	jq -e '."$$id" == "https://routerd.net/schemas/$(CONFIG_SCHEMA)"' $(WEBSITE_SCHEMA_DIR)/$(CONFIG_SCHEMA)
-	jq -e '."$$id" == "https://routerd.net/schemas/$(CONTROL_SCHEMA)"' $(WEBSITE_SCHEMA_DIR)/$(CONTROL_SCHEMA)
-	jq -e '."$$id" == "https://routerd.net/schemas/$(CONTROL_OPENAPI_SCHEMA)"' $(WEBSITE_SCHEMA_DIR)/$(CONTROL_OPENAPI_SCHEMA)
+	jq -e '."$$id" == "https://routerd.net/schemas/$(CONFIG_SCHEMA)"' schemas/$(CONFIG_SCHEMA)
+	jq -e '."$$id" == "https://routerd.net/schemas/$(CONTROL_SCHEMA)"' schemas/$(CONTROL_SCHEMA)
+	jq -e '."$$id" == "https://routerd.net/schemas/$(CONTROL_OPENAPI_SCHEMA)"' schemas/$(CONTROL_OPENAPI_SCHEMA)
 
 website-build:
 	cd website && sh build.sh

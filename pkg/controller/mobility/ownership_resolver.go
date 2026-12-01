@@ -93,8 +93,6 @@ type ownershipRuleContext struct {
 	selfIPs              map[string]bool
 	capturedIPs          map[string]bool
 	selfIPsObserved      bool
-	confirmedCaptures    map[string]resolverCaptureState
-	staleCaptures        map[string]resolverCaptureState
 	handoverTargets      map[string]string
 }
 
@@ -183,8 +181,6 @@ func resolveAddressOwnership(in PoolRuntimeSnapshot) ([]ownershipDecision, error
 		selfIPs:              selfIPs,
 		capturedIPs:          capturedIPs,
 		selfIPsObserved:      selfIPsObserved,
-		confirmedCaptures:    confirmedCaptures,
-		staleCaptures:        staleCaptures,
 		handoverTargets:      handoverTargets,
 	}
 	var out []ownershipDecision

@@ -23,20 +23,11 @@ type showResource struct {
 	APIVersion string              `json:"apiVersion" yaml:"apiVersion"`
 	Kind       string              `json:"kind" yaml:"kind"`
 	Name       string              `json:"name" yaml:"name"`
-	Source     string              `json:"source,omitempty" yaml:"source,omitempty"`
-	Stale      bool                `json:"stale,omitempty" yaml:"stale,omitempty"`
 	Spec       any                 `json:"spec,omitempty" yaml:"spec,omitempty"`
 	Observed   map[string]any      `json:"observed,omitempty" yaml:"observed,omitempty"`
 	Ledger     []resource.Artifact `json:"ledger,omitempty" yaml:"ledger,omitempty"`
 	State      map[string]any      `json:"state,omitempty" yaml:"state,omitempty"`
-	Diff       []showDiff          `json:"diff,omitempty" yaml:"diff,omitempty"`
 	Events     []routerstate.Event `json:"events,omitempty" yaml:"events,omitempty"`
-}
-
-type showDiff struct {
-	Field    string `json:"field" yaml:"field"`
-	Spec     any    `json:"spec,omitempty" yaml:"spec,omitempty"`
-	Observed any    `json:"observed,omitempty" yaml:"observed,omitempty"`
 }
 
 type getOptions struct {

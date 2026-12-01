@@ -78,7 +78,6 @@ static const char* routerd_ndpi_hostname(struct ndpi_flow_struct *flow) {
 import "C"
 
 import (
-	"context"
 	"encoding/binary"
 	"errors"
 	"net/netip"
@@ -112,7 +111,7 @@ func (b initFailedBackend) Status() backendStatus {
 	return backendStatus{Reason: b.reason}
 }
 
-func (b initFailedBackend) Classify(_ context.Context, _ string, req dpi.ClassifyRequest, _ *flowState) (dpi.ClassifyResult, error) {
+func (b initFailedBackend) Classify(_ string, req dpi.ClassifyRequest, _ *flowState) (dpi.ClassifyResult, error) {
 	result := metadataOnlyResult(req)
 	result.Engine = "ndpi-agent"
 	result.Source = "ndpi-agent"
@@ -136,7 +135,7 @@ func (b *libndpiBackend) Status() backendStatus {
 	}
 }
 
-func (b *libndpiBackend) Classify(_ context.Context, key string, req dpi.ClassifyRequest, state *flowState) (dpi.ClassifyResult, error) {
+func (b *libndpiBackend) Classify(key string, req dpi.ClassifyRequest, state *flowState) (dpi.ClassifyResult, error) {
 	packet, err := packetForNDPI(req)
 	if err != nil {
 		result := metadataOnlyResult(req)
