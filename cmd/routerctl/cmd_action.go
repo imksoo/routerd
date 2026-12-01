@@ -70,7 +70,6 @@ func actionImportCommand(args []string, stdout io.Writer) error {
 			"routerctl action import\n"+
 				"routerctl action import --state-file /var/lib/routerd/routerd.db")
 	}
-	configPath := fs.String("config", defaultConfigPath(), "startup config path (unused by import; accepted for symmetry)")
 	statePath := fs.String("state-file", defaultStatePath(), "routerd state database file")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -81,8 +80,6 @@ func actionImportCommand(args []string, stdout io.Writer) error {
 	if fs.NArg() != 0 {
 		return fmt.Errorf("unexpected action import argument %q", fs.Arg(0))
 	}
-	_ = configPath // import reads only the journal + dynamic parts.
-
 	store, err := routerstate.OpenSQLite(*statePath)
 	if err != nil {
 		return fmt.Errorf("open state database %s: %w", *statePath, err)
@@ -553,7 +550,7 @@ func actionUsage(w io.Writer) {
 	fmt.Fprintln(w, "usage: routerctl action <subcommand> [options]")
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "subcommands:")
-	fmt.Fprintln(w, "  import [--config <path>] [--state-file <path>]")
+	fmt.Fprintln(w, "  import [--state-file <path>]")
 	fmt.Fprintln(w, "  list [--status <s>] [--provider <p>] [--state-file <path>] [-o table|json|yaml]")
 	fmt.Fprintln(w, "  show <id> [--state-file <path>] [-o table|json|yaml]")
 	fmt.Fprintln(w, "  approve <id> [--by <name>] [--state-file <path>]")

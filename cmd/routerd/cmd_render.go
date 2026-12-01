@@ -57,8 +57,7 @@ func renderFreeBSDCommand(args []string, stdout io.Writer) error {
 		"rc.conf.d-routerd": data.RCConf,
 	}
 	dnsmasqConfig, dnsmasqWarnings, err := render.DnsmasqConfig(router, render.DnsmasqRuntime{
-		RuntimeDir: "/var/run/routerd",
-		LeaseFile:  (platform.Defaults{StateDir: "/var/db/routerd"}).DnsmasqLeaseFile(),
+		LeaseFile: (platform.Defaults{StateDir: "/var/db/routerd"}).DnsmasqLeaseFile(),
 	})
 	if err != nil {
 		return err
@@ -69,9 +68,6 @@ func renderFreeBSDCommand(args []string, stdout io.Writer) error {
 	if len(dnsmasqConfig) > 0 {
 		files["dnsmasq.conf"] = dnsmasqConfig
 		files["rc.d-routerd_dnsmasq"] = render.DnsmasqRCScript("/usr/local/etc/routerd/dnsmasq.conf", "/var/run/routerd", "/var/db/routerd/dnsmasq", "/usr/local/sbin/dnsmasq")
-	}
-	if len(data.DHCPClient) > 0 {
-		files["dhclient.conf"] = data.DHCPClient
 	}
 	if len(data.MPD5) > 0 {
 		files["mpd5.conf"] = data.MPD5

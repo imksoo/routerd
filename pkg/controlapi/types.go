@@ -150,11 +150,10 @@ type DeleteRequest struct {
 }
 
 type DeleteResult struct {
-	TypeMeta  `json:",inline" yaml:",inline"`
-	Deleted   []string      `json:"deleted,omitempty" yaml:"deleted,omitempty"`
-	Artifacts []string      `json:"artifacts,omitempty" yaml:"artifacts,omitempty"`
-	DryRun    bool          `json:"dryRun,omitempty" yaml:"dryRun,omitempty"`
-	Result    *apply.Result `json:"result,omitempty" yaml:"result,omitempty"`
+	TypeMeta `json:",inline" yaml:",inline"`
+	Deleted  []string      `json:"deleted,omitempty" yaml:"deleted,omitempty"`
+	DryRun   bool          `json:"dryRun,omitempty" yaml:"dryRun,omitempty"`
+	Result   *apply.Result `json:"result,omitempty" yaml:"result,omitempty"`
 }
 
 type ValidateRequest struct {
@@ -240,29 +239,6 @@ type LogLevelResult struct {
 	Level    string `json:"level" yaml:"level"`
 }
 
-type DHCPv6EventRequest struct {
-	TypeMeta  `json:",inline" yaml:",inline"`
-	Resource  string            `json:"resource" yaml:"resource"`
-	Reason    string            `json:"reason,omitempty" yaml:"reason,omitempty"`
-	Prefix    string            `json:"prefix,omitempty" yaml:"prefix,omitempty"`
-	IAID      string            `json:"iaid,omitempty" yaml:"iaid,omitempty"`
-	T1        string            `json:"t1,omitempty" yaml:"t1,omitempty"`
-	T2        string            `json:"t2,omitempty" yaml:"t2,omitempty"`
-	PLTime    string            `json:"pltime,omitempty" yaml:"pltime,omitempty"`
-	VLTime    string            `json:"vltime,omitempty" yaml:"vltime,omitempty"`
-	ServerID  string            `json:"serverID,omitempty" yaml:"serverID,omitempty"`
-	ClientID  string            `json:"clientID,omitempty" yaml:"clientID,omitempty"`
-	SourceLL  string            `json:"sourceLL,omitempty" yaml:"sourceLL,omitempty"`
-	SourceMAC string            `json:"sourceMAC,omitempty" yaml:"sourceMAC,omitempty"`
-	Env       map[string]string `json:"env,omitempty" yaml:"env,omitempty"`
-}
-
-type DHCPv6EventResult struct {
-	TypeMeta `json:",inline" yaml:",inline"`
-	Accepted bool   `json:"accepted" yaml:"accepted"`
-	Resource string `json:"resource" yaml:"resource"`
-}
-
 type ConnectionTable struct {
 	TypeMeta `json:",inline" yaml:",inline"`
 	Metadata ObjectMeta              `json:"metadata" yaml:"metadata"`
@@ -333,7 +309,6 @@ type FirewallLogs struct {
 
 type GetRequest struct {
 	Subject     string `json:"subject,omitempty" yaml:"subject,omitempty"`
-	Output      string `json:"output,omitempty" yaml:"output,omitempty"`
 	EventsLimit int    `json:"eventsLimit,omitempty" yaml:"eventsLimit,omitempty"`
 	Limit       int    `json:"limit,omitempty" yaml:"limit,omitempty"`
 	SinceID     int64  `json:"sinceId,omitempty" yaml:"sinceId,omitempty"`

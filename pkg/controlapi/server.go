@@ -38,7 +38,6 @@ type Handler struct {
 	RevokeSAMEnrollmentClaim func(*http.Request, SAMEnrollmentClaimRevokeRequest) (*SAMEnrollmentClaimRevokeResult, error)
 	GetSAMEnrollmentTopology func(*http.Request, SAMEnrollmentTopologyGetRequest) (*SAMEnrollmentTopologyGetResult, error)
 	SetLogLevel              func(*http.Request, LogLevelRequest) (*LogLevelResult, error)
-	DHCPv6Event              func(*http.Request, DHCPv6EventRequest) (*DHCPv6EventResult, error)
 }
 
 type ConnectionsRequest struct {
@@ -87,8 +86,6 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.handleGetSAMEnrollmentTopology(w, r)
 	case r.Method == http.MethodPost && r.URL.Path == Prefix+"/log-level":
 		h.handleSetLogLevel(w, r)
-	case r.Method == http.MethodPost && r.URL.Path == Prefix+"/dhcpv6-event":
-		h.handleDHCPv6Event(w, r)
 	default:
 		writeError(w, http.StatusNotFound, "not found")
 	}
@@ -683,37 +680,6 @@ func (h Handler) handleSetLogLevel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	result, err := h.SetLogLevel(r, req)
-	if err != nil {
-		status := http.StatusInternalServerError
-		if errors.Is(err, ErrBadRequest) {
-			status = http.StatusBadRequest
-		}
-		writeError(w, status, err.Error())
-		return
-	}
-	writeJSON(w, http.StatusOK, result)
-}
-
-func (h Handler) handleDHCPv6Event(w http.ResponseWriter, r *http.Request) {
-	if h.DHCPv6Event == nil {
-		writeError(w, http.StatusNotImplemented, "dhcpv6-event handler is not configured")
-		return
-	}
-	defer r.Body.Close()
-	var req DHCPv6EventRequest
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestBodyBytes)).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	if req.APIVersion != "" && req.APIVersion != APIVersion {
-		writeError(w, http.StatusBadRequest, "unsupported apiVersion")
-		return
-	}
-	if req.Kind != "" && req.Kind != "DHCPv6Event" {
-		writeError(w, http.StatusBadRequest, "unsupported kind")
-		return
-	}
-	result, err := h.DHCPv6Event(r, req)
 	if err != nil {
 		status := http.StatusInternalServerError
 		if errors.Is(err, ErrBadRequest) {

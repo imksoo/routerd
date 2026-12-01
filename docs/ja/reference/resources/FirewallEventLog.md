@@ -4,13 +4,12 @@
 
 `apiVersion: firewall.routerd.net/v1alpha1` · `metadata.name`
 
-ファイアウォールのパケットログ収集と、保存DB・Linux NFLOGグループ・描画時のログ設定を指定します。受理される項目の一部は、現在の実行処理で使われません。
+ファイアウォールのパケットログ収集と、保存DB・Linux NFLOGグループ・描画時のログ設定を指定します。
 
 ## 指定条件と参照関係
 
 - enabledの既定はfalseです。LinuxはNFLOG、FreeBSDはpflog0から収集します。これだけで全許可・拒否ルールを記録するわけではなく、FirewallRule.logとFirewallPolicy.logDenyも記録対象を決めます。
 - 有効なリソースは1件にしてください。描画設定は最初の有効リソースを使い、サービス生成は共通のrouterd-firewall-logger名を使います。名前を増やしても独立した収集プロセスにはなりません。
-- fromZones・toZonesは既存FirewallZone名またはself、rulesはFirewallRule/nameまたは裸のルール名、sinksはLogSink/nameまたは裸の出力先名、retentionはLogRetention/nameまたは裸の名前です。これらは実行時の絞り込み・転送・保持ポリシー選択に使われませんが、参照検証は行います。
 
 ## 設定構文
 
@@ -23,12 +22,6 @@
     name: "<name>"
   spec:
     [ enabled: <boolean> ]
-    [ events:
-        - ("deny" | "allow" | "rateLimit" | "connLimit")
-    ]
-    [ fromZones:
-        - <string>
-    ]
     [ log:
         [ acceptSampleRate: <integer> ]
         [ copyRange: <integer> ]
@@ -37,17 +30,6 @@
     ]
     [ nflogGroup: <integer> ]
     [ path: <string> ]
-    [ retention: <string> ]
-    [ rules:
-        - <string>
-    ]
-    [ sampleRate: <integer> ]
-    [ sinks:
-        - <string>
-    ]
-    [ toZones:
-        - <string>
-    ]
 ```
 
 ## 項目の意味と既定値
@@ -58,16 +40,8 @@
 | --- | --- | --- | --- |
 | `spec.enabled` | *任意* | boolean | 既定falseです。trueでファイアウォールログ収集サービスと、パケットを直接分類するnDPIエージェントを起動します。 |
 | `spec.path` | **条件付き必須** | string | SQLite DBのパスです。既定はLinuxで/var/lib/routerd/firewall-logs.db、FreeBSDで/var/db/routerd/firewall-logs.dbです。JSON行形式の出力ファイルではありません。 |
-| `spec.events` | *任意* | array | deny・allow・rateLimit・connLimitを受け付け、既定は空です。検証のみで、現在の収集入力・生成ログの絞り込みには使いません。 |
-| `spec.fromZones` | *任意* | array | 既定は空です。送信元としてFirewallZone名またはselfを検証しますが、実行時のログ絞り込みには使いません。 |
-| `spec.fromZones[]` | **条件付き必須** | string | 既存FirewallZoneのmetadata.nameまたは特別なselfです。Kind/name形式ではなく、現在の絞り込み効果はありません。 |
-| `spec.toZones` | *任意* | array | 既定は空です。宛先としてFirewallZone名またはselfを検証しますが、実行時のログ絞り込みには使いません。 |
-| `spec.rules` | *任意* | array | 既定は空です。指定時は既存FirewallRuleの裸の名前またはFirewallRule/nameが必要ですが、現在の記録ルール選択には使いません。対象ルールのFirewallRule.logを設定してください。 |
-| `spec.sampleRate` | *任意* | integer; minimum=0 | 0以上の整数で既定は0ですが、収集・描画は使用しません。対応する描画制御にはlog.acceptSampleRate・log.dropSampleRateを使います。 |
-| `spec.sinks` | *任意* | array | 既定は空です。既存LogSinkへの参照は検証しますが、収集処理は転送しません。出力先はpathのDBです。 |
-| `spec.retention` | *任意* | string | 任意の既存LogRetention参照で、既定は空です。現在の保持ポリシー選択には使いません。本DBの保持処理にはLogRetention側でfirewallEventsを指定してください。 |
 | `spec.nflogGroup` | *任意* | integer; minimum=0; maximum=65535 | 0～65535の整数です。Linuxでは省略・0をグループ1にし、nftablesと収集で合わせます。FreeBSDはpflog0を使い、このグループを使いません。 |
-| `spec.log` | *任意* | object | 任意の描画ログ設定です。省略項目は0・falseになります。未使用のトップレベルのイベント・ゾーン・ルール絞り込みを実現する項目ではありません。 |
+| `spec.log` | *任意* | object | 任意の描画ログ設定です。省略項目は0またはfalseになります。 |
 | `spec.log.acceptSampleRate` | *任意* | integer; minimum=0 | 既定0は暗黙許可の追加ログを無効にします。nftablesは正のNで対象パケットの約1/Nを記録し、1はすべてです。PFは正数を有効化の切替としてのみ使い、1/Nの間引きはしません。明示的なFirewallRule.logとは別です。 |
 | `spec.log.dropSampleRate` | *任意* | integer; minimum=0 | 既定0です。nftablesは既に有効な暗黙拒否ログに対し0・1で全記録、N>1で約1/Nを記録します。この値自体ではFirewallPolicy.logDenyを有効にしません。PFは使いません。 |
 | `spec.log.copyRange` | *任意* | integer; minimum=0 | 0以上のNFLOGコピー長（バイト）です。既定0はnftablesのsnaplen引数を省略し、正数でコピー長を制限します。PF描画では使いません。 |

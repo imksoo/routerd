@@ -14,7 +14,7 @@ import (
 )
 
 func TestLibNDPIBackendClassifiesTLSPacket(t *testing.T) {
-	agent := newAgent(options{flowTTL: time.Hour, flowLimit: 100, firstPayloadPackets: 3}, nil)
+	agent := newAgent(options{flowTTL: time.Hour, flowLimit: 100, firstPayloadPackets: 3})
 	if !agent.Status().LibNDPILoaded {
 		t.Skip("libndpi backend is not loaded")
 	}

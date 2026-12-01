@@ -42,8 +42,6 @@ while IFS= read -r -d '' path; do
       webconsole=true
       backend=true
       ;;
-    docs/releases/changelog.md|docs/*/releases/changelog.md)
-      ;;
     docs/*|README*|AGENTS.md|LICENSE*|NOTICE*|scripts/generate-resource-docs.py|scripts/render-docs.py)
       :
       ;;

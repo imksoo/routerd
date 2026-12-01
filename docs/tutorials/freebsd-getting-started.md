@@ -7,7 +7,7 @@ title: Getting started on FreeBSD
 FreeBSD uses the same routerd resource model as Ubuntu, but it is a second-tier
 target with selected native integration paths rather than first-lab parity.
 Start on an isolated test host with a console. routerd renders `rc.conf.d`, `rc.d` scripts,
-`pf.conf`, `dhclient.conf`, dnsmasq configuration, `mpd5.conf`, and dynamic
+`pf.conf`, dnsmasq configuration, `mpd5.conf`, and dynamic
 `ifconfig gif` operations for DS-Lite.
 
 This tutorial assumes FreeBSD 14.x and a release install under `/usr/local`.
@@ -69,7 +69,6 @@ sudo routerd render freebsd \
 Expected files include:
 
 - `rc.conf.d-routerd`
-- `dhclient.conf`
 - `mpd5.conf`
 - `pf.conf`
 - `dnsmasq.conf`
@@ -95,7 +94,6 @@ routerd maps resources to these FreeBSD components:
 | `pf.conf` | Zone filtering, service holes, NAT, and firewall logging |
 | `pflog0` | Firewall log source for `routerd-firewall-logger` |
 | `dnsmasq.conf` | DHCPv4, DHCPv6, DHCP relay, and Router Advertisement |
-| `dhclient.conf` | FreeBSD DHCPv4 client behavior for adopted uplinks |
 | `mpd5.conf` | PPPoE bundle, link, authentication, MTU/MRU, and default-route behavior |
 | `ifconfig gif` | Dynamic DS-Lite tunnel application when static `rc.conf` is not enough |
 

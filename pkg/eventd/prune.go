@@ -5,24 +5,22 @@ package eventd
 import (
 	"context"
 	"time"
+
+	routerstate "github.com/imksoo/routerd/pkg/state"
 )
 
 // Pruner enforces EventGroup retention by periodically calling
 // PruneFederationEvents for the daemon's group.
 type Pruner struct {
-	store     EventStore
+	store     *routerstate.SQLiteStore
 	group     string
 	retention Retention
 	interval  time.Duration
 	metrics   *Metrics
 }
 
-// NewPruner builds a Pruner. interval <= 0 falls
-// back to DefaultPruneInterval.
-func NewPruner(store EventStore, group string, retention Retention, interval time.Duration) *Pruner {
-	if interval <= 0 {
-		interval = DefaultPruneInterval
-	}
+// NewPruner builds a Pruner from a validated runtime configuration.
+func NewPruner(store *routerstate.SQLiteStore, group string, retention Retention, interval time.Duration) *Pruner {
 	return &Pruner{
 		store:     store,
 		group:     group,

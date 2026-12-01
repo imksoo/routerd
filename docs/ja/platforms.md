@@ -105,7 +105,7 @@ FreeBSD 用のリリースアーカイブのファイルを配置し、ports の
 - `mpd5.conf`、`mpd_enable`、`mpd5` サービスの再起動による PPPoE
 - `Package` の `pkg` 経由での導入
 - `gateway_enable`、`ipv6_gateway_enable`、`cloned_interfaces`、`ifconfig_*`、`static_routes`、`ipv6_static_routes`、`pf_enable`、`pflog_enable`、`mpd_enable` の、FreeBSD らしい `rc.conf.d` 出力
-- `routerd render freebsd --out-dir` による `dhclient.conf`、`mpd5.conf`、`pf.conf`、dnsmasq 設定、`rc.d` スクリプトの生成
+- `routerd render freebsd --out-dir` による `mpd5.conf`、`pf.conf`、dnsmasq 設定、`rc.d` スクリプトの生成
 - `FirewallZone` / `FirewallPolicy` / `FirewallRule` からの pf のレンダリング
 - `NAT44Rule` からの pf NAT のレンダリング
 - 生成された `pf.conf` の `pfctl -nf` による検証と `pfctl -f` による適用
@@ -153,7 +153,6 @@ WireGuard、Tailscale、strongSwan は ports のパッケージを使います�
 `routerd render freebsd --out-dir <dir>` は次を出力します。
 
 - `rc.conf.d-routerd`
-- `dhclient.conf`
 - `mpd5.conf`
 - `pf.conf`
 - `dnsmasq.conf`

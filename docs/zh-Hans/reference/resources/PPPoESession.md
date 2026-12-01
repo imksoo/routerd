@@ -9,7 +9,7 @@
 ## 指定条件与引用关系
 
 - interface 必须引用同一 Router 的基本 Interface，不可使用 PPPoESession、隧道等作为底层接口。即使 enabled:false，仍需 username 及 password/passwordFile 其中一项。
-- 服务生成流程传入 authMethod、mtu/mru、serviceName/acName、lcpEchoInterval/lcpEchoFailure，不传入 ifname、managed、persist、ipv6、usePeerDNS、lcpInterval/lcpFailure。请勿由另一条手动 FreeBSD render 路径推定实际行为。
+- 服务生成流程传入 authMethod、mtu/mru、serviceName/acName、lcpEchoInterval/lcpEchoFailure，不传入 ifname、managed、ipv6、usePeerDNS、lcpInterval/lcpFailure。请勿由另一条手动 FreeBSD render 路径推定实际行为。
 - 主守护进程在两个平台默认 MTU/MRU 1454、LCP echo 30 秒/4 次。独立的手动 FreeBSD mpd5 生成路径默认 1492、旧 LCP 20 秒/3 次。配置计划或 Connected 不代表上游实际可达。
 
 ## 配置语法
@@ -38,7 +38,6 @@
     [ mtu: <integer> ]
     [ password: <string> ]
     [ passwordFile: <string> ]
-    [ persist: <boolean> ]
     [ secretEncoding: ("plain") ]
     [ serviceName: <string> ]
     [ usePeerDNS: <boolean> ]
@@ -64,7 +63,6 @@
 | `spec.acName` | *选填* | string | 可选的接入集中器选择名称，空值不明确指定，不接受换行。 |
 | `spec.defaultRoute` | *选填* | boolean | 默认 false。true 时主路由清理保留观察到的 PPP 设备已有默认路由，但守护进程配置不创建该路由。手动 FreeBSD render 会输出默认路由指令。实际路径若需自动安装，请明确配置 IPv4Route。 |
 | `spec.usePeerDNS` | *选填* | boolean | 默认 false，但主守护进程路径不读取。LinuxPeer 一律输出 usepeerdns，协商 DNS 会公开于 PPP 状态；此字段不控制 routerd DNS 转发或 resolv.conf 应用。 |
-| `spec.persist` | *选填* | boolean | 可选布尔值，目前受监督守护进程配置不使用；省略不会建立此资源的重试策略，监督生命周期另行处理。 |
 | `spec.lcpInterval` | *选填* | integer; minimum=0 | 仅手动 FreeBSD render 使用的旧式非负间隔，省略或 0 为 20 秒。主守护进程忽略，请用 lcpEchoInterval。 |
 | `spec.lcpFailure` | *选填* | integer; minimum=0 | 仅手动 FreeBSD render 使用的旧式非负失败倍数，省略或 0 为 3。主守护进程忽略，请用 lcpEchoFailure。 |
 | `spec.lcpEchoInterval` | *选填* | integer; minimum=0 | 非负的 LCP echo 间隔秒数，省略或 0 使用主守护进程默认 30 秒，不表示禁用 echo。手动 FreeBSD render 忽略。 |

@@ -129,7 +129,7 @@ func usage(w io.Writer) {
 	fmt.Fprintln(w, "  mobility leaf-config --leaf-id <name> --underlay-ifname <ifname> --underlay-address <cidr> --local-endpoint <ip> --endpoint-prefix <cidr> --inner-prefix <cidr> --tunnel-address <ipv4/32> --mobility-prefix <cidr> [--owned-address <ipv4/32>] --rr-set <name> [--direct-peer-group <name> --rr-local-preference 100 --direct-local-preference 200] --policy <name> --join-audience <name> --bootstrap-endpoint <url>")
 	fmt.Fprintln(w, "  plugin list [--config <path>] [-o table|json|yaml]")
 	fmt.Fprintln(w, "  plugin run <name> [--dry-run] [--config <path>] [--state-file <path>] [-o table|json|yaml]")
-	fmt.Fprintln(w, "  action import [--config <path>] [--state-file <path>]")
+	fmt.Fprintln(w, "  action import [--state-file <path>]")
 	fmt.Fprintln(w, "  action list [--status <s>] [--provider <p>] [--state-file <path>] [-o table|json|yaml]")
 	fmt.Fprintln(w, "  action show <id> [--state-file <path>] [-o table|json|yaml]")
 	fmt.Fprintln(w, "  action approve <id> [--by <name>] [--state-file <path>]")

@@ -32,7 +32,9 @@ func TestFreeBSDRendersRouter01Basics(t *testing.T) {
 		{TypeMeta: api.TypeMeta{APIVersion: api.NetAPIVersion, Kind: "NAT44Rule"}, Metadata: api.ObjectMeta{Name: "lan-nat"}, Spec: api.NAT44RuleSpec{OutboundInterface: "wan", SourceCIDRs: []string{"192.168.10.0/24"}, Translation: api.IPv4NATTranslationSpec{Type: "interfaceAddress"}}},
 	}}}
 
-	got, err := FreeBSD(router)
+	got, err := FreeBSDWithPPPoEPasswords(router, func(_ api.Resource, spec api.PPPoESessionSpec) (string, error) {
+		return spec.Password, nil
+	})
 	if err != nil {
 		t.Fatalf("render FreeBSD: %v", err)
 	}
@@ -78,9 +80,6 @@ func TestFreeBSDRendersRouter01Basics(t *testing.T) {
 			t.Fatalf("pf output missing %q:\n%s", want, pf)
 		}
 	}
-	if dhclient := string(got.DHCPClient); strings.TrimSpace(dhclient) != "" {
-		t.Fatalf("FreeBSD renderer must not emit legacy dhclient config for DHCPv4Client:\n%s", dhclient)
-	}
 	for _, unwanted := range []string{"dhcp6c_enable", "dhcp6c_interfaces", "dhcp6c_flags"} {
 		if strings.Contains(rc, unwanted) {
 			t.Fatalf("FreeBSD rc.conf must not render legacy DHCPv6 client key %q:\n%s", unwanted, rc)
@@ -121,7 +120,7 @@ func TestFreeBSDRendersCARPRCDScript(t *testing.T) {
 			},
 		}},
 	}}}
-	got, err := FreeBSD(router)
+	got, err := FreeBSDWithPPPoEPasswords(router, nil)
 	if err != nil {
 		t.Fatalf("render FreeBSD: %v", err)
 	}
@@ -189,7 +188,7 @@ func TestFreeBSDRendersNTPServerWithRestrictedListen(t *testing.T) {
 			},
 		},
 	}}}
-	got, err := FreeBSD(router)
+	got, err := FreeBSDWithPPPoEPasswords(router, nil)
 	if err != nil {
 		t.Fatalf("render FreeBSD: %v", err)
 	}
@@ -220,7 +219,7 @@ func TestFreeBSDVXLANMultipleRemotesEmitsWarningAndUsesSeed(t *testing.T) {
 			UnderlayInterface: "wan",
 		}},
 	}}}
-	got, err := FreeBSD(router)
+	got, err := FreeBSDWithPPPoEPasswords(router, nil)
 	if err != nil {
 		t.Fatalf("render FreeBSD: %v", err)
 	}
@@ -250,7 +249,7 @@ func TestFreeBSDRendersNAT44ExcludedDestinations(t *testing.T) {
 			ExcludeDestinationCIDRs: []string{"192.168.0.0/16", "172.16.0.0/12", "10.0.0.0/8"},
 		}},
 	}}}
-	got, err := FreeBSD(router)
+	got, err := FreeBSDWithPPPoEPasswords(router, nil)
 	if err != nil {
 		t.Fatalf("render FreeBSD: %v", err)
 	}
@@ -277,7 +276,7 @@ func TestFreeBSDSkipsDynamicDSLiteGIFWithoutWarning(t *testing.T) {
 			AFTRFQDN:   "gw.example.net",
 		}},
 	}}}
-	got, err := FreeBSD(router)
+	got, err := FreeBSDWithPPPoEPasswords(router, nil)
 	if err != nil {
 		t.Fatalf("render FreeBSD: %v", err)
 	}

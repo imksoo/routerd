@@ -17,11 +17,6 @@ type StateStore interface {
 	Now() time.Time
 }
 
-type WhenStore interface {
-	StateStore
-	Store
-}
-
 func FilterRouterByWhen(router *api.Router, store StateStore) *api.Router {
 	if router == nil {
 		return nil

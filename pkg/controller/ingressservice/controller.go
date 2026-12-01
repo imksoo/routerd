@@ -7,7 +7,6 @@ import (
 	"crypto/tls"
 	"fmt"
 	"io"
-	"log/slog"
 	"net"
 	"net/http"
 	"net/netip"
@@ -18,7 +17,6 @@ import (
 
 	"github.com/imksoo/routerd/internal/statusvalue"
 	"github.com/imksoo/routerd/pkg/api"
-	"github.com/imksoo/routerd/pkg/bus"
 	"github.com/imksoo/routerd/pkg/ingressdrain"
 	"github.com/imksoo/routerd/pkg/resourcequery"
 	routerstate "github.com/imksoo/routerd/pkg/state"
@@ -31,11 +29,9 @@ type Store interface {
 
 type Controller struct {
 	Router   *api.Router
-	Bus      *bus.Bus
 	Store    Store
 	DryRun   bool
 	Resolver *net.Resolver
-	Logger   *slog.Logger
 }
 
 type backendStatus struct {

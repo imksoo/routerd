@@ -1286,9 +1286,6 @@ func nat44SessionSyncDestination(target nat44SessionSyncTarget) string {
 }
 
 func nat44SessionSyncCommandContext(ctx context.Context) (context.Context, context.CancelFunc) {
-	if defaultNAT44SessionSyncCommandTimeout <= 0 {
-		return ctx, func() {}
-	}
 	return context.WithTimeout(ctx, defaultNAT44SessionSyncCommandTimeout)
 }
 

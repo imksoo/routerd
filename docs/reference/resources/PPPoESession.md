@@ -9,7 +9,7 @@ Run a service-managed routerd-pppoe-client using pppd on Linux or mpd5 on FreeBS
 ## Conditions and references
 
 - interface must reference a base Interface declared in the same Router; PPPoESession, tunnels and other logical interfaces cannot be used as the lower interface. username and exactly one of password/passwordFile remain required even with enabled:false.
-- The service controller passes authMethod, mtu/mru, serviceName/acName and lcpEchoInterval/lcpEchoFailure to the daemon. It does not pass ifname, managed, persist, ipv6, usePeerDNS, lcpInterval or lcpFailure. Do not infer live behavior from the separate manual FreeBSD render artifact.
+- The service controller passes authMethod, mtu/mru, serviceName/acName and lcpEchoInterval/lcpEchoFailure to the daemon. It does not pass ifname, managed, ipv6, usePeerDNS, lcpInterval or lcpFailure. Do not infer live behavior from the separate manual FreeBSD render artifact.
 - The live daemon defaults to MTU/MRU 1454 and LCP echo 30s/4 on both platforms. The separate manual FreeBSD mpd5 rendering defaults to 1492 and legacy LCP 20s/3. Neither the configured plan nor Connected status proves real upstream reachability.
 
 ## Configuration syntax
@@ -38,7 +38,6 @@ This is explanatory notation, not YAML to copy. Unbracketed fields are required 
     [ mtu: <integer> ]
     [ password: <string> ]
     [ passwordFile: <string> ]
-    [ persist: <boolean> ]
     [ secretEncoding: ("plain") ]
     [ serviceName: <string> ]
     [ usePeerDNS: <boolean> ]
@@ -64,7 +63,6 @@ Required children of optional objects apply only when their parent is used. Othe
 | `spec.acName` | *Optional* | string | Optional access-concentrator selector; empty sends no explicit AC-name setting. Newlines are rejected. |
 | `spec.defaultRoute` | *Optional* | boolean | Default false. The live main-route cleanup preserves an existing default route on the observed PPP device when true, but the daemon configuration does not create that route. Manual FreeBSD render emits a default-route directive when true. Use an explicit IPv4Route if automatic installation is required in the live path. |
 | `spec.usePeerDNS` | *Optional* | boolean | Default false but not consulted by the live daemon path. LinuxPeer always emits usepeerdns and negotiated DNS is published in PPP status; this field does not control routerd DNS forwarding or resolv.conf application. |
-| `spec.persist` | *Optional* | boolean | Optional boolean decoded but not used by the current managed daemon configuration; omission does not establish a resource-specific retry policy. Service lifecycle is separate. |
 | `spec.lcpInterval` | *Optional* | integer; minimum=0 | Legacy nonnegative interval used only by manual FreeBSD render, with 0/omitted →20 seconds. The live daemon ignores it; use lcpEchoInterval. |
 | `spec.lcpFailure` | *Optional* | integer; minimum=0 | Legacy nonnegative failure multiplier used only by manual FreeBSD render, with 0/omitted →3. The live daemon ignores it; use lcpEchoFailure. |
 | `spec.lcpEchoInterval` | *Optional* | integer; minimum=0 | Nonnegative LCP echo interval in seconds; omitted/0 results in the live daemon default 30s, not disabled echoes. Manual FreeBSD render ignores this field. |

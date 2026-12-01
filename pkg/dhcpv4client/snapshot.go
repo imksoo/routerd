@@ -28,7 +28,6 @@ type Snapshot struct {
 	RebindAt         time.Time `json:"rebindAt,omitempty"`
 	ExpiresAt        time.Time `json:"expiresAt,omitempty"`
 	UpdatedAt        time.Time `json:"updatedAt"`
-	LastError        string    `json:"lastError,omitempty"`
 }
 
 func SnapshotFromLease(resource, ifname string, state State, lease Lease, now time.Time) Snapshot {
@@ -75,7 +74,6 @@ func LeaseFromSnapshot(s Snapshot) Lease {
 		MTU:              s.MTU,
 		LeaseTime:        time.Duration(s.LeaseTimeSeconds) * time.Second,
 		AcquiredAt:       s.AcquiredAt,
-		RenewedAt:        s.UpdatedAt,
 	}
 	if !s.RenewAt.IsZero() && !s.AcquiredAt.IsZero() {
 		lease.T1 = s.RenewAt.Sub(s.AcquiredAt)

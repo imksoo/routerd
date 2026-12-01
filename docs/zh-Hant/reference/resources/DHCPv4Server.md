@@ -8,7 +8,7 @@
 
 ## 指定條件與參照關係
 
-- 目前即時控制器請用 interface/addressPool 與 gateway/gatewayFrom、dnsServers/dnsServerFrom、ntpServers/ntpServerFrom。靜態轉譯與即時寫入行為不同，舊 routerSource/dnsSource、內嵌 dns、authoritative 不應視為可用即時控制。
+- 目前即時控制器請用 interface/addressPool 與 gateway/gatewayFrom、dnsServers/dnsServerFrom、ntpServers/ntpServerFrom。靜態轉譯與即時寫入行為不同，舊 routerSource/dnsSource、authoritative 不應視為可用即時控制。
 - 有效集區需有既有邏輯介面及有效 IPv4 起訖位址。會檢查 start <= end，但驗證不確立子網成員關係、集區重疊或所提供閘道的可達性。
 - 共用值來源須有既有資源與明確提供欄位。gateway/DNS/NTP/domain 必要來源 optional false 缺值時，即使有固定替代值仍暫停集區；optional true 略過缺值。動態位址讀取器不對所有狀態值強制 IPv4。
 - 範圍使用 MAC/OUI 替代條件及本機 profileRef 或內嵌設定，不能並用。設定檔與範圍需有效起訖值。動態租約符合選擇器但不在任何匹配集區時，套用會移除並重新啟動 dnsmasq，保留明確保留；不強制客戶端立即更新。
@@ -29,15 +29,6 @@
         [ start: <string> ]
     ]
     [ authoritative: <boolean> ]
-    [ dns:
-        [ cacheSize: <integer> ]
-        [ enabled: <boolean> ]
-        [ upstreamInterface: <string> ]
-        [ upstreamServers:
-            - <string>
-        ]
-        [ upstreamSource: ("dhcpv4" | "static" | "system" | "none") ]
-    ]
     [ dnsInterface: <string> ]
     [ dnsServerFrom:
         -
@@ -195,12 +186,6 @@
 | `spec.authoritative` | *選填* | boolean | 預設 false，影響舊靜態轉譯及範圍路徑選擇；目前即時寫入不據此輸出 dhcp-authoritative。 |
 | `spec.leaseFile` | *選填* | string | 選用路徑，預設 <StateDir>/dnsmasq/dnsmasq.leases，通常為 /var/lib/routerd/dnsmasq/dnsmasq.leases。共用 dnsmasq，所有 DHCPv4/6 伺服器明確 leaseFile 須一致，否則執行失敗。 |
 | `spec.when` | *選填* | object | 選用共用狀態條件，預設無條件。不成立則排除集區並為 Pending/WhenFalse；必要動態值未解析也可另使其 Pending。 |
-| `spec.dns` | *選填* | object | 舊式 dnsmasq 內嵌 DNS 設定。目前即時寫入固定 port=0 與 no-resolv，無法以此啟用 DNS 轉送，請改用 DNSResolver/DNSForwarder/DNSUpstream；部分值仍影響驗證。 |
-| `spec.dns.enabled` | *選填* | boolean | 預設 false；true 在接聽衝突驗證中保留 TCP/UDP 53，但不實際開啟 DNS 接聽。 |
-| `spec.dns.upstreamSource` | *選填* | string; enum=["dhcpv4", "static", "system", "none"] | 接受空值/dhcpv4/static/system/none；dhcpv4 須有 upstreamInterface，static 須有 upstreamServers，目前不影響即時 DNS 轉送。 |
-| `spec.dns.upstreamInterface` | **條件必填** | string | dns.upstreamSource: dhcpv4 時必須非空，目前不參與即時 DNS 解析。不同於 dnsInterface，此舊欄位不對照介面索引。 |
-| `spec.dns.upstreamServers` | **條件必填** | array | upstreamSource 為 static 時必填 IPv4/IPv6 固定值，預設空；會驗證但目前即時 DNS 轉送不使用。 |
-| `spec.dns.cacheSize` | *選填* | integer; minimum=0 | 結構描述要求非負整數，預設 0，目前即時設定寫入不使用，與 DNSResolver.cache 分開。 |
 | `spec.profiles` | *選填* | array | 此伺服器內選用的可重用設定，未由 scopes[].profileRef 選取即無作用，不是獨立資源，預設空。 |
 | `spec.profiles[].name` | **條件必填** | string | 伺服器內必填且唯一的設定檔名稱，不可含空白或逗號，不加 Kind/name 前綴。 |
 | `spec.scopes` | *選填* | array | 選用的條件專用集區，在主要全域集區前產生；未符合選擇器的客戶端使用主要集區。預設空，驗證不拒絕同時符合多個範圍。 |

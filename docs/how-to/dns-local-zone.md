@@ -41,12 +41,8 @@ DHCP-derived records are kept in sync via the event bus: dnsmasq invokes `router
       sources:
         - DHCPv4Server/lan-dhcpv4
         - DHCPv6Server/lan-dhcpv6
-      hostnameSuffix: lan.example.org
-      ddns: true
       ttl: 60
       leaseFile: /var/lib/routerd/dnsmasq/dnsmasq.leases
-    reverseZones:
-      - name: 2.0.192.in-addr.arpa
 ```
 
 After this resource is applied, queries for `nas.lan.example.org` and `<dhcp-client-name>.lan.example.org` resolve to local addresses, and PTR lookups for `192.0.2.x` return the same names.
@@ -55,8 +51,8 @@ After this resource is applied, queries for `nas.lan.example.org` and `<dhcp-cli
 
 - Different static hostnames may share an IPv4 or IPv6 address. All declared names retain their A / AAAA answers; the first static name declared for each address supplies its PTR answer. DHCP-derived names do not replace these static answers.
 - Choose a domain you control or one that is reserved for internal use (`example.org`, `home.arpa`, etc.). Do not invent suffixes that collide with the public DNS namespace (such as `.lan`).
-- If you keep DNSSEC enabled (`dnssec.enabled: true`), upstream DNSSEC validation continues to work for external queries; the local zone is unsigned by design.
-- For multiple internal subnets, declare one `reverseZones` entry per subnet so PTR lookups work in both directions.
+- `dnssec.enabled: true` sets the AD bit on local answers. It does not validate upstream DNSSEC signatures or sign the local zone.
+- PTR records are generated from the configured and DHCP-derived addresses; no separate reverse-zone list is needed.
 
 ## See also
 

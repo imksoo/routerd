@@ -45,9 +45,6 @@ DNSForwarderの規則に接続する、UDP・TCP待受を備えたローカルDN
         [ sources:
             - <string>
         ]
-    [ metrics:
-        [ perUpstream: <boolean> ]
-    ]
     [ queryLog:
         [ enabled: <boolean> ]
         [ path: <string> ]
@@ -87,8 +84,6 @@ DNSForwarderの規則に接続する、UDP・TCP待受を備えたローカルDN
 | `spec.cache.minTTL` | *任意* | string | キャッシュ保持時間の下限をGo durationで指定します。空なら下限なしです。この処理では不正な期間は拒否せず無視します。応答内レコードのTTLは書き換えません。 |
 | `spec.cache.maxTTL` | *任意* | string | Go durationによる上限で、minTTLの後に適用します。空なら上限なしで、不正な期間は無視します。 |
 | `spec.cache.negativeTTL` | *任意* | string | 空の正常応答・NXDOMAINの保持時間をGo durationで上書きし、min/max制限より後に適用します。既定空では制限適用前60秒です。SERVFAILなど一時失敗は保存しません。 |
-| `spec.metrics` | *任意* | object | メトリクス設定ですが、現行実行処理にperUpstreamの利用箇所はありません。 |
-| `spec.metrics.perUpstream` | *任意* | boolean | 既定falseの真偽値として読み込みますが、現行実装では上流別メトリクスを切り替えません。 |
 | `spec.queryLog` | *任意* | object | SQLiteデータベースへの問い合わせ記録です。既定は無効です。 |
 | `spec.queryLog.enabled` | *任意* | boolean | 既定falseです。trueでqueryLog.pathへ問い合わせを記録します。 |
 | `spec.queryLog.path` | *任意* | string | 有効時に省略・空白なら/var/lib/routerd/dns-queries.dbです。テキストログではなくデータベースのパスです。 |

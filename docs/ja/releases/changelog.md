@@ -11,6 +11,10 @@ routerd のリリース履歴です。形式は [Keep a Changelog](https://keepa
 
 ## Unreleased
 
+- 実行時の動作に影響しない設定項目、無視されていたコマンドライン引数、未接続のDHCPv6 callback endpointを削除しました。DHCPで配布するDNS、リース由来DNSレコード、PDクライアント、現行のcontrol APIは維持します。
+- BGP、イベント配送、デーモンクライアント、controller、renderer、状態出力から、未読の状態、未使用の上書き口、重複検証、テスト専用の入口を削除しました。
+- 公開schemaのURLを維持しながら、同一内容のコピーを二重管理せず、`schemas/`の正本からWeb公開用ファイルを生成する構成にしました。
+- 型付き検証後に重複していたSAM/FIB検査、未使用のSQLite immutable読取とデーモンのメタデータ、テスト専用の履歴上限変更、残っていた未使用のhelperとwrapperを削除しました。pool間の重複拒否、live WAL読取、BGP unit経路、固定20件のエラー履歴は維持します。
 - 残っていた未使用のログprune入口、getter、リソース参照adapter、テスト専用の互換wrapperを削除しました。トランザクション内の保持期間処理、DHCPv6再送とPD期限処理、SAM/FIBポリシーの動作は維持します。
 
 ## v20261130.0108

@@ -39,9 +39,7 @@ LAB_DIR="$(mktemp -d)"
 sudo routerd apply --config /usr/local/etc/routerd/router.yaml --once --dry-run \
   --state-file "$LAB_DIR/state.db" \
   --status-file "$LAB_DIR/status.json" \
-  --netplan-file "$LAB_DIR/50-routerd.yaml" \
   --dnsmasq-file "$LAB_DIR/dnsmasq.conf" \
-  --dnsmasq-service-file "$LAB_DIR/routerd-dnsmasq.service" \
   --nftables-file "$LAB_DIR/routerd-nat.nft"
 ```
 

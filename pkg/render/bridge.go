@@ -40,11 +40,9 @@ func linkAliases(router *api.Router) map[string]string {
 }
 
 type bridgeConfig struct {
-	Name              string
 	IfName            string
 	Members           []string
 	STP               bool
-	RSTP              bool
 	ForwardDelay      int
 	HelloTime         int
 	MACAddress        string
@@ -62,8 +60,6 @@ type vxlanConfig struct {
 	UnderlayIfName string
 	UDPPort        int
 	MTU            int
-	BridgeIfName   string
-	OuterDF        string
 }
 
 func bridgeConfigs(router *api.Router, aliases map[string]string) ([]bridgeConfig, error) {
@@ -83,11 +79,9 @@ func bridgeConfigs(router *api.Router, aliases map[string]string) ([]bridgeConfi
 			}
 		}
 		bridges = append(bridges, bridgeConfig{
-			Name:              res.Metadata.Name,
 			IfName:            defaultString(spec.IfName, res.Metadata.Name),
 			Members:           members,
 			STP:               api.BoolDefault(spec.STP, true),
-			RSTP:              api.BoolDefault(spec.RSTP, true),
 			ForwardDelay:      defaultInt(spec.ForwardDelay, 4),
 			HelloTime:         defaultInt(spec.HelloTime, 2),
 			MACAddress:        spec.MACAddress,
@@ -118,7 +112,6 @@ func vxlanConfigs(router *api.Router, aliases map[string]string) ([]vxlanConfig,
 				UnderlayIfName: aliases[spec.UnderlayInterface],
 				UDPPort:        defaultInt(spec.UDPPort, 4789),
 				MTU:            spec.MTU,
-				BridgeIfName:   aliases[spec.Bridge],
 			})
 		case "VXLANTunnel":
 			spec, err := res.VXLANTunnelSpec()
@@ -134,8 +127,6 @@ func vxlanConfigs(router *api.Router, aliases map[string]string) ([]vxlanConfig,
 				UnderlayIfName: aliases[spec.UnderlayInterface],
 				UDPPort:        defaultInt(spec.UDPPort, 4789),
 				MTU:            spec.MTU,
-				BridgeIfName:   aliases[spec.Bridge],
-				OuterDF:        defaultString(spec.OuterDF, "inherit"),
 			})
 		}
 	}

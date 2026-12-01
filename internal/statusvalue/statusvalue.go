@@ -46,22 +46,6 @@ func StrictBool(value any) (bool, bool) {
 	return false, false
 }
 
-// ExtendedBool additionally accepts yes/no and 1/0 strings.
-func ExtendedBool(value any) (bool, bool) {
-	switch typed := value.(type) {
-	case bool:
-		return typed, true
-	case string:
-		switch strings.ToLower(strings.TrimSpace(typed)) {
-		case "true", "yes", "1":
-			return true, true
-		case "false", "no", "0":
-			return false, true
-		}
-	}
-	return false, false
-}
-
 // BoolOrFalse accepts bool values and true strings, treating all other values
 // as false. It intentionally uses EqualFold to preserve legacy callers.
 func BoolOrFalse(value any) bool {

@@ -629,18 +629,8 @@ func validateFirewallResource(res api.Resource, targetOS platform.OS) (bool, err
 		if err != nil {
 			return true, err
 		}
-		for i, event := range spec.Events {
-			switch event {
-			case "deny", "allow", "rateLimit", "connLimit":
-			default:
-				return true, fmt.Errorf("%s spec.events[%d] must be deny, allow, rateLimit, or connLimit", res.ID(), i)
-			}
-		}
 		if spec.NFLogGroup < 0 || spec.NFLogGroup > 65535 {
 			return true, fmt.Errorf("%s spec.nflogGroup must be between 0 and 65535", res.ID())
-		}
-		if spec.SampleRate < 0 {
-			return true, fmt.Errorf("%s spec.sampleRate must be greater than or equal to 0", res.ID())
 		}
 		if spec.Log.CopyRange < 0 {
 			return true, fmt.Errorf("%s spec.log.copyRange must be greater than or equal to 0", res.ID())

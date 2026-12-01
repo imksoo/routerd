@@ -157,12 +157,11 @@ Use `domainFrom`, `dnsslFrom`, and `domainSearchFrom` when the LAN DNS suffix sh
       sources:
         - DHCPv4Server/lan-dhcpv4
         - DHCPv6Server/lan-dhcpv6
-      ddns: true
       ttl: 60
 ```
 
 Manual records are placed under `records:`. Records derived from DHCP leases come from `dhcpDerived.sources`. The two are merged at lookup time.
-When DHCP-derived hostnames are relative names, they are published under the zone itself, so `hostnameSuffix` is usually not needed.
+DHCP-derived relative hostnames are published under the zone itself.
 
 ## DNS resolver listener
 

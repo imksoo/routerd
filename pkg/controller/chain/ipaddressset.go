@@ -24,7 +24,6 @@ import (
 type IPAddressSetController struct {
 	Router         *api.Router
 	Store          Store
-	DryRun         bool
 	DryRunNAT      bool
 	DryRunRoute    bool
 	DryRunFirewall bool
@@ -530,9 +529,6 @@ func (c IPAddressSetController) activeIPAddressSetTargets(targets []ipAddressSet
 }
 
 func (c IPAddressSetController) targetDryRun(target ipAddressSetTarget) bool {
-	if c.DryRun {
-		return true
-	}
 	switch target.Controller {
 	case "nat":
 		return c.DryRunNAT

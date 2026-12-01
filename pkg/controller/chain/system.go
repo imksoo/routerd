@@ -12,7 +12,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"sort"
 	"strings"
@@ -1948,17 +1947,4 @@ func removeFileIfExists(path string, dryRun bool) (bool, error) {
 		return false, err
 	}
 	return true, nil
-}
-
-var unsafeNetworkdName = regexp.MustCompile(`[^A-Za-z0-9_.:-]+`)
-
-func networkdDropinDir(base, ifname string) string {
-	if base == "" {
-		base = "/etc/systemd/network"
-	}
-	name := strings.Trim(unsafeNetworkdName.ReplaceAllString(ifname, "-"), "-.")
-	if name == "" {
-		name = "interface"
-	}
-	return filepath.Join(base, "10-netplan-"+name+".network.d")
 }

@@ -25,7 +25,7 @@ func TestApplyRetentionDeletesExpiredDNSQueries(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = log.Close()
-	result, err := ApplyRetention(context.Background(), RetentionTarget{File: path, Retention: 24 * time.Hour}, true)
+	result, err := ApplyRetention(context.Background(), RetentionTarget{File: path, Retention: 24 * time.Hour, Signals: []string{RetentionSignalDNSQueries}}, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,15 +130,8 @@ func TestVacuumAfterRetentionShrinksFreelist(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	vacuumed, freelistPages, err := vacuumAfterRetention(context.Background(), db)
-	if err != nil {
+	if err := vacuumAfterRetention(context.Background(), db); err != nil {
 		t.Fatal(err)
-	}
-	if !vacuumed {
-		t.Fatal("vacuumed = false, want true")
-	}
-	if freelistPages == 0 {
-		t.Fatal("freelistPages = 0, want > 0")
 	}
 	var remaining int64
 	if err := db.QueryRow(`PRAGMA freelist_count;`).Scan(&remaining); err != nil {

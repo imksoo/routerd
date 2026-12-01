@@ -648,7 +648,6 @@ type statusReference struct {
 	Path       string
 	Resource   string
 	Field      string
-	Optional   bool
 	Dependency bool
 }
 
@@ -721,7 +720,7 @@ func collectStatusReferencesValue(value reflect.Value, path string, refs *[]stat
 	if value.Type() == statusType {
 		source := value.Interface().(api.StatusValueSourceSpec)
 		if strings.TrimSpace(source.Resource) != "" || strings.TrimSpace(source.Field) != "" {
-			*refs = append(*refs, statusReference{Path: path, Resource: source.Resource, Field: source.Field, Optional: source.Optional})
+			*refs = append(*refs, statusReference{Path: path, Resource: source.Resource, Field: source.Field})
 		}
 		return
 	}
@@ -736,7 +735,7 @@ func collectStatusReferencesValue(value reflect.Value, path string, refs *[]stat
 			if strings.TrimSpace(dependency.Phase) != "" {
 				field = "phase"
 			}
-			*refs = append(*refs, statusReference{Path: path, Resource: dependency.Resource, Field: field, Optional: dependency.Optional, Dependency: true})
+			*refs = append(*refs, statusReference{Path: path, Resource: dependency.Resource, Field: field, Dependency: true})
 		}
 		return
 	}
@@ -866,7 +865,7 @@ func refName(ref string) string {
 	return ref
 }
 
-func validateDNSForwarderGraph(router *api.Router, resolvers map[string]api.DNSResolverSpec, forwarders map[string]api.DNSForwarderSpec, upstreams map[string]api.DNSUpstreamSpec, zones map[string]bool, interfaces map[string]bool, wireGuardInterfaces map[string]bool) error {
+func validateDNSForwarderGraph(resolvers map[string]api.DNSResolverSpec, forwarders map[string]api.DNSForwarderSpec, upstreams map[string]api.DNSUpstreamSpec, zones map[string]bool, interfaces map[string]bool, wireGuardInterfaces map[string]bool) error {
 	resolverForwarders := map[string]map[string]bool{}
 	for name, spec := range forwarders {
 		resolver := refName(spec.Resolver)

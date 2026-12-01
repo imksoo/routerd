@@ -28,7 +28,6 @@ import (
 type options struct {
 	socket              string
 	name                string
-	timeout             time.Duration
 	flowTTL             time.Duration
 	flowLimit           int
 	firstPayloadPackets int
@@ -62,11 +61,10 @@ type agentStats struct {
 }
 
 type flowState struct {
-	firstSeen time.Time
-	lastSeen  time.Time
-	packets   int
-	result    dpi.ClassifyResult
-	done      bool
+	lastSeen time.Time
+	packets  int
+	result   dpi.ClassifyResult
+	done     bool
 }
 
 type backendStatus struct {
@@ -77,7 +75,7 @@ type backendStatus struct {
 
 type ndpiBackend interface {
 	Status() backendStatus
-	Classify(context.Context, string, dpi.ClassifyRequest, *flowState) (dpi.ClassifyResult, error)
+	Classify(string, dpi.ClassifyRequest, *flowState) (dpi.ClassifyResult, error)
 	Forget(string)
 	Close()
 }
@@ -91,7 +89,7 @@ type agent struct {
 	stats agentStats
 }
 
-func newAgent(opts options, backend ndpiBackend) *agent {
+func newAgent(opts options) *agent {
 	if opts.flowTTL <= 0 {
 		opts.flowTTL = time.Hour
 	}
@@ -101,10 +99,7 @@ func newAgent(opts options, backend ndpiBackend) *agent {
 	if opts.firstPayloadPackets <= 0 {
 		opts.firstPayloadPackets = 10
 	}
-	if backend == nil {
-		backend = newBackend(opts)
-	}
-	return &agent{opts: opts, backend: backend, flows: map[string]*flowState{}}
+	return &agent{opts: opts, backend: newBackend(opts), flows: map[string]*flowState{}}
 }
 
 func (a *agent) Close() {
@@ -154,7 +149,6 @@ func parseOptions(name string, args []string) (options, error) {
 	opts := options{}
 	fs.StringVar(&opts.socket, "socket", "/run/routerd/ndpi-agent/default.sock", "Unix socket path")
 	fs.StringVar(&opts.name, "name", "default", "agent instance name")
-	fs.DurationVar(&opts.timeout, "timeout", 200*time.Millisecond, "per-request timeout")
 	fs.DurationVar(&opts.flowTTL, "flow-ttl", time.Hour, "DPI flow state retention")
 	fs.IntVar(&opts.flowLimit, "flow-limit", 100000, "maximum retained DPI flow states")
 	fs.IntVar(&opts.firstPayloadPackets, "first-payload-packets", 10, "maximum payload-bearing packets inspected per flow")
@@ -192,7 +186,7 @@ func runDaemon(args []string, stdout io.Writer) error {
 	if err := os.Chmod(opts.socket, 0o660); err != nil {
 		return err
 	}
-	agent := newAgent(opts, nil)
+	agent := newAgent(opts)
 	defer agent.Close()
 	server := &http.Server{Handler: newHandler(agent), ReadHeaderTimeout: 5 * time.Second}
 	fmt.Fprintf(stdout, "routerd-ndpi-agent listening on %s\n", opts.socket)
@@ -208,7 +202,7 @@ func runSelftest(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	agent := newAgent(opts, nil)
+	agent := newAgent(opts)
 	defer agent.Close()
 	resp := agent.Status()
 	selftest := agent.Observe(context.Background(), dpi.ClassifyRequest{Packet: selftestTLSPacket("routerd-ndpi-selftest.example")}, time.Now().UTC())
@@ -295,7 +289,7 @@ func (a *agent) Observe(ctx context.Context, req dpi.ClassifyRequest, now time.T
 		result.Reason = "flow_packet_limit_reached"
 		return result
 	}
-	result, err := a.backend.Classify(ctx, key, req, state)
+	result, err := a.backend.Classify(key, req, state)
 	if err != nil {
 		result = metadataOnlyResult(req)
 		result.Engine = "ndpi-agent"
@@ -315,7 +309,7 @@ func (a *agent) prepareFlow(key string, now time.Time) (*flowState, bool) {
 	forget := a.pruneLocked(now)
 	state := a.flows[key]
 	if state == nil {
-		state = &flowState{firstSeen: now}
+		state = &flowState{}
 		a.flows[key] = state
 	}
 	state.lastSeen = now
@@ -346,7 +340,7 @@ func (a *agent) finishFlow(key string, now time.Time, result dpi.ClassifyResult,
 	a.mu.Lock()
 	state := a.flows[key]
 	if state == nil {
-		state = &flowState{firstSeen: now}
+		state = &flowState{}
 		a.flows[key] = state
 	}
 	state.lastSeen = now
@@ -383,17 +377,15 @@ func (a *agent) addStats(update func(*agentStats)) {
 
 func (a *agent) pruneLocked(now time.Time) []string {
 	var forget []string
-	if a.opts.flowTTL > 0 {
-		cutoff := now.Add(-a.opts.flowTTL)
-		for key, state := range a.flows {
-			if state.lastSeen.Before(cutoff) {
-				delete(a.flows, key)
-				forget = append(forget, key)
-				a.stats.PrunedFlows++
-			}
+	cutoff := now.Add(-a.opts.flowTTL)
+	for key, state := range a.flows {
+		if state.lastSeen.Before(cutoff) {
+			delete(a.flows, key)
+			forget = append(forget, key)
+			a.stats.PrunedFlows++
 		}
 	}
-	if a.opts.flowLimit <= 0 || len(a.flows) <= a.opts.flowLimit {
+	if len(a.flows) <= a.opts.flowLimit {
 		return forget
 	}
 	for len(a.flows) > a.opts.flowLimit {

@@ -27,27 +27,11 @@ type diagnoseOptions struct {
 	Host            bool
 	Incident        bool
 	RemediationPlan bool
-	Server          string
 	Names           string
 	Timeout         time.Duration
 	Since           time.Duration
 	Socket          string
 	Probe           string
-}
-
-type diagnoseReport struct {
-	Kind      string                 `json:"kind" yaml:"kind"`
-	Name      string                 `json:"name,omitempty" yaml:"name,omitempty"`
-	Summary   map[string]any         `json:"summary,omitempty" yaml:"summary,omitempty"`
-	Resources []diagnoseResource     `json:"resources,omitempty" yaml:"resources,omitempty"`
-	Commands  []diagnoseCommandCheck `json:"commands,omitempty" yaml:"commands,omitempty"`
-}
-
-type diagnoseResource struct {
-	Kind   string         `json:"kind" yaml:"kind"`
-	Name   string         `json:"name" yaml:"name"`
-	Spec   map[string]any `json:"spec,omitempty" yaml:"spec,omitempty"`
-	Status map[string]any `json:"status,omitempty" yaml:"status,omitempty"`
 }
 
 type diagnoseCommandCheck struct {
@@ -88,7 +72,7 @@ func parseDiagnoseOptions(name string, args []string, helpOutput io.Writer) (dia
 			summary = "DNSResolver の status を集約し、--host が有効なら dig で実 query を投げて確認する。\n" +
 				"位置引数: [resolver] (DNSResolver 名。省略時は全 resolver 対象)"
 			examples = "routerctl doctor --probe dns\n" +
-				"routerctl doctor --probe dns lan --server 127.0.0.1 --name example.com,routerd.io\n" +
+				"routerctl doctor --probe dns lan --name example.com,routerd.io\n" +
 				"routerctl doctor --probe dns --no-host -o json"
 		case "diagnose lan-client":
 			summary = "LAN client に対して ping / ip neigh / conntrack で疎通と NAT を確認する。\n" +
@@ -120,7 +104,6 @@ func parseDiagnoseOptions(name string, args []string, helpOutput io.Writer) (dia
 	fs.StringVar(&opts.StatePath, "state-file", opts.StatePath, "routerd state database file")
 	fs.BoolVar(&opts.Host, "host", opts.Host, "run host commands")
 	noHost := fs.Bool("no-host", false, "skip host commands")
-	fs.StringVar(&opts.Server, "server", "", "DNS server for diagnose dns")
 	fs.StringVar(&opts.Names, "name", "", "comma-separated DNS names for diagnose dns")
 	fs.DurationVar(&opts.Timeout, "timeout", opts.Timeout, "host command timeout")
 	fs.DurationVar(&opts.Since, "since", 0, "doctor reconcile area: only count errors newer than this duration (e.g. 1h, 24h)")
@@ -154,7 +137,7 @@ func parseDiagnoseOptions(name string, args []string, helpOutput io.Writer) (dia
 func normalizeDiagnoseArgs(args []string) ([]string, error) {
 	valueFlags := map[string]bool{
 		"-o": true, "--output": true, "--config": true, "--state-file": true,
-		"--server": true, "--name": true, "--timeout": true,
+		"--name": true, "--timeout": true,
 		"--since": true, "--status-socket": true, "--socket": true, "--probe": true,
 	}
 	var flags []string

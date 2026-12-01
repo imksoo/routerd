@@ -71,9 +71,7 @@ func applyCommand(args []string, stdout, stderr io.Writer) (err error) {
 type applyOptions struct {
 	ConfigPath           string
 	StatusFile           string
-	NetplanPath          string
 	DnsmasqConfigPath    string
-	DnsmasqServicePath   string
 	NftablesPath         string
 	StatePath            string
 	BGPSocketPath        string
@@ -652,7 +650,6 @@ func applyChainControllerOptions(opts applyOptions) controllerchain.Options {
 		DnsmasqConfig:        defaultString(opts.DnsmasqConfigPath, defaultDnsmasqConfigPath),
 		DnsmasqPID:           filepath.Join(platformDefaults.RuntimeDir, "dnsmasq.pid"),
 		DnsmasqPort:          53,
-		DnsmasqListen:        []string{"127.0.0.1"},
 		NftablesPath:         defaultString(opts.NftablesPath, defaultNftablesPath),
 		FirewallPath:         "/run/routerd/firewall.nft",
 		NftCommand:           "nft",

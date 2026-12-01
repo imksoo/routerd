@@ -32,8 +32,6 @@ type Event struct {
 	Hostname         string
 	VendorClass      string
 	RequestedOptions []int
-	ObservedAt       time.Time
-	Source           string
 }
 
 var (
@@ -41,15 +39,12 @@ var (
 	ifacePattern = regexp.MustCompile(`\(([A-Za-z0-9_.:-]+)\)`)
 )
 
-func ParseDnsmasqLine(line string, now time.Time) (Event, bool) {
+func ParseDnsmasqLine(line string) (Event, bool) {
 	message := normalizeDnsmasqMessage(line)
 	if message == "" {
 		return Event{}, false
 	}
-	event := Event{ObservedAt: now.UTC(), Source: "dnsmasq-log-dhcp"}
-	if event.ObservedAt.IsZero() {
-		event.ObservedAt = time.Now().UTC()
-	}
+	event := Event{}
 	if match := macPattern.FindString(message); match != "" {
 		event.MAC = NormalizeMAC(match)
 	}

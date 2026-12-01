@@ -26,10 +26,6 @@ type bpfPacketConn struct {
 	deadline time.Time
 }
 
-func bindSocketToDevice(_ int, _ string) error {
-	return nil
-}
-
 func listenDHCPv4(ifname string) (dhcpv4PacketConn, error) {
 	ifi, err := net.InterfaceByName(ifname)
 	if err != nil {

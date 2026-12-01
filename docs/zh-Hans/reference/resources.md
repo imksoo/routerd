@@ -432,7 +432,7 @@ spec:
 
 [FirewallEventLog](resources/FirewallEventLog.md)
 
-启用防火墙数据包日志收集器，配置数据库、Linux NFLOG 组与规则生成时的日志选项。部分接受的筛选与归档字段当前没有运行时使用者。
+启用防火墙数据包日志收集器，配置数据库、Linux NFLOG 组与规则生成时的日志选项。
 
 ### LogRetention
 

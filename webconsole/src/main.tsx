@@ -964,22 +964,6 @@ const useStyles = makeStyles({
       minHeight: "44px",
     },
   },
-  jumpBar: {
-    display: "flex",
-    flexWrap: "wrap",
-    gap: "6px",
-    marginBottom: "12px",
-  },
-  anchorDotBar: {
-    display: "flex",
-    flexWrap: "wrap",
-    alignItems: "center",
-    gap: "6px",
-    marginBottom: "12px",
-    "@media (max-width: 860px)": {
-      display: "none",
-    },
-  },
   connectionJumpBar: {
     display: "flex",
     flexWrap: "wrap",
@@ -1181,16 +1165,6 @@ const useStyles = makeStyles({
     padding: "10px 12px 12px",
     borderTop: `1px solid ${tokens.colorNeutralStroke2}`,
   },
-  anchorDot: {
-    minWidth: "16px",
-    width: "16px",
-    height: "16px",
-    padding: 0,
-    borderRadius: "50%",
-  },
-  anchorDotActive: {
-    boxShadow: `0 0 0 2px ${tokens.colorBrandStroke1}`,
-  },
   content: {
     minWidth: 0,
     backgroundColor: "#0b1118",
@@ -1248,12 +1222,6 @@ const useStyles = makeStyles({
       transition: "none",
     },
   },
-  softUpdate: {
-    transition: "background-color 180ms ease, opacity 180ms ease, color 180ms ease",
-    "@media (max-width: 860px)": {
-      transition: "none",
-    },
-  },
   main: {
     padding: "16px 20px 24px",
     display: "grid",
@@ -1266,17 +1234,6 @@ const useStyles = makeStyles({
       padding: "0",
       gap: "12px",
     },
-  },
-  dryRunBanner: {
-    display: "flex",
-    flexWrap: "wrap",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: "10px",
-    padding: "12px",
-    border: "1px solid #8a5a00",
-    borderRadius: tokens.borderRadiusMedium,
-    backgroundColor: "#332300",
   },
   grid: {
     display: "grid",
@@ -1807,11 +1764,6 @@ const useStyles = makeStyles({
       borderRadius: tokens.borderRadiusMedium,
     },
   },
-  dataTable: {
-    width: "max-content",
-    minWidth: "min(100%, 45rem)",
-    tableLayout: "auto",
-  },
   resourceTable: {
     width: "max-content",
     minWidth: "min(100%, 56rem)",
@@ -1833,22 +1785,6 @@ const useStyles = makeStyles({
   eventTable: {
     width: "max-content",
     minWidth: "min(100%, 48rem)",
-    tableLayout: "auto",
-    "@media (max-width: 640px)": {
-      minWidth: "100%",
-    },
-  },
-  connectionTable: {
-    width: "max-content",
-    minWidth: "min(100%, 68rem)",
-    tableLayout: "auto",
-    "@media (max-width: 640px)": {
-      minWidth: "100%",
-    },
-  },
-  clientInventoryTable: {
-    width: "max-content",
-    minWidth: "min(100%, 62rem)",
     tableLayout: "auto",
     "@media (max-width: 640px)": {
       minWidth: "100%",
@@ -1908,11 +1844,6 @@ const useStyles = makeStyles({
     "&:hover": {
       textDecoration: "underline",
     },
-  },
-  chips: {
-    display: "flex",
-    flexWrap: "wrap",
-    gap: "4px",
   },
   badges: {
     display: "flex",
@@ -1994,23 +1925,6 @@ const useStyles = makeStyles({
     display: "grid",
     gap: "2px",
     minWidth: 0,
-  },
-  connectionPeerIdentity: {
-    color: tokens.colorNeutralForeground3,
-    display: "block",
-    maxWidth: "min(100%, 54rem)",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-  },
-  connectionInlineIdentity: {
-    color: tokens.colorNeutralForeground3,
-    display: "inline-block",
-    maxWidth: "min(100%, 22rem)",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    verticalAlign: "bottom",
-    whiteSpace: "nowrap",
   },
   connectionDetailIdentity: {
     color: tokens.colorNeutralForeground3,
@@ -4161,29 +4075,6 @@ function StackBars({ samples, colors }: { samples: number[][]; colors: string[] 
         });
       })}
     </svg>
-  );
-}
-
-function ConnectionSummaryCharts({ groups }: { groups: { key: string; rows: ConnectionEntry[] }[] }) {
-  const styles = useStyles();
-  const max = Math.max(1, ...groups.map(group => group.rows.length));
-  if (groups.length === 0) return <Text className={styles.muted}>No active connections reported</Text>;
-  return (
-    <div className={styles.connectionSummaryGrid}>
-      {groups.map(group => {
-        const label = connectionGroupLabel(group.key);
-        return (
-          <div className={styles.connectionSummaryCard} key={group.key}>
-            <div className={styles.interfaceHeader}>
-              <Text weight="semibold">{label.family}/{label.protocol.toUpperCase()}</Text>
-              <Badge appearance="tint" color={label.family === "IPv6" ? "brand" : "success"}>{group.rows.length}</Badge>
-            </div>
-            <div className={styles.firewallBar} style={{ width: `${Math.max(3, (group.rows.length / max) * 100)}%` }} />
-            <Text size={200} className={styles.muted}>{connectionStateSummary(group.rows).map(row => `${row.label} ${row.count}`).join(" / ") || "stateless"}</Text>
-          </div>
-        );
-      })}
-    </div>
   );
 }
 
@@ -6730,10 +6621,6 @@ function formatGatewayWaiting(waiting: Record<string, string>) {
   return parts.length ? parts.join(" ") : "-";
 }
 
-function neutralPhase(phase: unknown) {
-  return /Disabled|Standby|NotApplicable/.test(String(phase ?? ""));
-}
-
 function stateColor(state: unknown): "success" | "warning" | "informative" | "subtle" {
   const text = String(state ?? "").toLowerCase();
   if (/established|assured/.test(text)) return "success";
@@ -7361,16 +7248,6 @@ function connectionClass(entry: ConnectionEntry) {
   return "unidentified";
 }
 
-function connectionClassColor(entry: ConnectionEntry): "brand" | "danger" | "informative" | "severe" | "subtle" | "success" | "warning" {
-  const cls = connectionClass(entry);
-  if (cls === "dpi identified") return "success";
-  if (cls === "port guess") return "informative";
-  if (cls === "identifying") return "subtle";
-  if (cls === "probe") return "warning";
-  if (cls === "established") return "brand";
-  return "subtle";
-}
-
 type ConnectionPortFallback = {
   app: string;
   port: string;
@@ -7785,10 +7662,6 @@ function connectionClassSummary(entries: ConnectionEntry[]) {
     totals.set(cls, (totals.get(cls) ?? 0) + 1);
   }
   return topRows(totals, 5);
-}
-
-function trafficFlowApp(flow: TrafficFlow) {
-  return trafficFlowClassification(flow).app;
 }
 
 function trafficFlowClassification(flow: TrafficFlow) {

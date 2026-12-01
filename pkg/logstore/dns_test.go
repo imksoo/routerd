@@ -144,28 +144,6 @@ func TestDNSQueryLogFiltersAndAggregate(t *testing.T) {
 	}
 }
 
-func TestDNSQueryLogLimitHardCap(t *testing.T) {
-	log, err := OpenDNSQueryLog(filepath.Join(t.TempDir(), "dns-queries.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer log.Close()
-	base := time.Date(2026, 5, 27, 10, 0, 0, 0, time.UTC)
-	for i := 0; i < 3; i++ {
-		if err := log.Record(context.Background(), DNSQuery{Timestamp: base.Add(time.Duration(i) * time.Second), ClientAddress: "192.168.1.10", QuestionName: "a.example.com.", QuestionType: "A", ResponseCode: "NOERROR"}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	// Request more than DNSQueryFilterLimitMax; should clamp without erroring.
-	rows, err := log.List(context.Background(), DNSQueryFilter{Since: base.Add(-time.Minute), Limit: DNSQueryFilterLimitMax + 5000})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(rows) != 3 {
-		t.Fatalf("rows = %d", len(rows))
-	}
-}
-
 func TestDNSQueryLogStats(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "dns-queries.db")
 	log, err := OpenDNSQueryLog(path)

@@ -95,7 +95,6 @@ type Store interface {
 type eventedStore struct {
 	*routerstate.SQLiteStore
 	Bus                   *bus.Bus
-	Router                *api.Router
 	statusHistoryRequired bool
 }
 
@@ -155,13 +154,7 @@ func (s eventedStore) saveStatus(apiVersion, kind, name string, updates map[stri
 // Only declaration-generation changes recalculate history requirements.
 // Effective controller routers may temporarily omit rules due to when/HA.
 func (s eventedStore) withDeclaredRouter(router *api.Router) eventedStore {
-	s.Router = router
 	s.statusHistoryRequired = statusEventHistoryRequired(router)
-	return s
-}
-
-func (s eventedStore) withRouter(router *api.Router) eventedStore {
-	s.Router = router
 	return s
 }
 
@@ -845,12 +838,10 @@ type Options struct {
 	DryRunServiceUnit       bool
 	DryRunLogRetention      bool
 	DryRunNTP               bool
-	FirewallDisabled        bool
 	DnsmasqCommand          string
 	DnsmasqConfig           string
 	DnsmasqPID              string
 	DnsmasqPort             int
-	DnsmasqListen           []string
 	NftablesPath            string
 	FirewallPath            string
 	PathMTUPath             string
@@ -860,7 +851,6 @@ type Options struct {
 	BGPControlSocketPath    string
 	BGPStatePath            string
 	ConntrackInterval       time.Duration
-	Logger                  *slog.Logger
 	ControllerObserver      framework.Observer
 	EnabledControllers      []string
 	PeerGroupSyncClient     *mobilitycontroller.PeerGroupSyncClient
@@ -873,13 +863,12 @@ func ntpControllersForOptions(router *api.Router, eventBus *bus.Bus, store Store
 }
 
 type Runner struct {
-	Router              *api.Router
-	Bus                 *bus.Bus
-	Store               *routerstate.SQLiteStore
-	Opts                Options
-	HADecision          *ha.Decision
-	CancelServe         context.CancelFunc
-	ARPObserverCommands arpObserverCommandPusher
+	Router      *api.Router
+	Bus         *bus.Bus
+	Store       *routerstate.SQLiteStore
+	Opts        Options
+	HADecision  *ha.Decision
+	CancelServe context.CancelFunc
 
 	arpObserverMu          sync.Mutex
 	daemonSourcesStarted   map[string]*arpDaemonSource
@@ -894,7 +883,6 @@ type Runner struct {
 	runtimeStop            chan struct{}
 	runtimeFenced          bool
 	runtimeCancelRequested bool
-	reloadCancelGrace      time.Duration
 	startedMu              sync.Mutex
 	processStartedAt       time.Time
 }
@@ -916,12 +904,6 @@ type arpObserverSync struct {
 type arpDaemonSource struct {
 	socket string
 	cancel context.CancelFunc
-}
-
-type arpObserverCommandPusher interface {
-	Status(context.Context, string) (daemonapi.DaemonStatus, error)
-	SetIgnoredSenderMACs(context.Context, string, []string) error
-	ProbeTarget(context.Context, string, string) error
 }
 
 func (r *Runner) effectiveRouter(store eventedStore) *api.Router {
@@ -1189,10 +1171,7 @@ func (r *Runner) Start(ctx context.Context) error {
 	if r.currentRouter() == nil || r.Bus == nil || r.Store == nil {
 		return fmt.Errorf("router, bus, and store are required")
 	}
-	logger := r.Opts.Logger
-	if logger == nil {
-		logger = slog.Default()
-	}
+	logger := slog.Default()
 	store := (eventedStore{SQLiteStore: r.Store, Bus: r.Bus}).withDeclaredRouter(r.currentRouter())
 	if arpSpecs, err := r.mobilityARPObserverDaemonSpecsWithError(); err != nil {
 		logger.Warn("read ARP observer configuration", "error", err)
@@ -1462,10 +1441,7 @@ func (r *Runner) ReconcileOnce(ctx context.Context) error {
 	if r.currentRouter() == nil || r.Bus == nil || r.Store == nil {
 		return fmt.Errorf("router, bus, and store are required")
 	}
-	logger := r.Opts.Logger
-	if logger == nil {
-		logger = slog.Default()
-	}
+	logger := slog.Default()
 	store := (eventedStore{SQLiteStore: r.Store, Bus: r.Bus}).withDeclaredRouter(r.currentRouter())
 	decision, closeLease, err := r.oneShotHADecision(ctx, store)
 	if err != nil {
@@ -1542,20 +1518,20 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 	logRetention := LogRetentionController{StatePath: r.Store.DatabasePath(), Router: r.currentRouter(), Bus: r.Bus, Store: store, DryRun: opts.DryRunLogRetention}
 	ntpClient, ntpServer := ntpControllersForOptions(r.currentRouter(), r.Bus, store, opts)
 	info := DHCPv6InformationController{Router: r.currentRouter(), Bus: r.Bus, Store: store, DaemonSockets: opts.DaemonSockets}
-	link := LinkController{Router: r.currentRouter(), DeclaredRouter: r.currentRouter(), Store: store, Logger: logger, DryRun: opts.DryRunAddress}
+	link := LinkController{Router: r.currentRouter(), DeclaredRouter: r.currentRouter(), Store: store, DryRun: opts.DryRunAddress}
 	tunnel := TunnelInterfaceController{Router: r.currentRouter(), Bus: r.Bus, Store: store, DryRun: opts.DryRunRoute, Logger: logger}
-	wireGuard := WireGuardController{Router: r.currentRouter(), Bus: r.Bus, Store: store, DryRun: opts.DryRunRoute, Logger: logger}
-	ipv4Static := IPv4StaticAddressController{Router: r.currentRouter(), DeclaredRouter: r.currentRouter(), WhenRouter: r.currentRouter(), Bus: r.Bus, Store: store, DryRun: opts.DryRunAddress, Logger: logger}
+	wireGuard := WireGuardController{Router: r.currentRouter(), Bus: r.Bus, Store: store, DryRun: opts.DryRunRoute}
+	ipv4Static := IPv4StaticAddressController{Router: r.currentRouter(), WhenRouter: r.currentRouter(), Bus: r.Bus, Store: store, DryRun: opts.DryRunAddress, Logger: logger}
 	// Static cleanup reads DHCP lease status, which is saved after kernel changes.
 	var ipv4AddressMu sync.Mutex
 	lan := LANAddressController{Router: r.currentRouter(), DeclaredRouter: r.currentRouter(), Bus: r.Bus, Store: store, DryRun: opts.DryRunAddress, Logger: logger}
 	dslite := DSLiteTunnelController{Router: r.currentRouter(), DeclaredRouter: r.currentRouter(), Bus: r.Bus, Store: store, DryRun: opts.DryRunDSLite, ResolverPort: opts.DnsmasqPort}
-	route := IPv4RouteController{Router: r.currentRouter(), Bus: r.Bus, Store: store, DryRun: opts.DryRunRoute, Logger: logger}
+	route := IPv4RouteController{Router: r.currentRouter(), Bus: r.Bus, Store: store, DryRun: opts.DryRunRoute}
 	hybridRoute := HybridRouteController{Router: r.currentRouter(), EffectiveRouter: r.currentRouter(), Store: store}
 	samController := SAMController{Router: r.currentRouter(), DryRun: opts.DryRunRoute}
 	policyRoute := IPv4PolicyRouteController{Router: r.currentRouter(), DeclaredRouter: r.currentRouter(), Bus: r.Bus, Store: store, DryRun: opts.DryRunRoute, ForceApply: !startAuxiliary, NftCommand: opts.NftCommand, Logger: logger}
 	pathMTU := PathMTUController{Router: r.currentRouter(), OS: platform.CurrentOS(), Bus: r.Bus, Store: store, DryRun: opts.DryRunRoute, NftCommand: opts.NftCommand, Path: opts.PathMTUPath, ForceFragmentPath: opts.ForceFragmentPath}
-	dhcpv6 := DHCPv6ServerController{Router: r.currentRouter(), Bus: r.Bus, Store: store, DryRun: opts.DryRunDHCPv6, Command: opts.DnsmasqCommand, ConfigPath: opts.DnsmasqConfig, PIDFile: opts.DnsmasqPID, Port: opts.DnsmasqPort, ListenAddresses: opts.DnsmasqListen}
+	dhcpv6 := DHCPv6ServerController{Router: r.currentRouter(), Bus: r.Bus, Store: store, DryRun: opts.DryRunDHCPv6, Command: opts.DnsmasqCommand, ConfigPath: opts.DnsmasqConfig, PIDFile: opts.DnsmasqPID}
 	dhcp4Client := dhcpv4client.Controller{Router: r.currentRouter(), Bus: r.Bus, Store: store, DaemonSockets: opts.DaemonSockets, DryRun: opts.DryRunDHCPv4Client, Logger: logger}
 	pppoeSession := pppoesession.Controller{Bus: r.Bus, Store: store, DaemonSockets: opts.DaemonSockets, DryRun: opts.DryRunPPPoESession}
 	defaults, features := platform.Current()
@@ -1573,16 +1549,11 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 	if strings.TrimSpace(opts.BGPControlSocketPath) != "" {
 		bgpDaemon.ControlSocketPath = strings.TrimSpace(opts.BGPControlSocketPath)
 	}
-	if strings.TrimSpace(opts.BGPStatePath) != "" {
-		bgpDaemon.StatePath = strings.TrimSpace(opts.BGPStatePath)
-	}
 	eventSubscription := eventsubscriptioncontroller.Controller{
-		Router:     r.currentRouter(),
-		Bus:        r.Bus,
-		Store:      store,
-		DryRun:     opts.DryRunEventSubscription,
-		RuntimeDir: defaults.RuntimeDir,
-		StateDir:   defaults.StateDir,
+		Router: r.currentRouter(),
+		Bus:    r.Bus,
+		Store:  store,
+		DryRun: opts.DryRunEventSubscription,
 	}
 
 	mobilityData := mobilityStore{eventedStore: store}
@@ -1618,7 +1589,6 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 	}
 	mobilityShard := mobilitycontroller.ShardController{
 		Router: r.currentRouter(),
-		Bus:    r.Bus,
 		Store:  mobilityData,
 	}
 
@@ -1629,20 +1599,20 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 		DryRun: opts.DryRunProviderAction,
 		Logger: logger,
 	}
-	daemonStatusSync := DaemonStatusController{Router: r.currentRouter(), Bus: r.Bus, Store: store, DaemonSockets: opts.DaemonSockets, Logger: logger}
+	daemonStatusSync := DaemonStatusController{Router: r.currentRouter(), Store: store, DaemonSockets: opts.DaemonSockets, Logger: logger}
 	wan := egressroute.Controller{Router: r.currentRouter(), Bus: r.Bus, Store: store}
 	durableEvents := r.Store
 	rules := eventrule.Controller{Router: r.currentRouter(), Bus: r.Bus, Store: store, Events: durableEvents, Logger: logger, MutationGate: opts.MutationGate}
 	derivedEvents := derived.Controller{Router: r.currentRouter(), Bus: r.Bus, Store: store, Logger: logger}
 	observabilityPipeline := observabilitypipeline.Controller{Router: r.currentRouter(), Bus: r.Bus, Store: store, Events: durableEvents}
 	nat := nat44.Controller{Router: r.currentRouter(), Bus: r.Bus, Store: store, DryRun: opts.DryRunNAT, IngressLive: !opts.DryRunIngress, NftablesPath: opts.NftablesPath, NftCommand: opts.NftCommand}
-	ingressService := ingressservicecontroller.Controller{Router: r.currentRouter(), Bus: r.Bus, Store: store, DryRun: opts.DryRunIngress, Resolver: ingressServiceDNSResolver(r.currentRouter(), store), Logger: logger}
+	ingressService := ingressservicecontroller.Controller{Router: r.currentRouter(), Store: store, DryRun: opts.DryRunIngress, Resolver: ingressServiceDNSResolver(r.currentRouter(), store)}
 	bfd := bfdcontroller.Controller{Router: r.currentRouter(), Store: store, DryRun: opts.DryRunBGP, RuntimeDir: defaults.RuntimeDir}
 	bgp := bgpcontroller.Controller{Router: r.currentRouter(), Bus: r.Bus, Store: store, DryRun: opts.DryRunBGP, Logger: logger, Daemon: bgpDaemon, MutationGate: opts.MutationGate}
-	vrrp := vrrpcontroller.Controller{Router: r.currentRouter(), Bus: r.Bus, Store: store, DryRun: opts.DryRunVRRP, Logger: logger}
+	vrrp := vrrpcontroller.Controller{Router: r.currentRouter(), Store: store, DryRun: opts.DryRunVRRP, Logger: logger}
 	ipAddressSet := IPAddressSetController{Router: r.currentRouter(), Store: store, DryRunNAT: opts.DryRunNAT, DryRunRoute: opts.DryRunRoute, DryRunFirewall: opts.DryRunFirewall, NftCommand: opts.NftCommand, RuntimeDir: defaults.RuntimeDir}
 	firewall := firewallcontroller.Controller{Router: r.currentRouter(), Bus: r.Bus, Store: store, DryRun: opts.DryRunFirewall, ForceApply: !startAuxiliary, NftablesPath: stringutil.FirstNonEmpty(opts.FirewallPath, "/run/routerd/firewall.nft"), NftCommand: opts.NftCommand}
-	conntrackObs := conntrackobserver.Controller{Router: r.currentRouter(), Bus: r.Bus, Store: store, Paths: conntrack.DefaultPaths(), Interval: opts.ConntrackInterval, Logger: logger}
+	conntrackObs := conntrackobserver.Controller{Router: r.currentRouter(), Bus: r.Bus, Store: store, Interval: opts.ConntrackInterval, Logger: logger}
 	if features.HasPF && !features.HasIproute2 {
 		conntrackObs.SnapshotSource = "pf"
 		conntrackObs.Snapshot = func() (conntrack.Snapshot, error) {
@@ -1697,7 +1667,6 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 		framework.FuncController{ControllerName: "daemon-status", Every: 5 * time.Second, Subs: []bus.Subscription{{Topics: []string{"routerd.dhcpv6.client.**", "routerd.dhcpv4.client.**", "routerd.healthcheck.**", "routerd.pppoe.client.**", "routerd.mobility.arp.**", "routerd.mobility.pve-svnet.**"}}}, ReconcileFunc: func(ctx context.Context, event daemonapi.DaemonEvent) error {
 			current := daemonStatusSync
 			current.Router = r.currentRouter()
-			current.Store = store.withRouter(current.Router)
 			if event.Type == "routerd.controller.bootstrap" {
 				return current.Reconcile(ctx)
 			}
@@ -1705,7 +1674,6 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 		}, PeriodicFunc: func(ctx context.Context) (bool, error) {
 			current := daemonStatusSync
 			current.Router = r.currentRouter()
-			current.Store = store.withRouter(current.Router)
 			return didWorkError(current.Reconcile(ctx))
 		}},
 		framework.FuncController{ControllerName: "dhcp-lease-sync", Every: 30 * time.Second, Subs: statusSubscriptionsWithWhen(r.currentRouter(), []string{"DHCPv4ServerLeaseSync", "DHCPv6ServerLeaseSync", "DHCPv6PrefixDelegationLeaseSync"}, "DHCPv4ServerLeaseSync", "DHCPv6ServerLeaseSync", "DHCPv6PrefixDelegationLeaseSync", "VirtualAddress", "RouterdCluster"), PeriodicFunc: func(ctx context.Context) (bool, error) {
@@ -1739,7 +1707,6 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 		framework.FuncController{ControllerName: "network-adoption", Every: 5 * time.Minute, Subs: statusSubscriptions("Interface"), PeriodicFunc: func(ctx context.Context) (bool, error) {
 			current := adoption
 			current.Router = r.currentRouter()
-			current.Store = store.withRouter(current.Router)
 			return didWorkError(current.Reconcile(ctx))
 		}},
 		framework.FuncController{ControllerName: "sysctl", Every: 5 * time.Minute, Subs: []bus.Subscription{{Topics: []string{"routerd.controller.bootstrap", "routerd.system.network_adoption.applied"}}}, PeriodicFunc: didWorkPeriodic(sysctl.Reconcile)},
@@ -1752,7 +1719,6 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 			}
 			current := bridge
 			current.Router = effective
-			current.Store = store.withRouter(effective)
 			return didWorkError(current.Reconcile(ctx))
 		}},
 		framework.FuncController{ControllerName: "vxlan-tunnel", Every: 30 * time.Second, Subs: withDynamicConfigPartSubscriptions(statusSubscriptionsWithWhen(r.currentRouter(), []string{"VXLANTunnel"}, "Bridge", "WireGuardInterface")), NextAfter: vxlanTunnel.NextExpiryAfter, PeriodicFunc: func(ctx context.Context) (bool, error) {
@@ -1763,7 +1729,6 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 			current := vxlanTunnel
 			current.Router = effective
 			current.DeclaredRouter = r.currentRouter()
-			current.Store = store.withRouter(effective)
 			return didWorkError(current.Reconcile(ctx))
 		}},
 		framework.FuncController{ControllerName: "service-unit", Every: 5 * time.Minute, Subs: serviceUnitStatusSubscriptions(r.currentRouter()), PeriodicFunc: func(ctx context.Context) (bool, error) {
@@ -1801,7 +1766,6 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 			}
 			current := link
 			current.Router = effective
-			current.Store = store.withRouter(effective)
 			return didWorkError(current.Reconcile(ctx))
 		}},
 		framework.FuncController{ControllerName: "sam-enrollment-client", Every: time.Minute, Subs: statusSubscriptions("SAMEnrollmentClient", "SAMEnrollmentClaim"), NextAfter: func() time.Duration {
@@ -1829,7 +1793,6 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 			}
 			current := tunnel
 			current.Router = effective
-			current.Store = store.withRouter(effective)
 			return didWorkError(current.Reconcile(ctx))
 		}},
 		framework.FuncController{ControllerName: "wireguard", Every: 30 * time.Second, Subs: withDynamicConfigPartSubscriptions(statusSubscriptions("WireGuardInterface", "WireGuardPeer", "SAMNodeSet", "SAMPeerGroup", "SAMRRSet", "SAMEnrollmentPolicy", "SAMEnrollmentClaim", "BGPRouter")), PeriodicFunc: func(ctx context.Context) (bool, error) {
@@ -1850,9 +1813,7 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 			}
 			current := ipv4Static
 			current.Router = view.RouteRouter
-			current.DeclaredRouter = view.RouteRouter
 			current.WhenRouter = r.currentRouter()
-			current.Store = store.withRouter(view.RouteRouter)
 			current.MobilityDataplane = view.MobilityDataplane
 			return didWorkError(current.Reconcile(ctx))
 		}},
@@ -1860,7 +1821,6 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 			request := event.Type == "routerd.controller.bootstrap" || becamePhase(event, daemonapi.ResourcePhaseBound)
 			current := info
 			current.Router = r.currentRouter()
-			current.Store = store.withRouter(current.Router)
 			for _, resource := range current.Router.Spec.Resources {
 				if resource.Kind == "DHCPv6PrefixDelegation" {
 					if err := current.reconcile(ctx, resource.Metadata.Name, request); err != nil {
@@ -1909,7 +1869,6 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 			}
 			current := route
 			current.Router = view.RouteRouter
-			current.Store = store.withRouter(view.RouteRouter)
 			current.MobilityDataplane = view.MobilityDataplane
 			return didWorkError(current.reconcile(ctx))
 		}},
@@ -1921,7 +1880,6 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 			current := hybridRoute
 			current.Router = view.EffectiveRouter
 			current.EffectiveRouter = view.RouteRouter
-			current.Store = store.withRouter(view.RouteRouter)
 			current.Lowerings = view.HybridLowerings
 			return didWorkError(current.Reconcile(ctx))
 		}},
@@ -1937,7 +1895,6 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 			// remove a proxy neighbor after its tunnel route is gone.
 			routeTeardown := route
 			routeTeardown.Router = view.RouteRouter
-			routeTeardown.Store = store.withRouter(view.RouteRouter)
 			routeTeardown.MobilityDataplane = view.MobilityDataplane
 			return didWorkError(reconcileSAMAfterRouteTeardown(ctx, routeTeardown, current))
 		}},
@@ -1948,7 +1905,6 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 			}
 			current := pathMTU
 			current.Router = view.EffectiveRouter
-			current.Store = store.withRouter(view.EffectiveRouter)
 			current.LocalCaptureIntents = view.MobilityDataplane.Captures
 			return didWorkError(current.Reconcile(ctx))
 		}},
@@ -1958,7 +1914,6 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 			}
 			current := dhcpv6
 			current.Router = r.currentRouter()
-			current.Store = store.withRouter(current.Router)
 			return didWorkError(current.reconcile(ctx))
 		}},
 		framework.FuncController{ControllerName: "dhcpv4-lease", Every: 10 * time.Second, Subs: []bus.Subscription{{Topics: []string{"routerd.dhcpv4.client.**"}}}, PeriodicFunc: func(ctx context.Context) (bool, error) {
@@ -1966,7 +1921,6 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 			defer ipv4AddressMu.Unlock()
 			current := dhcp4Client
 			current.Router = r.currentRouter()
-			current.Store = store.withRouter(current.Router)
 			return didWorkError(current.ReconcileAll(ctx))
 		}},
 		framework.FuncController{ControllerName: "pppoe-session", Subs: []bus.Subscription{{Topics: []string{"routerd.pppoe.client.**"}}}, ReconcileFunc: func(ctx context.Context, _ daemonapi.DaemonEvent) error {
@@ -2145,18 +2099,16 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 			return didWorkError(current.reconcileClientDaemonUnits(ctx, environment))
 		}},
 	}
-	if !opts.FirewallDisabled {
-		controllers = append(controllers, framework.FuncController{ControllerName: "firewall", Every: 30 * time.Second, Subs: firewallStatusSubscriptions(r.currentRouter()), PeriodicFunc: func(ctx context.Context) (bool, error) {
-			view, err := dynamicViewForReconcile()
-			if err != nil {
-				return false, err
-			}
-			current := firewall
-			current.Router = view.EffectiveRouter
-			current.LocalCaptureIntents = view.MobilityDataplane.Captures
-			return didWorkError(current.Reconcile(ctx))
-		}})
-	}
+	controllers = append(controllers, framework.FuncController{ControllerName: "firewall", Every: 30 * time.Second, Subs: firewallStatusSubscriptions(r.currentRouter()), PeriodicFunc: func(ctx context.Context) (bool, error) {
+		view, err := dynamicViewForReconcile()
+		if err != nil {
+			return false, err
+		}
+		current := firewall
+		current.Router = view.EffectiveRouter
+		current.LocalCaptureIntents = view.MobilityDataplane.Captures
+		return didWorkError(current.Reconcile(ctx))
+	}})
 	controllers = append(controllers, framework.FuncController{ControllerName: "ip-address-set", Every: 30 * time.Second, Subs: append(statusSubscriptionsWithWhen(r.currentRouter(), []string{"IPAddressSet", "LocalServiceRedirect", "FirewallFlowPinhole"}, "IPAddressSet", "LocalServiceRedirect", "FirewallFlowPinhole"), bus.Subscription{Topics: []string{nat44.TableAppliedEvent, firewallcontroller.RulesAppliedEvent}}), PeriodicFunc: func(ctx context.Context) (bool, error) {
 		effective, err := effectiveForReconcile()
 		if err != nil {
@@ -2589,8 +2541,7 @@ func clientSocketReady(socket string) bool {
 }
 
 func (r *Runner) syncARPObserverIgnoredSenderMACs(ctx context.Context, spec mobilityARPObserverDaemonSpec) error {
-	pusher := r.arpObserverCommandPusher()
-	status, err := pusher.Status(ctx, spec.Socket)
+	status, err := daemonapi.ReadStatus(ctx, spec.Socket)
 	if err != nil {
 		return err
 	}
@@ -2603,7 +2554,13 @@ func (r *Runner) syncARPObserverIgnoredSenderMACs(ctx context.Context, spec mobi
 	if configured && equalStringSlices(observed, desired) {
 		return nil
 	}
-	return pusher.SetIgnoredSenderMACs(ctx, spec.Socket, desired)
+	return postARPObserverCommand(ctx, spec.Socket, daemonapi.CommandRequest{
+		TypeMeta: daemonapi.TypeMeta{APIVersion: daemonapi.APIVersion, Kind: daemonapi.KindCommandRequest},
+		Command:  "set-ignored-sender-macs",
+		Attributes: map[string]string{
+			"macAddresses": strings.Join(desired, ","),
+		},
+	})
 }
 
 func (r *Runner) startARPObserverInitialSync(ctx context.Context, spec mobilityARPObserverDaemonSpec, logger *slog.Logger) {
@@ -2681,37 +2638,6 @@ func (r *Runner) clearARPObserverReadyLocked(resourceName string) {
 	}
 }
 
-func (r *Runner) arpObserverCommandPusher() arpObserverCommandPusher {
-	if r != nil && r.ARPObserverCommands != nil {
-		return r.ARPObserverCommands
-	}
-	return socketARPObserverCommandPusher{}
-}
-
-type socketARPObserverCommandPusher struct{}
-
-func (socketARPObserverCommandPusher) Status(ctx context.Context, socketPath string) (daemonapi.DaemonStatus, error) {
-	return daemonapi.ReadStatus(ctx, socketPath)
-}
-
-func (socketARPObserverCommandPusher) SetIgnoredSenderMACs(ctx context.Context, socketPath string, macs []string) error {
-	return postARPObserverCommand(ctx, socketPath, daemonapi.CommandRequest{
-		TypeMeta: daemonapi.TypeMeta{APIVersion: daemonapi.APIVersion, Kind: daemonapi.KindCommandRequest},
-		Command:  "set-ignored-sender-macs",
-		Attributes: map[string]string{
-			"macAddresses": strings.Join(normalizeMACStringList(macs), ","),
-		},
-	})
-}
-
-func (socketARPObserverCommandPusher) ProbeTarget(ctx context.Context, socketPath, target string) error {
-	return postARPObserverCommand(ctx, socketPath, daemonapi.CommandRequest{
-		TypeMeta:   daemonapi.TypeMeta{APIVersion: daemonapi.APIVersion, Kind: daemonapi.KindCommandRequest},
-		Command:    "probe-target",
-		Attributes: map[string]string{"target": strings.TrimSpace(target)},
-	})
-}
-
 func postARPObserverCommand(ctx context.Context, socketPath string, reqBody daemonapi.CommandRequest) error {
 	client := &http.Client{Transport: &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		var dialer net.Dialer
@@ -2775,7 +2701,11 @@ func (r *Runner) probearpObservers(ctx context.Context, poolName, address string
 			// still try other eligible observers and propagate their failures.
 			continue
 		}
-		if err := r.arpObserverCommandPusher().ProbeTarget(ctx, spec.Socket, target); err != nil {
+		if err := postARPObserverCommand(ctx, spec.Socket, daemonapi.CommandRequest{
+			TypeMeta:   daemonapi.TypeMeta{APIVersion: daemonapi.APIVersion, Kind: daemonapi.KindCommandRequest},
+			Command:    "probe-target",
+			Attributes: map[string]string{"target": target},
+		}); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", spec.ResourceName, err))
 		}
 	}
@@ -2850,7 +2780,6 @@ type LinkController struct {
 	Router         *api.Router
 	DeclaredRouter *api.Router
 	Store          Store
-	Logger         *slog.Logger
 	DryRun         bool
 }
 
@@ -2998,7 +2927,6 @@ func interfaceStatusAddresses(ifi *net.Interface) ([]string, []string, []string)
 
 type IPv4StaticAddressController struct {
 	Router            *api.Router
-	DeclaredRouter    *api.Router
 	WhenRouter        *api.Router
 	Bus               *bus.Bus
 	Store             Store
@@ -3009,7 +2937,6 @@ type IPv4StaticAddressController struct {
 
 type DaemonStatusController struct {
 	Router        *api.Router
-	Bus           *bus.Bus
 	Store         Store
 	DaemonSockets map[string]string
 	Logger        *slog.Logger
@@ -4568,14 +4495,14 @@ func routerNeedsDnsmasq(router *api.Router) bool {
 	return false
 }
 
-func writeDnsmasqConfig(router *api.Router, store Store, path, pidFile string, port int, listenAddresses []string) (bool, bool, error) {
+func writeDnsmasqConfig(router *api.Router, store Store, path, pidFile string) (bool, bool, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 		return false, false, err
 	}
 	if err := os.MkdirAll(filepath.Dir(pidFile), 0755); err != nil {
 		return false, false, err
 	}
-	leaseFile, err := dnsmasqLeaseFile(router, path, pidFile)
+	leaseFile, err := dnsmasqLeaseFile(router)
 	if err != nil {
 		return false, false, err
 	}
@@ -4612,7 +4539,7 @@ func writeDnsmasqConfig(router *api.Router, store Store, path, pidFile string, p
 	return true, hostsChanged, os.WriteFile(path, data, 0644)
 }
 
-func dnsmasqLeaseFile(router *api.Router, configPath, pidFile string) (string, error) {
+func dnsmasqLeaseFile(router *api.Router) (string, error) {
 	defaults, _ := platform.Current()
 	return DNSMasqLeaseFile(router, defaults.DnsmasqLeaseFile())
 }

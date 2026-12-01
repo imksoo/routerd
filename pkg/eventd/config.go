@@ -81,18 +81,13 @@ type Config struct {
 // configWire is the on-disk shape with duration fields as strings so operators
 // write human durations ("5m") rather than nanosecond integers.
 type configWire struct {
-	NodeName     string `json:"nodeName"`
-	Group        string `json:"group"`
-	Listen       Listen `json:"listen"`
-	SecretFile   string `json:"secretFile"`
-	ReplayWindow string `json:"replayWindow,omitempty"`
-	Peers        []struct {
-		NodeName        string   `json:"nodeName"`
-		Endpoint        string   `json:"endpoint"`
-		Types           []string `json:"types,omitempty"`
-		SubjectPrefixes []string `json:"subjectPrefixes,omitempty"`
-	} `json:"peers,omitempty"`
-	Retention struct {
+	NodeName     string       `json:"nodeName"`
+	Group        string       `json:"group"`
+	Listen       Listen       `json:"listen"`
+	SecretFile   string       `json:"secretFile"`
+	ReplayWindow string       `json:"replayWindow,omitempty"`
+	Peers        []PeerConfig `json:"peers,omitempty"`
+	Retention    struct {
 		MaxEvents int    `json:"maxEvents,omitempty"`
 		MaxAge    string `json:"maxAge,omitempty"`
 	} `json:"retention,omitempty"`
@@ -121,9 +116,9 @@ func parseDuration(field, value string) (time.Duration, error) {
 // DecodeConfig parses the JSON config bytes into a Config, converting the
 // string duration fields. It does NOT apply defaults or validate (call
 // ApplyDefaults / Validate).
-func DecodeConfig(unmarshal func(any) error) (Config, error) {
+func DecodeConfig(data []byte) (Config, error) {
 	var w configWire
-	if err := unmarshal(&w); err != nil {
+	if err := json.Unmarshal(data, &w); err != nil {
 		return Config{}, err
 	}
 	cfg := Config{
@@ -131,6 +126,7 @@ func DecodeConfig(unmarshal func(any) error) (Config, error) {
 		Group:      w.Group,
 		Listen:     w.Listen,
 		SecretFile: w.SecretFile,
+		Peers:      w.Peers,
 		StatePath:  w.StatePath,
 	}
 	var err error
@@ -154,14 +150,6 @@ func DecodeConfig(unmarshal func(any) error) (Config, error) {
 		return Config{}, err
 	}
 	cfg.PushRetry.MaxAttempts = w.PushRetry.MaxAttempts
-	for _, p := range w.Peers {
-		cfg.Peers = append(cfg.Peers, PeerConfig{
-			NodeName:        p.NodeName,
-			Endpoint:        p.Endpoint,
-			Types:           p.Types,
-			SubjectPrefixes: p.SubjectPrefixes,
-		})
-	}
 	return cfg, nil
 }
 
@@ -183,6 +171,7 @@ func MarshalConfigJSON(c Config) ([]byte, error) {
 		Group:         c.Group,
 		Listen:        c.Listen,
 		SecretFile:    c.SecretFile,
+		Peers:         c.Peers,
 		ReplayWindow:  marshalDuration(c.ReplayWindow),
 		PruneInterval: marshalDuration(c.PruneInterval),
 		PushInterval:  marshalDuration(c.PushInterval),
@@ -193,19 +182,6 @@ func MarshalConfigJSON(c Config) ([]byte, error) {
 	w.PushRetry.MaxAttempts = c.PushRetry.MaxAttempts
 	w.PushRetry.BaseBackoff = marshalDuration(c.PushRetry.BaseBackoff)
 	w.PushRetry.MaxBackoff = marshalDuration(c.PushRetry.MaxBackoff)
-	for _, p := range c.Peers {
-		w.Peers = append(w.Peers, struct {
-			NodeName        string   `json:"nodeName"`
-			Endpoint        string   `json:"endpoint"`
-			Types           []string `json:"types,omitempty"`
-			SubjectPrefixes []string `json:"subjectPrefixes,omitempty"`
-		}{
-			NodeName:        p.NodeName,
-			Endpoint:        p.Endpoint,
-			Types:           p.Types,
-			SubjectPrefixes: p.SubjectPrefixes,
-		})
-	}
 	return json.MarshalIndent(w, "", "  ")
 }
 
@@ -216,7 +192,7 @@ func LoadConfig(path string) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	cfg, err := DecodeConfig(func(v any) error { return json.Unmarshal(data, v) })
+	cfg, err := DecodeConfig(data)
 	if err != nil {
 		return Config{}, err
 	}

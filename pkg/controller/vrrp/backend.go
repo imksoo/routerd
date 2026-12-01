@@ -273,7 +273,7 @@ func reconcileGracefulActivations(ctx context.Context, c *Controller, aliases ma
 		previous := c.Store.ObjectStatus(api.NetAPIVersion, resource.Kind, resource.Metadata.Name)
 		startedAt := gracefulActivationStartedAt(previous, time.Now().UTC())
 		status.StartedAt = startedAt
-		ready := resourcequery.ResourceWhenPresent(gate.ReadyWhen) && resourcequery.ResourceWhenMatches(gate.ReadyWhen, newVRRPWhenStore(c.Store))
+		ready := resourcequery.ResourceWhenPresent(gate.ReadyWhen) && resourcequery.ResourceWhenMatches(gate.ReadyWhen, c.Store)
 		// Readiness gates admission, not continued ownership. Withdrawing a
 		// published VIP while keepalived remains MASTER prevents HA takeover
 		// and breaks even traffic with a usable alternative egress path.
@@ -282,7 +282,7 @@ func reconcileGracefulActivations(ctx context.Context, c *Controller, aliases ma
 			status.State = "Ready"
 			if !ready {
 				status.Reason = "ReadinessDegraded"
-				status.WaitingFor = gracefulActivationWaitingFor(gate.ReadyWhen, newVRRPWhenStore(c.Store))
+				status.WaitingFor = gracefulActivationWaitingFor(gate.ReadyWhen, c.Store)
 			}
 			statuses[resource.Metadata.Name] = status
 			continue
@@ -298,7 +298,7 @@ func reconcileGracefulActivations(ctx context.Context, c *Controller, aliases ma
 				status.VIPAdvertised = false
 			}
 			status.State = "Preparing"
-			status.WaitingFor = gracefulActivationWaitingFor(gate.ReadyWhen, newVRRPWhenStore(c.Store))
+			status.WaitingFor = gracefulActivationWaitingFor(gate.ReadyWhen, c.Store)
 			if time.Now().UTC().Sub(startedAt) >= timeout {
 				status.State = "Failed"
 				status.Reason = "ReadinessTimeout"
@@ -581,14 +581,6 @@ func observeCARPRoles(ctx context.Context, c *Controller, config render.CARPConf
 		roles[iface.Name] = carpRoleForVHID(string(out), iface.VirtualHostID)
 	}
 	return roles
-}
-
-func writeFileIfChanged(path string, data []byte, mode os.FileMode) (bool, error) {
-	changed, err := fileContentChanged(path, data)
-	if err != nil || !changed {
-		return changed, err
-	}
-	return true, writeFile(path, data, mode)
 }
 
 func fileContentChanged(path string, data []byte) (bool, error) {

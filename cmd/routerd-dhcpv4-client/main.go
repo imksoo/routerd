@@ -146,7 +146,6 @@ func daemonCommand(args []string) error {
 	if err != nil {
 		return err
 	}
-	d.telemetry = telemetry
 	d.leaseGauge, _ = telemetry.Meter.Int64Gauge("routerd.dhcpv4.client.lease.state")
 	d.renewCounter, _ = telemetry.Meter.Int64Counter("routerd.dhcpv4.client.renew")
 	return d.Run(context.Background())
@@ -166,7 +165,6 @@ type dhcpv4Daemon struct {
 	nextCursor uint64
 	nextRenew  time.Time
 
-	telemetry    *routerotel.Runtime
 	leaseGauge   metric.Int64Gauge
 	renewCounter metric.Int64Counter
 }
@@ -258,7 +256,7 @@ func (d *dhcpv4Daemon) acquire(ctx context.Context) error {
 	d.state = dhcpv4client.StateDiscovering
 	d.xid = dhcpv4client.NewXID()
 	d.mu.Unlock()
-	if err := d.send(ctx, dhcpv4client.MessageDiscover, dhcpv4client.Message{}); err != nil {
+	if err := d.send(dhcpv4client.MessageDiscover, dhcpv4client.Message{}); err != nil {
 		return err
 	}
 	d.publish("routerd.dhcpv4.client.discover.sent", daemonapi.SeverityInfo, "DiscoverSent", "sent DHCPv4 Discover", nil)
@@ -276,7 +274,7 @@ func (d *dhcpv4Daemon) acquire(ctx context.Context) error {
 		n, _, err := d.conn.ReadFromUDP(buf)
 		if err != nil {
 			if timeoutError(err) {
-				if err := d.send(ctx, retryType, offer); err != nil {
+				if err := d.send(retryType, offer); err != nil {
 					return err
 				}
 				continue
@@ -294,7 +292,7 @@ func (d *dhcpv4Daemon) acquire(ctx context.Context) error {
 			d.mu.Lock()
 			d.state = dhcpv4client.StateRequesting
 			d.mu.Unlock()
-			if err := d.send(ctx, dhcpv4client.MessageRequest, msg); err != nil {
+			if err := d.send(dhcpv4client.MessageRequest, msg); err != nil {
 				return err
 			}
 			d.publish("routerd.dhcpv4.client.request.sent", daemonapi.SeverityInfo, "RequestSent", "sent DHCPv4 Request", nil)
@@ -334,7 +332,7 @@ func (d *dhcpv4Daemon) renew(ctx context.Context) error {
 	if d.renewCounter != nil {
 		d.renewCounter.Add(ctx, 1, metric.WithAttributes(attribute.String("routerd.resource.name", d.opts.resource)))
 	}
-	if err := d.send(ctx, dhcpv4client.MessageRequest, dhcpv4client.Message{}); err != nil {
+	if err := d.send(dhcpv4client.MessageRequest, dhcpv4client.Message{}); err != nil {
 		return err
 	}
 	d.publish("routerd.dhcpv4.client.renew.sent", daemonapi.SeverityInfo, "RenewSent", "sent DHCPv4 Renew", nil)
@@ -401,7 +399,7 @@ func (d *dhcpv4Daemon) bind(_ context.Context, msg dhcpv4client.Message) error {
 	return nil
 }
 
-func (d *dhcpv4Daemon) send(ctx context.Context, msgType byte, reply dhcpv4client.Message) error {
+func (d *dhcpv4Daemon) send(msgType byte, reply dhcpv4client.Message) error {
 	opts := dhcpv4client.RequestOptions(d.config(), reply)
 	d.mu.Lock()
 	state, address, server, xid := d.state, d.lease.Address, d.lease.ServerID, d.xid
@@ -423,7 +421,7 @@ func (d *dhcpv4Daemon) send(ctx context.Context, msgType byte, reply dhcpv4clien
 }
 
 func (d *dhcpv4Daemon) config() dhcpv4client.Config {
-	return dhcpv4client.Config{Resource: d.opts.resource, Interface: d.opts.ifname, HardwareAddr: d.ifi.HardwareAddr, Hostname: d.opts.hostname, RequestedAddress: d.opts.requestedAddress, ClassID: d.opts.classID, ClientID: d.opts.clientID}
+	return dhcpv4client.Config{HardwareAddr: d.ifi.HardwareAddr, Hostname: d.opts.hostname, RequestedAddress: d.opts.requestedAddress, ClassID: d.opts.classID, ClientID: d.opts.clientID}
 }
 
 func (d *dhcpv4Daemon) shouldAcquire() bool {

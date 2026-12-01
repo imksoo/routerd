@@ -22,9 +22,5 @@ spec:
         sources:
         - DHCPv4Server/lan-dhcpv4
         - DHCPv6Server/lan-dhcpv6
-        hostnameSuffix: lab.example
-        ddns: true
         ttl: 60
         leaseFile: /var/lib/routerd/dnsmasq/dnsmasq.leases
-      reverseZones:
-      - name: 160.168.192.in-addr.arpa

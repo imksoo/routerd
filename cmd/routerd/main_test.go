@@ -616,14 +616,14 @@ func TestFilterRouterByWhenFiltersDHCPv6Information(t *testing.T) {
 		},
 	}}}
 
-	filtered := filterRouterByWhen(router, routerstate.New())
+	filtered := filterRouterByWhen(router, routerstate.NewJSON())
 	if len(filtered.Spec.Resources) != 0 {
 		t.Fatalf("resources = %+v, want none", filtered.Spec.Resources)
 	}
 }
 
 func TestFilterEgressRoutePolicyCandidatesByWhen(t *testing.T) {
-	store := routerstate.New()
+	store := routerstate.NewJSON()
 	store.Set("wan.ipv6.mode", "address-only", "test")
 	router := &api.Router{Spec: api.RouterSpec{Resources: []api.Resource{
 		{TypeMeta: api.TypeMeta{Kind: "EgressRoutePolicy"}, Metadata: api.ObjectMeta{Name: "default-v4"}, Spec: api.EgressRoutePolicySpec{Candidates: []api.EgressRoutePolicyCandidate{
@@ -658,7 +658,7 @@ func TestFilterRouterByWhenPreservesImplicitBFDRef(t *testing.T) {
 		},
 	}}}
 
-	filtered := filterRouterByWhen(router, routerstate.New())
+	filtered := filterRouterByWhen(router, routerstate.NewJSON())
 	if len(filtered.Spec.Resources) != 1 {
 		t.Fatalf("resources = %d, want only BGPPeer", len(filtered.Spec.Resources))
 	}

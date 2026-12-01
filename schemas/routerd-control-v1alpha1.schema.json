@@ -1552,31 +1552,6 @@
                     },
                     "type": "array"
                   },
-                  "conditions": {
-                    "items": {
-                      "additionalProperties": false,
-                      "properties": {
-                        "message": {
-                          "type": "string"
-                        },
-                        "reason": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "string"
-                        },
-                        "type": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "type",
-                        "status"
-                      ],
-                      "type": "object"
-                    },
-                    "type": "array"
-                  },
                   "id": {
                     "type": "string"
                   },
@@ -1675,12 +1650,6 @@
         "apiVersion": {
           "type": "string"
         },
-        "artifacts": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
         "deleted": {
           "items": {
             "type": "string"
@@ -1727,31 +1696,6 @@
                         "kind",
                         "name",
                         "action"
-                      ],
-                      "type": "object"
-                    },
-                    "type": "array"
-                  },
-                  "conditions": {
-                    "items": {
-                      "additionalProperties": false,
-                      "properties": {
-                        "message": {
-                          "type": "string"
-                        },
-                        "reason": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "string"
-                        },
-                        "type": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "type",
-                        "status"
                       ],
                       "type": "object"
                     },
@@ -2119,89 +2063,6 @@
         "metadata",
         "claimDigest",
         "rrSet"
-      ],
-      "type": "object"
-    },
-    {
-      "additionalProperties": false,
-      "properties": {
-        "apiVersion": {
-          "type": "string"
-        },
-        "clientID": {
-          "type": "string"
-        },
-        "env": {
-          "additionalProperties": {
-            "type": "string"
-          },
-          "type": "object"
-        },
-        "iaid": {
-          "type": "string"
-        },
-        "kind": {
-          "type": "string"
-        },
-        "pltime": {
-          "type": "string"
-        },
-        "prefix": {
-          "type": "string"
-        },
-        "reason": {
-          "type": "string"
-        },
-        "resource": {
-          "type": "string"
-        },
-        "serverID": {
-          "type": "string"
-        },
-        "sourceLL": {
-          "type": "string"
-        },
-        "sourceMAC": {
-          "type": "string"
-        },
-        "t1": {
-          "type": "string"
-        },
-        "t2": {
-          "type": "string"
-        },
-        "vltime": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "apiVersion",
-        "kind",
-        "resource"
-      ],
-      "type": "object"
-    },
-    {
-      "additionalProperties": false,
-      "properties": {
-        "accepted": {
-          "type": "boolean"
-        },
-        "apiVersion": {
-          "type": "string"
-        },
-        "kind": {
-          "type": "string"
-        },
-        "resource": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "apiVersion",
-        "kind",
-        "accepted",
-        "resource"
       ],
       "type": "object"
     },

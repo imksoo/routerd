@@ -10,10 +10,6 @@ import (
 	"time"
 )
 
-func bindSocketToDevice(_ int, _ string) error {
-	return fmt.Errorf("routerd-dhcpv4-client requires Linux SO_BINDTODEVICE; use the platform DHCPv4 path on this OS")
-}
-
 func listenDHCPv4(_ string) (dhcpv4PacketConn, error) {
 	return nil, fmt.Errorf("routerd-dhcpv4-client is not implemented on this OS")
 }

@@ -30,7 +30,6 @@ type zoneData struct {
 	DNSSEC       api.DNSZoneDNSSECSpec
 	Records      map[string]zoneRecord
 	PTR          map[string]string
-	ReverseZone  map[string]bool
 }
 
 type zoneRecord struct {
@@ -61,7 +60,6 @@ const (
 
 type dhcpLeaseEvent struct {
 	Action   string `json:"action"`
-	MAC      string `json:"mac,omitempty"`
 	IP       string `json:"ip"`
 	Hostname string `json:"hostname,omitempty"`
 }
@@ -83,10 +81,6 @@ func newZoneTable(zones []dnsresolver.RuntimeZone) *zoneTable {
 			DNSSEC:       spec.DNSSEC,
 			Records:      map[string]zoneRecord{},
 			PTR:          map[string]string{},
-			ReverseZone:  map[string]bool{},
-		}
-		for _, reverse := range spec.ReverseZones {
-			zone.ReverseZone[dns.Fqdn(reverse.Name)] = true
 		}
 		for _, record := range spec.Records {
 			zone.addRecord(record.Hostname, record.IPv4, record.IPv6, uint32(record.TTL), zoneRecordSourceStatic)
@@ -456,7 +450,7 @@ func (z *zoneData) loadDnsmasqLeases(path string) {
 		if len(fields) < 4 || fields[3] == "*" {
 			continue
 		}
-		z.addLease(dhcpLeaseEvent{MAC: fields[1], IP: fields[2], Hostname: fields[3]}, zoneRecordSourceActiveLeaseFile)
+		z.addLease(dhcpLeaseEvent{IP: fields[2], Hostname: fields[3]}, zoneRecordSourceActiveLeaseFile)
 	}
 }
 

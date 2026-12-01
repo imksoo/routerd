@@ -4,11 +4,7 @@
 
 package main
 
-import (
-	"context"
-
-	"github.com/imksoo/routerd/pkg/dpi"
-)
+import "github.com/imksoo/routerd/pkg/dpi"
 
 // Keep the optional capability explicit in default FreeBSD builds. Builds made
 // with CGO and the libndpi tag use the native backend instead.
@@ -20,7 +16,7 @@ func (freeBSDUnavailableBackend) Status() backendStatus {
 	return backendStatus{Reason: "libndpi backend is not enabled in this FreeBSD build"}
 }
 
-func (freeBSDUnavailableBackend) Classify(_ context.Context, _ string, req dpi.ClassifyRequest, _ *flowState) (dpi.ClassifyResult, error) {
+func (freeBSDUnavailableBackend) Classify(_ string, req dpi.ClassifyRequest, _ *flowState) (dpi.ClassifyResult, error) {
 	result := metadataOnlyResult(req)
 	result.Engine = "ndpi-agent"
 	result.Source = "ndpi-agent"

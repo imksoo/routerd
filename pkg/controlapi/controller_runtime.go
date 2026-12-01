@@ -8,37 +8,19 @@ import (
 	"time"
 )
 
-// DefaultReconcileErrorHistoryLimit caps the per-controller in-memory error
-// history retained by ControllerRuntimeStore.
-const DefaultReconcileErrorHistoryLimit = 20
+const reconcileErrorHistoryLimit = 20
 
 type ControllerRuntimeStore struct {
-	mu                sync.RWMutex
-	controllers       map[string]ControllerStatus
-	errorHistoryLimit int
+	mu          sync.RWMutex
+	controllers map[string]ControllerStatus
 }
 
 func NewControllerRuntimeStore(base []ControllerStatus) *ControllerRuntimeStore {
 	store := &ControllerRuntimeStore{
-		controllers:       map[string]ControllerStatus{},
-		errorHistoryLimit: DefaultReconcileErrorHistoryLimit,
+		controllers: map[string]ControllerStatus{},
 	}
 	store.SetBase(base)
 	return store
-}
-
-// SetErrorHistoryLimit overrides the per-controller history cap. Values <= 0
-// fall back to DefaultReconcileErrorHistoryLimit.
-func (s *ControllerRuntimeStore) SetErrorHistoryLimit(limit int) {
-	if s == nil {
-		return
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if limit <= 0 {
-		limit = DefaultReconcileErrorHistoryLimit
-	}
-	s.errorHistoryLimit = limit
 }
 
 func (s *ControllerRuntimeStore) SetBase(base []ControllerStatus) {
@@ -165,11 +147,7 @@ func (s *ControllerRuntimeStore) ControllerReconciledWithResource(name, trigger 
 			ResourceName: resource.Name,
 			Error:        err.Error(),
 		}
-		limit := s.errorHistoryLimit
-		if limit <= 0 {
-			limit = DefaultReconcileErrorHistoryLimit
-		}
-		controller.ReconcileErrorHistory = appendReconcileErrorEntry(controller.ReconcileErrorHistory, entry, limit)
+		controller.ReconcileErrorHistory = appendReconcileErrorEntry(controller.ReconcileErrorHistory, entry)
 	} else {
 		if controller.CurrentError || controller.ConsecutiveErrorCount > 0 || controller.LastError != "" {
 			controller.LastErrorClearedAt = ptrTime(now)
@@ -182,14 +160,11 @@ func (s *ControllerRuntimeStore) ControllerReconciledWithResource(name, trigger 
 	s.controllers[name] = controller
 }
 
-func appendReconcileErrorEntry(history []ReconcileErrorEntry, entry ReconcileErrorEntry, limit int) []ReconcileErrorEntry {
-	if limit <= 0 {
-		limit = DefaultReconcileErrorHistoryLimit
-	}
+func appendReconcileErrorEntry(history []ReconcileErrorEntry, entry ReconcileErrorEntry) []ReconcileErrorEntry {
 	history = append(history, entry)
-	if len(history) > limit {
+	if len(history) > reconcileErrorHistoryLimit {
 		// drop oldest entries first
-		excess := len(history) - limit
+		excess := len(history) - reconcileErrorHistoryLimit
 		history = append([]ReconcileErrorEntry(nil), history[excess:]...)
 	}
 	return history

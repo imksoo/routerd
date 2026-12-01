@@ -10,7 +10,7 @@ DNSForwarder.zoneRefs経由で提供するローカルA/AAAAレコードと自�
 
 - DNSForwarderから参照し、正引き・逆引きの問い合わせ名をmatchに含めてください。DNSZoneの宣言だけではDNSポートを開きません。該当ゾーンのVirtualAddress・IngressServiceのhostnameも、各externalDNS指定がなければ取り込みます。
 - 固定ipv4/ipv6と動的ipv4From/ipv6Fromは併用できます。解決した動的値が同じ系統の固定値を上書きし、未解決なら固定値を保持します。必須参照の未解決は記録単位の待ち情報となり、リゾルバー全体は停止しません。optionalの未解決は待ち情報を記録しません。系統違い・不正な解決値はエラーです。
-- dnssec.enabledはローカル応答にADを立てるだけで、RRSIG・DNSKEYの生成や署名検証は行いません。dnssec.mode、dhcpDerived.hostnameSuffix、dhcpDerived.ddns、reverseZonesは現行の応答処理を変えません。署名・DDNS・逆引きゾーン制限として機能すると解釈しないでください。
+- dnssec.enabledはローカル応答にADを立てるだけで、RRSIG・DNSKEYの生成や署名検証は行いません。
 - A/AAAAと自動生成PTRのみを応答します。存在する名前に対象系統がなければNOERROR/NODATA、ゾーン内の未登録名はNXDOMAINです。ワイルドカード名に対応します。同じ静的hostnameの重複はアドレス追加ではなく後のレコードで置換します。
 
 ## 設定構文
@@ -24,8 +24,6 @@ DNSForwarder.zoneRefs経由で提供するローカルA/AAAAレコードと自�
     name: "<name>"
   spec:
     [ dhcpDerived:
-        [ ddns: <boolean> ]
-        [ hostnameSuffix: <string> ]
         [ leaseFile: <string> ]
         [ sources:
             - <string>
@@ -34,7 +32,6 @@ DNSForwarder.zoneRefs経由で提供するローカルA/AAAAレコードと自�
     ]
     [ dnssec:
         [ enabled: <boolean> ]
-        [ mode: ("" | "validate" | "sign") ]
     ]
     [ records:
         -
@@ -53,10 +50,6 @@ DNSForwarder.zoneRefs経由で提供するローカルA/AAAAレコードと自�
           ]
           [ ttl: <integer> ]
     ]
-    [ reverseZones:
-        -
-          name: <string>
-    ]
     [ ttl: <integer> ]
     zone: <string>
 ```
@@ -71,7 +64,6 @@ DNSForwarder.zoneRefs経由で提供するローカルA/AAAAレコードと自�
 | `spec.ttl` | *任意* | integer; minimum=0 | ゾーンの既定TTL秒数で、省略・0は300です。スキーマ上0以上です。TTL省略の静的レコードと自動PTR応答に使います。 |
 | `spec.dnssec` | *任意* | object | ローカル応答のADフラグ設定です。暗号学的な署名・検証は行いません。 |
 | `spec.dnssec.enabled` | *任意* | boolean | 既定falseです。trueは署名を生成せず、ローカルの否定・NODATA応答にもADを立てます。 |
-| `spec.dnssec.mode` | *任意* | string; enum=["", "validate", "sign"] | スキーマは空・validate・signを許し、既定空です。読み込みますが、現行のローカルゾーン応答では使いません。 |
 | `spec.records` | *任意* | array | 静的A/AAAAレコードの一覧で、既定空です。アドレスなしhostnameも検証を通りますがA/AAAA応答を持ちません。 |
 | `spec.records[].hostname` | **条件付き必須** | string | 空白・カンマを含まない名前が必須です。相対名にはzoneを付加し、ゾーン内の完全名はそのままです。ゾーン外名にもzoneを付けるため、別ゾーンの公開にはなりません。ワイルドカードは*.subdomainなどです。 |
 | `spec.records[].ipv4` | *任意* | string | 任意の裸IPv4アドレスで、既定なしです。ipv4Fromと併用でき、未解決時に残る固定値になります。 |
@@ -81,12 +73,8 @@ DNSForwarder.zoneRefs経由で提供するローカルA/AAAAレコードと自�
 | `spec.records[].ttl` | *任意* | integer; minimum=0 | レコードのTTL秒数です。省略・0はゾーンTTLを継承します。スキーマ上0以上で、DHCP由来のTTLには影響しません。 |
 | `spec.dhcpDerived` | *任意* | object | DHCPリースからのレコード生成設定です。有効なゾーンは実行時リースイベントで更新できます。RFC 2136のDDNSではありません。 |
 | `spec.dhcpDerived.sources` | *任意* | array | 既定空ではライブリースイベント・保全ホスト情報の取り込みを無効にします。非空なら有効ですが、現行実装は文字列による送信元選別やDHCPリソース参照検証をしません。受信リースイベントを有効な各ゾーンに渡します。 |
-| `spec.dhcpDerived.hostnameSuffix` | *任意* | string | 任意文字列として読み込み、既定空です。現行リースレコード生成では使わず、末尾補完はzoneを使います。 |
-| `spec.dhcpDerived.ddns` | *任意* | boolean | 既定falseの真偽値として読み込みますが、イベント更新の可否判定にもDNS UPDATE実装にも使いません。 |
 | `spec.dhcpDerived.ttl` | *任意* | integer; minimum=0 | DHCP由来の正引きレコードのTTL秒数です。省略・0はゾーンTTLと独立して60です。PTR応答はゾーンTTLを使います。 |
 | `spec.dhcpDerived.leaseFile` | *任意* | string | ゾーン構築・再読込時に読むdnsmasqリースファイルです。空ならファイル取込なしで、ライブイベントの有効化とは別です。継続監視するファイルではありません。 |
-| `spec.reverseZones` | *任意* | array | 逆引きゾーンの補助情報で、既定空です。現行デーモンは名前を保持してもPTR応答時に参照せず、この一覧によらずレコードからPTRを生成します。 |
-| `spec.reverseZones[].name` | **条件付き必須** | string | 各項目内でスキーマ上必須の文字列です。完全逆引きゾーン名として保持しますが、現行の応答選択には影響しません。 |
 
 実装: [pkg/api/specs.go](https://github.com/imksoo/routerd/blob/main/pkg/api/specs.go) · [pkg/config/validate_dns.go](https://github.com/imksoo/routerd/blob/main/pkg/config/validate_dns.go) · [pkg/config/diagnostics.go](https://github.com/imksoo/routerd/blob/main/pkg/config/diagnostics.go) · [pkg/controller/dnsresolver/controller.go](https://github.com/imksoo/routerd/blob/main/pkg/controller/dnsresolver/controller.go) · [cmd/routerd-dns-resolver/zone.go](https://github.com/imksoo/routerd/blob/main/cmd/routerd-dns-resolver/zone.go)
 

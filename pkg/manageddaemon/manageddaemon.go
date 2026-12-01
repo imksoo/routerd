@@ -9,19 +9,13 @@ import (
 
 type Spec struct {
 	Name              string
-	Binary            string
-	UnitName          string
 	SocketPath        string
 	ControlSocketPath string
-	StatePath         string
 }
 
 func (s Spec) Validate() error {
 	if strings.TrimSpace(s.Name) == "" {
 		return fmt.Errorf("managed daemon name is empty")
-	}
-	if strings.TrimSpace(s.Binary) == "" {
-		return fmt.Errorf("managed daemon %s binary is empty", s.Name)
 	}
 	if strings.TrimSpace(s.SocketPath) == "" {
 		return fmt.Errorf("managed daemon %s socket path is empty", s.Name)

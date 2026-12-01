@@ -44,12 +44,8 @@ dnsmasq 的租约文件在启动时也会重新读取，因此即使重启守护
       sources:
         - DHCPv4Server/lan-dhcpv4
         - DHCPv6Server/lan-dhcpv6
-      hostnameSuffix: lan.example.org
-      ddns: true
       ttl: 60
-      leaseFile: /run/routerd/dnsmasq.leases
-    reverseZones:
-      - name: 2.0.192.in-addr.arpa
+      leaseFile: /var/lib/routerd/dnsmasq/dnsmasq.leases
 ```
 
 应用后，`nas.lan.example.org` 及 `<dhcp-client-name>.lan.example.org` 将解析为本地地址，`192.0.2.x` 的 PTR 查询也会返回对应的名称。
@@ -57,8 +53,8 @@ dnsmasq 的租约文件在启动时也会重新读取，因此即使重启守护
 ## 补充说明
 
 - 请选择您拥有管理权的域，或为内部使用保留的域（如 `example.org`、`home.arpa`）。请勿使用可能与公众 DNS 冲突的 suffix，例如 `.lan`。
-- 启用 DNSSEC（`dnssec.enabled: true`）后，外部的 DNSSEC 验证仍可正常运作。本地区域在设计上不签署。
-- 若有多个内部子网，请为每个子网分别撰写一条 `reverseZones` 条目，以确保双向 PTR 查询均可运作。
+- `dnssec.enabled: true` 只会在本地响应设置 AD bit，不会验证上游 DNSSEC 签名或签署本地区域。
+- PTR 会根据配置的地址与 DHCP 派生地址自动生成，不需要另行列出反向区域。
 
 ## 相关文件
 

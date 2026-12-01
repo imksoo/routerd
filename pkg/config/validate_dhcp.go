@@ -163,26 +163,6 @@ func validateDHCPResource(res api.Resource, targetOS platform.OS) (bool, error) 
 		default:
 			return true, fmt.Errorf("%s spec.server must be dnsmasq, kea, or dhcpd", res.ID())
 		}
-		switch spec.DNS.UpstreamSource {
-		case "", "dhcpv4", "static", "system", "none":
-		default:
-			return true, fmt.Errorf("%s spec.dns.upstreamSource must be dhcpv4, static, system, or none", res.ID())
-		}
-		if spec.DNS.UpstreamSource == "dhcpv4" && spec.DNS.UpstreamInterface == "" {
-			return true, fmt.Errorf("%s spec.dns.upstreamInterface is required when dns.upstreamSource is dhcpv4", res.ID())
-		}
-		if spec.DNS.UpstreamSource == "static" && len(spec.DNS.UpstreamServers) == 0 {
-			return true, fmt.Errorf("%s spec.dns.upstreamServers is required when dns.upstreamSource is static", res.ID())
-		}
-		for _, dns := range spec.DNS.UpstreamServers {
-			addr, err := netip.ParseAddr(dns)
-			if err != nil {
-				return true, fmt.Errorf("%s spec.dns.upstreamServers contains invalid address %q", res.ID(), dns)
-			}
-			if !addr.Is4() && !addr.Is6() {
-				return true, fmt.Errorf("%s spec.dns.upstreamServers contains invalid address %q", res.ID(), dns)
-			}
-		}
 		for i, name := range spec.ListenInterfaces {
 			if name == "" {
 				return true, fmt.Errorf("%s spec.listenInterfaces[%d] must not be empty", res.ID(), i)

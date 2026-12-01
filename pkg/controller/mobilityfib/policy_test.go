@@ -11,7 +11,7 @@ import (
 )
 
 func testSnapshot(verdicts ...dynamicconfig.FIBVerdict) Snapshot {
-	return NewSnapshotFromVerdicts(append([]dynamicconfig.FIBVerdict{testScopeVerdict()}, verdicts...))
+	return NewSnapshotFromVerdictsAndTransit(append([]dynamicconfig.FIBVerdict{testScopeVerdict()}, verdicts...), nil)
 }
 
 func testScopeVerdict() dynamicconfig.FIBVerdict {
@@ -110,9 +110,9 @@ func TestSnapshotRejectsNonHostRoutesInsideMobilityPool(t *testing.T) {
 }
 
 func TestSnapshotRejectsUnscopedMobilityData(t *testing.T) {
-	snapshot := NewSnapshotFromVerdicts([]dynamicconfig.FIBVerdict{{
+	snapshot := NewSnapshotFromVerdictsAndTransit([]dynamicconfig.FIBVerdict{{
 		PoolRef: "cloudedge", Address: "10.77.60.12/32", Action: ActionDeliverRemote,
-	}})
+	}}, nil)
 	if snapshot.AdmitBGPPathFrom(netip.MustParsePrefix("10.77.60.12/32"), netip.Addr{}, []string{communityMobilityOwner, communityMobilitySourceObserved}) {
 		t.Fatal("unscoped legacy mobility owner path was admitted")
 	}
@@ -180,7 +180,7 @@ func TestSnapshotRejectsInvalidOrConflictingScope(t *testing.T) {
 		Prefix:                  "10.77.61.0/24",
 		RemoteReturnCommunities: valid.Scope.RemoteReturnCommunities,
 	}
-	snapshot := NewSnapshotFromVerdicts([]dynamicconfig.FIBVerdict{valid, conflict})
+	snapshot := NewSnapshotFromVerdictsAndTransit([]dynamicconfig.FIBVerdict{valid, conflict}, nil)
 	for _, raw := range []string{"10.77.60.12/32", "10.77.61.12/32"} {
 		if snapshot.AdmitBGPPathFrom(netip.MustParsePrefix(raw), netip.Addr{}, nil) {
 			t.Fatalf("conflicting scope admitted %s", raw)
@@ -188,7 +188,7 @@ func TestSnapshotRejectsInvalidOrConflictingScope(t *testing.T) {
 	}
 	invalid := testScopeVerdict()
 	invalid.Scope = &dynamicconfig.FIBPoolScope{Prefix: "not-a-prefix"}
-	if NewSnapshotFromVerdicts([]dynamicconfig.FIBVerdict{invalid}).AdmitBGPPathFrom(netip.MustParsePrefix("10.77.60.12/32"), netip.Addr{}, []string{communityMobilityOwner, communityMobilitySourceObserved}) {
+	if NewSnapshotFromVerdictsAndTransit([]dynamicconfig.FIBVerdict{invalid}, nil).AdmitBGPPathFrom(netip.MustParsePrefix("10.77.60.12/32"), netip.Addr{}, []string{communityMobilityOwner, communityMobilitySourceObserved}) {
 		t.Fatal("invalid scope admitted mobility path")
 	}
 }
@@ -205,13 +205,13 @@ func TestSnapshotRejectsConflictingAddressVerdicts(t *testing.T) {
 
 func TestSnapshotRejectsMalformedAddressTableForWholePool(t *testing.T) {
 	scope := testScopeVerdict()
-	snapshot := NewSnapshotFromVerdicts([]dynamicconfig.FIBVerdict{
+	snapshot := NewSnapshotFromVerdictsAndTransit([]dynamicconfig.FIBVerdict{
 		scope,
 		{PoolRef: "cloudedge", Address: "10.77.60.12/32", Action: ActionDeliverRemote},
 		// A legacy normalizer would silently turn this into a /32. The typed
 		// policy must instead reject the complete known Pool prefix.
 		{PoolRef: "cloudedge", Address: "10.77.60.13", Action: ActionDeliverRemote},
-	})
+	}, nil)
 	for _, communities := range [][]string{nil, {communityMobilityOwner, communityMobilitySourceObserved}} {
 		if snapshot.AdmitBGPPathFrom(netip.MustParsePrefix("10.77.60.12/32"), netip.Addr{}, communities) {
 			t.Fatalf("malformed address table admitted a route with communities %#v", communities)
@@ -222,7 +222,7 @@ func TestSnapshotRejectsMalformedAddressTableForWholePool(t *testing.T) {
 func TestSnapshotRejectsDuplicateAddressVerdictsForWholePool(t *testing.T) {
 	scope := testScopeVerdict()
 	row := dynamicconfig.FIBVerdict{PoolRef: "cloudedge", Address: "10.77.60.12/32", Action: ActionDeliverRemote}
-	snapshot := NewSnapshotFromVerdicts([]dynamicconfig.FIBVerdict{scope, row, row})
+	snapshot := NewSnapshotFromVerdictsAndTransit([]dynamicconfig.FIBVerdict{scope, row, row}, nil)
 	if snapshot.AdmitBGPPathFrom(netip.MustParsePrefix("10.77.60.12/32"), netip.Addr{}, nil) {
 		t.Fatal("duplicate address rows admitted a route")
 	}
@@ -231,16 +231,9 @@ func TestSnapshotRejectsDuplicateAddressVerdictsForWholePool(t *testing.T) {
 func TestSnapshotProjectsPreferredSource(t *testing.T) {
 	scope := testScopeVerdict()
 	scope.Scope.PreferredSource = "10.77.60.10/32"
-	snapshot := NewSnapshotFromVerdicts([]dynamicconfig.FIBVerdict{scope})
+	snapshot := NewSnapshotFromVerdictsAndTransit([]dynamicconfig.FIBVerdict{scope}, nil)
 	sources := snapshot.PreferredSources()
 	if len(sources) != 1 || sources[0].Address != "10.77.60.10" || sources[0].AddressPrefix != "10.77.60.10/32" {
 		t.Fatalf("preferred sources = %#v", sources)
-	}
-}
-
-func TestSnapshotIgnoresLegacyOwnerTableForFIBDecisions(t *testing.T) {
-	snapshot := testSnapshot()
-	if snapshot.AdmitBGPPathFrom(netip.MustParsePrefix("10.77.60.12/32"), netip.Addr{}, nil) {
-		t.Fatal("legacy owner table admitted a mobility route; want verdict-only FIB policy")
 	}
 }

@@ -36,24 +36,23 @@ const daemonKind = pppoeclient.DaemonKind
 const defaultDiscoveryTimeout = 30 * time.Second
 
 type options struct {
-	resource         string
-	ifname           string
-	username         string
-	password         string
-	passwordFile     string
-	authMethod       string
-	mtu              int
-	mru              int
-	serviceName      string
-	acName           string
-	lcpEchoInterval  int
-	lcpEchoFailure   int
-	runtimeDir       string
-	socketPath       string
-	stateFile        string
-	eventFile        string
-	connect          bool
-	discoveryTimeout time.Duration
+	resource        string
+	ifname          string
+	username        string
+	password        string
+	passwordFile    string
+	authMethod      string
+	mtu             int
+	mru             int
+	serviceName     string
+	acName          string
+	lcpEchoInterval int
+	lcpEchoFailure  int
+	runtimeDir      string
+	socketPath      string
+	stateFile       string
+	eventFile       string
+	connect         bool
 }
 
 type daemon struct {
@@ -73,7 +72,6 @@ type daemon struct {
 	lifetimeCtx     context.Context
 	lastDiagnostic  string
 
-	telemetry     *routerotel.Runtime
 	phaseGauge    metric.Int64Gauge
 	bytesCounter  metric.Int64Counter
 	sessionLength metric.Float64Histogram
@@ -282,7 +280,6 @@ func newDaemon(opts options, telemetry *routerotel.Runtime) *daemon {
 		spec:          spec,
 		startedAt:     now,
 		snapshot:      pppoeclient.Snapshot{Resource: opts.resource, Interface: opts.ifname, IfName: pppoeclient.DefaultIfName(opts.resource), Phase: pppoeclient.PhaseIdle, UpdatedAt: now},
-		telemetry:     telemetry,
 		phaseGauge:    telemetry.Gauge("routerd.pppoe.client.session.state"),
 		bytesCounter:  telemetry.Counter("routerd.pppoe.client.bytes"),
 		sessionLength: mustHistogram(telemetry),
@@ -516,10 +513,7 @@ func (d *daemon) stopSession() {
 }
 
 func (d *daemon) watchDiscoveryTimeout(cmd *exec.Cmd) {
-	timeout := d.opts.discoveryTimeout
-	if timeout <= 0 {
-		timeout = defaultDiscoveryTimeout
-	}
+	timeout := defaultDiscoveryTimeout
 	timer := time.NewTimer(timeout)
 	defer timer.Stop()
 	<-timer.C

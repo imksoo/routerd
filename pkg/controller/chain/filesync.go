@@ -41,7 +41,6 @@ type fileSyncTarget struct {
 	Name       string
 	Host       string
 	User       string
-	Path       string
 	SSHOptions []string
 	Options    []string
 }
@@ -118,7 +117,7 @@ func (c FileSyncController) reconcileJob(ctx context.Context, job fileSyncJob) e
 			continue
 		}
 		for _, target := range job.Targets {
-			args := fileSyncRsyncArgs(source, target, len(job.Sources))
+			args := fileSyncRsyncArgs(source, target)
 			runCtx, cancel := fileSyncCommandContext(ctx)
 			out, err := run(runCtx, command, args...)
 			contextErr := runCtx.Err()
@@ -474,13 +473,12 @@ func fileSyncTargetStatuses(targets []fileSyncTarget) []map[string]any {
 			"name": target.Name,
 			"host": target.Host,
 			"user": target.User,
-			"path": target.Path,
 		})
 	}
 	return out
 }
 
-func fileSyncRsyncArgs(source fileSyncSource, target fileSyncTarget, sourceCount int) []string {
+func fileSyncRsyncArgs(source fileSyncSource, target fileSyncTarget) []string {
 	// Lease files can change without changing their size or rsync-visible mtime.
 	// Compare contents before deciding to skip a transfer, including retries.
 	args := []string{"-a", "--checksum", "--delay-updates"}
@@ -492,7 +490,7 @@ func fileSyncRsyncArgs(source fileSyncSource, target fileSyncTarget, sourceCount
 	if len(sshOptions) > 0 {
 		args = append(args, "-e", "ssh "+strings.Join(sshOptions, " "))
 	}
-	remotePath := fileSyncTargetPath(source, target, sourceCount)
+	remotePath := source.Path
 	if dir := path.Dir(remotePath); dir != "." && dir != "/" {
 		args = append(args, "--rsync-path=mkdir -p "+fileSyncShellQuote(dir)+" && rsync")
 	}
@@ -501,9 +499,6 @@ func fileSyncRsyncArgs(source fileSyncSource, target fileSyncTarget, sourceCount
 }
 
 func fileSyncCommandContext(ctx context.Context) (context.Context, context.CancelFunc) {
-	if defaultFileSyncCommandTimeout <= 0 {
-		return ctx, func() {}
-	}
 	return context.WithTimeout(ctx, defaultFileSyncCommandTimeout)
 }
 
@@ -575,16 +570,6 @@ func fileSyncSSHOptionKey(spec string) string {
 		}
 	}
 	return strings.ToLower(strings.TrimSpace(spec[:cut]))
-}
-
-func fileSyncTargetPath(source fileSyncSource, target fileSyncTarget, sourceCount int) string {
-	if strings.TrimSpace(target.Path) == "" {
-		return source.Path
-	}
-	if sourceCount == 1 {
-		return target.Path
-	}
-	return path.Join(target.Path, filepath.Base(source.Path))
 }
 
 func fileSyncDestination(target fileSyncTarget, remotePath string) string {

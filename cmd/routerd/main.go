@@ -17,26 +17,14 @@ import (
 
 var version = routerversion.String()
 
-const (
-	routerdDnsmasqService = "routerd-dnsmasq.service"
-	freebsdSysrcStateKey  = "freebsd.applyFreeBSDConfig.lastSysrcKeys"
-)
-
 var (
-	platformDefaults, platformFeatures = platform.Current()
+	platformDefaults, _ = platform.Current()
 
-	defaultConfigPath          = platformDefaults.ConfigFile()
-	defaultNetplanPath         = platformDefaults.NetplanFile
-	defaultDnsmasqConfigPath   = platformDefaults.ManagedDnsmasqConfigFile()
-	defaultDnsmasqServicePath  = platformDefaults.DnsmasqServiceFile
-	defaultFreeBSDDHClientPath = platformDefaults.FreeBSDDHClientConfigFile
-	defaultFreeBSDMPD5Path     = platformDefaults.FreeBSDMPD5ConfigFile
-	defaultFreeBSDPFPath       = platformDefaults.FreeBSDPFConfigFile
-	defaultNftablesPath        = platformDefaults.ManagedNftablesFile()
-	defaultRouteNftablesPath   = platformDefaults.DefaultRouteNftablesFile
-	defaultTimesyncdPath       = platformDefaults.TimesyncdDropinFile
-	defaultStatePath           = platformDefaults.DBFile()
-	pdClientLeaseDir           = filepath.Join(platformDefaults.StateDir, "dhcpv6-client")
+	defaultConfigPath        = platformDefaults.ConfigFile()
+	defaultDnsmasqConfigPath = platformDefaults.ManagedDnsmasqConfigFile()
+	defaultNftablesPath      = platformDefaults.ManagedNftablesFile()
+	defaultStatePath         = platformDefaults.DBFile()
+	pdClientLeaseDir         = filepath.Join(platformDefaults.StateDir, "dhcpv6-client")
 )
 
 func main() {

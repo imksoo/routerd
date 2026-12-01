@@ -60,7 +60,6 @@ flowchart LR
     dhcpDerived:
       sources:
         - DHCPv4Server/lan-dhcpv4
-      ddns: true
 
 # [3] DHCP advertises the router address as gateway and DNS.
 - kind: DHCPv4Server

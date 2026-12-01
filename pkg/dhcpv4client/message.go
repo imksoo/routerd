@@ -57,8 +57,6 @@ const (
 )
 
 type Config struct {
-	Resource         string
-	Interface        string
 	HardwareAddr     net.HardwareAddr
 	Hostname         string
 	RequestedAddress string
@@ -82,7 +80,6 @@ type Lease struct {
 	T1               time.Duration
 	T2               time.Duration
 	AcquiredAt       time.Time
-	RenewedAt        time.Time
 }
 
 func (l Lease) RenewAt() time.Time {
@@ -106,14 +103,8 @@ func (l Lease) ExpiresAt() time.Time {
 }
 
 type Message struct {
-	Op      byte
 	XID     uint32
-	Flags   uint16
-	CIAddr  netip.Addr
 	YIAddr  netip.Addr
-	SIAddr  netip.Addr
-	GIAddr  netip.Addr
-	CHAddr  net.HardwareAddr
 	Options map[byte][]byte
 }
 
@@ -157,14 +148,8 @@ func Decode(packet []byte) (Message, error) {
 		return Message{}, fmt.Errorf("missing DHCP magic cookie")
 	}
 	msg := Message{
-		Op:      packet[0],
 		XID:     binary.BigEndian.Uint32(packet[4:8]),
-		Flags:   binary.BigEndian.Uint16(packet[10:12]),
-		CIAddr:  addr4(packet[12:16]),
 		YIAddr:  addr4(packet[16:20]),
-		SIAddr:  addr4(packet[20:24]),
-		GIAddr:  addr4(packet[24:28]),
-		CHAddr:  append(net.HardwareAddr(nil), packet[28:28+int(packet[2])]...),
 		Options: map[byte][]byte{},
 	}
 	for i := 240; i < len(packet); {
@@ -217,7 +202,6 @@ func LeaseFromACK(msg Message, now time.Time) Lease {
 		T1:               time.Duration(optionUint32(msg.Options[OptionT1])) * time.Second,
 		T2:               time.Duration(optionUint32(msg.Options[OptionT2])) * time.Second,
 		AcquiredAt:       now,
-		RenewedAt:        now,
 	}
 	if mtu := optionUint16(msg.Options[OptionMTU]); mtu != 0 {
 		lease.MTU = int(mtu)

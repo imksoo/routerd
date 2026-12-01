@@ -54,11 +54,6 @@ type TrafficFlow struct {
 // Issue #36: raised from 1000 to 10000.
 const TrafficFlowFilterLimitMax = 10000
 
-const (
-	trafficFlowWALAutoCheckpointPages = 1000
-	trafficFlowJournalSizeLimitBytes  = 32 * 1024 * 1024
-)
-
 // TrafficFlowFilter selects rows from the traffic flow log.
 //
 // Issue #36: added Until / PeerSuffix / Protocol / Asymmetric.

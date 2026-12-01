@@ -15,7 +15,7 @@ import (
 )
 
 func TestAgentStopsAfterFirstPayloadPacketLimit(t *testing.T) {
-	agent := newAgent(options{flowTTL: time.Hour, flowLimit: 100, firstPayloadPackets: 1}, nil)
+	agent := newAgent(options{flowTTL: time.Hour, flowLimit: 100, firstPayloadPackets: 1})
 	req := dpi.ClassifyRequest{
 		L4Payload:         []byte{0x01, 0x02, 0x03},
 		TransportProtocol: "udp",

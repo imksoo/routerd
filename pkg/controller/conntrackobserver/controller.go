@@ -41,9 +41,7 @@ type Controller struct {
 	Bus            *bus.Bus
 	Router         *api.Router
 	Store          Store
-	Paths          conntrack.Paths
 	Interval       time.Duration
-	ThresholdRatio float64
 	Logger         *slog.Logger
 	Snapshot       func() (conntrack.Snapshot, error)
 	SnapshotSource string
@@ -124,10 +122,7 @@ func (c *Controller) Reconcile(ctx context.Context) error {
 	if err := c.recordTrafficFlows(ctx, snapshot.Count); err != nil && c.Logger != nil {
 		c.Logger.Warn("traffic flow log failed", "error", err)
 	}
-	threshold := c.ThresholdRatio
-	if threshold == 0 {
-		threshold = 0.8
-	}
+	const threshold = 0.8
 	overThreshold := snapshot.Max > 0 && ratio >= threshold
 	if overThreshold && !c.aboveThreshold {
 		c.aboveThreshold = true
@@ -169,7 +164,7 @@ func (c *Controller) readSnapshot() (conntrack.Snapshot, error) {
 	if c.Snapshot != nil {
 		return c.Snapshot()
 	}
-	return conntrack.ReadSnapshot(c.Paths)
+	return conntrack.ReadSnapshot(conntrack.DefaultPaths())
 }
 
 func (c *Controller) snapshotSource() string {

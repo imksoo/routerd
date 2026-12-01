@@ -70,7 +70,7 @@ func daemon(args []string, stdin io.Reader) (err error) {
 		return err
 	}
 	defer telemetry.ShutdownGracefully()
-	writer := newFirewallLogWriter(log, 128, 500*time.Millisecond)
+	writer := newFirewallLogWriter(log)
 	defer func() {
 		if closeErr := writer.Close(); err == nil {
 			err = closeErr
@@ -108,7 +108,7 @@ func daemon(args []string, stdin io.Reader) (err error) {
 	return nil
 }
 
-func runNFLogDaemon(ctx context.Context, opts options, log *logstore.FirewallLog, recorder firewallEntryRecorder, telemetry *routerotel.Runtime) error {
+func runNFLogDaemon(ctx context.Context, opts options, log *logstore.FirewallLog, recorder *firewallLogWriter, telemetry *routerotel.Runtime) error {
 	reader, err := nflog.Open(opts.group)
 	if err != nil {
 		return err
@@ -132,11 +132,7 @@ func runNFLogDaemon(ctx context.Context, opts options, log *logstore.FirewallLog
 	}
 }
 
-type firewallEntryRecorder interface {
-	Record(context.Context, logstore.FirewallLogEntry) error
-}
-
-func recordFirewallEntryWithRecorder(ctx context.Context, recorder firewallEntryRecorder, log *logstore.FirewallLog, entry logstore.FirewallLogEntry, telemetry *routerotel.Runtime, opts options) error {
+func recordFirewallEntryWithRecorder(ctx context.Context, recorder *firewallLogWriter, log *logstore.FirewallLog, entry logstore.FirewallLogEntry, telemetry *routerotel.Runtime, opts options) error {
 	if isAcceptAction(entry.Action) {
 		if err := recordDPIFlowFromEntry(ctx, log, entry, opts); err != nil {
 			return err
@@ -155,7 +151,6 @@ func recordFirewallEntryWithRecorder(ctx context.Context, recorder firewallEntry
 
 type firewallLogWriter struct {
 	log     *logstore.FirewallLog
-	max     int
 	mu      sync.Mutex
 	entries []logstore.FirewallLogEntry
 	err     error
@@ -163,26 +158,19 @@ type firewallLogWriter struct {
 	done    chan struct{}
 }
 
-func newFirewallLogWriter(log *logstore.FirewallLog, max int, interval time.Duration) *firewallLogWriter {
-	if max <= 0 {
-		max = 128
-	}
-	if interval <= 0 {
-		interval = 500 * time.Millisecond
-	}
+func newFirewallLogWriter(log *logstore.FirewallLog) *firewallLogWriter {
 	w := &firewallLogWriter{
 		log:  log,
-		max:  max,
 		stop: make(chan struct{}),
 		done: make(chan struct{}),
 	}
-	go w.run(interval)
+	go w.run()
 	return w
 }
 
-func (w *firewallLogWriter) run(interval time.Duration) {
+func (w *firewallLogWriter) run() {
 	defer close(w.done)
-	ticker := time.NewTicker(interval)
+	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
 	for {
 		select {
@@ -206,7 +194,7 @@ func (w *firewallLogWriter) Record(ctx context.Context, entry logstore.FirewallL
 		return err
 	}
 	w.entries = append(w.entries, entry)
-	shouldFlush := len(w.entries) >= w.max
+	shouldFlush := len(w.entries) >= 128
 	w.mu.Unlock()
 	if shouldFlush {
 		return w.flush(ctx)
@@ -252,7 +240,6 @@ type options struct {
 	inputFile        string
 	inputFormat      string
 	pflogInterface   string
-	tcpdumpPath      string
 	dpiSocket        string
 	dpiTimeout       time.Duration
 	conntrackEvents  bool
@@ -273,7 +260,6 @@ func parseOptions(name string, args []string) (options, error) {
 	fs.StringVar(&opts.inputFile, "input-file", "", "read firewall log lines from file")
 	fs.StringVar(&opts.inputFormat, "input-format", "auto", "input format: auto, json, kv, nflog-tcpdump, pflog-tcpdump")
 	fs.StringVar(&opts.pflogInterface, "pflog-interface", "", "read FreeBSD pflog directly from this interface")
-	fs.StringVar(&opts.tcpdumpPath, "tcpdump", "tcpdump", "deprecated; tcpdump is no longer used for pflog input")
 	fs.StringVar(&opts.dpiSocket, "dpi-socket", "", "optional routerd-ndpi-agent Unix socket")
 	fs.DurationVar(&opts.dpiTimeout, "dpi-timeout", 500*time.Millisecond, "nDPI agent request timeout")
 	fs.BoolVar(&opts.conntrackEvents, "conntrack-events", true, "watch conntrack destroy events for orphan return correlation")

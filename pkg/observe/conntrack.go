@@ -131,7 +131,7 @@ func Connections(limit int) (*ConnectionTable, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s -L -o extended: %w: %s", command, err, strings.TrimSpace(string(out)))
 	}
-	allEntries := parseConntrackEntries(string(out), 0)
+	allEntries := parseConntrackEntries(string(out))
 	bySNAT := conntrackEntriesBySNAT(allEntries)
 	table := &ConnectionTable{
 		Count:    readProcInt("/proc/sys/net/netfilter/nf_conntrack_count", len(allEntries)),
@@ -152,7 +152,7 @@ func PFStates(limit int) (*ConnectionTable, error) {
 	if err != nil {
 		return nil, fmt.Errorf("pfctl -ss -v: %w: %s", err, strings.TrimSpace(string(out)))
 	}
-	allEntries := parsePFStateEntries(string(out), 0)
+	allEntries := parsePFStateEntries(string(out))
 	return &ConnectionTable{
 		Count:    len(allEntries),
 		ByMark:   map[string]int{"0": len(allEntries)},
@@ -317,7 +317,7 @@ func normalizedConnectionProtocol(protocol string) string {
 	}
 }
 
-func parseConntrackEntries(output string, limit int) []ConnectionEntry {
+func parseConntrackEntries(output string) []ConnectionEntry {
 	var entries []ConnectionEntry
 	for _, line := range strings.Split(output, "\n") {
 		line = strings.TrimSpace(line)
@@ -329,14 +329,11 @@ func parseConntrackEntries(output string, limit int) []ConnectionEntry {
 			continue
 		}
 		entries = append(entries, entry)
-		if limit > 0 && len(entries) >= limit {
-			break
-		}
 	}
 	return entries
 }
 
-func parsePFStateEntries(output string, limit int) []ConnectionEntry {
+func parsePFStateEntries(output string) []ConnectionEntry {
 	var entries []ConnectionEntry
 	for _, line := range strings.Split(output, "\n") {
 		line = strings.TrimSpace(line)
@@ -348,9 +345,6 @@ func parsePFStateEntries(output string, limit int) []ConnectionEntry {
 			continue
 		}
 		entries = append(entries, entry)
-		if limit > 0 && len(entries) >= limit {
-			break
-		}
 	}
 	return entries
 }

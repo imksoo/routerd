@@ -6,14 +6,10 @@
 
 從持久化的本機事件紀錄比對模式並產生事件，可依關聯鍵分開維護狀態。
 
-
-為防止回饋循環，EventRule 不會將 EventRule 資源的狀態變更事件作為輸入；其他資源的狀態變更事件仍可使用。
-
-向執行中的 routerd 新增第一個 EventRule 時，僅處理設定套用後記錄的事件，不重播更早的事件。保留 EventRule 設定重新啟動時，會繼續處理尚未處理的事件。
-
 ## 指定條件與參照關係
 
 - pattern.operator 與 emit.topic 必填。topic、topics、trigger、expected 至少提供一項，但寬鬆的驗證不保證模式可運作：只有 expected 不構成輸入清單，absence 需要 trigger/topic。不會檢查主題對應的資源是否存在。
+- 為避免回饋迴圈，不會把 EventRule 資源的 status 變更事件作為輸入；其他資源的 status 變更仍可使用。在執行中的 routerd 首次新增 EventRule 時，會從套用後的 journal 尾端開始；已設定規則的重新啟動則從持久化讀取位置繼續。
 - 輸入順序為 topics、topic、trigger。all_of 與 sequence 使用完整主題字串比對；any_of、window、count、throttle、debounce、absence 支援以點分隔的 *（一段）與 **（零段以上）。
 - all_of 觸發後仍保留已見主題，全部見過後每個符合事件都會再次觸發。sequence 完成後重設；strict 時清單內亂序事件也會重設。window 達門檻後清空時間桶，count 達門檻後重設計數。
 - 計數、未完成序列與計時器僅存於記憶體，程序重啟後從空狀態開始。事件讀取位置會持久化；新讀取者從目前紀錄尾端開始。位置儲存失敗可能重複處理輸入。所有規則都排除 routerd-eventrule 產生的事件，以避免連鎖迴圈。

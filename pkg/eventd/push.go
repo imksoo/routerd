@@ -14,12 +14,13 @@ import (
 	"time"
 
 	"github.com/imksoo/routerd/pkg/federation"
+	routerstate "github.com/imksoo/routerd/pkg/state"
 )
 
 // Pusher delivers federation events to configured peers with HMAC signing,
 // per-peer filtering, idempotent enqueue, and bounded exponential backoff.
 type Pusher struct {
-	store   DeliveryStore
+	store   *routerstate.SQLiteStore
 	secret  []byte
 	peers   []PeerConfig
 	retry   PushRetry
@@ -29,16 +30,7 @@ type Pusher struct {
 }
 
 // NewPusher builds a Pusher.
-func NewPusher(store DeliveryStore, secret []byte, peers []PeerConfig, retry PushRetry) *Pusher {
-	if retry.MaxAttempts <= 0 {
-		retry.MaxAttempts = DefaultMaxAttempts
-	}
-	if retry.BaseBackoff <= 0 {
-		retry.BaseBackoff = DefaultBaseBackoff
-	}
-	if retry.MaxBackoff <= 0 {
-		retry.MaxBackoff = DefaultMaxBackoff
-	}
+func NewPusher(store *routerstate.SQLiteStore, secret []byte, peers []PeerConfig, retry PushRetry) *Pusher {
 	return &Pusher{
 		store:  store,
 		secret: secret,
@@ -82,18 +74,11 @@ func peerMatches(peer PeerConfig, ev federation.Event) bool {
 
 // PushEventToPeer delivers ev to one peer. It is used by Outbox's per-peer
 // drain workers so another peer's retry/backoff cannot delay this peer. The
-// method filters, enqueues, retries, and records delivery metrics.
+// method enqueues, retries, and records delivery metrics.
 func (p *Pusher) PushEventToPeer(ctx context.Context, ev federation.Event, peer PeerConfig) error {
 	body, err := json.Marshal(ev)
 	if err != nil {
 		return fmt.Errorf("marshal event: %w", err)
-	}
-	return p.pushEventToPeer(ctx, peer, ev, body)
-}
-
-func (p *Pusher) pushEventToPeer(ctx context.Context, peer PeerConfig, ev federation.Event, body []byte) error {
-	if !peerMatches(peer, ev) {
-		return nil
 	}
 	return p.deliverToPeer(ctx, peer, ev, body)
 }

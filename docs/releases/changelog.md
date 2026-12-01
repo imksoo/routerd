@@ -12,6 +12,10 @@ The software is at the v1alpha1 stage; releases may contain breaking changes.
 
 ## Unreleased
 
+- Remove configuration fields that never affected runtime behavior, ignored command-line flags, and the disconnected DHCPv6 callback endpoint. Existing DHCP DNS advertisement, DNS lease records, PD clients, and active control APIs remain unchanged.
+- Simplify BGP, event delivery, daemon clients, controllers, renderers, and status output by removing unread state, unused override points, duplicate validation, and test-only entry points.
+- Keep published schema URLs while generating the website copies from the canonical files in `schemas/` instead of tracking a second identical set.
+- Remove duplicate SAM/FIB checks after typed validation, unused immutable SQLite reads and daemon metadata, test-only history tuning, and remaining unused helpers and wrappers. Keep cross-pool overlap rejection, live WAL reads, BGP unit paths, and the fixed 20-entry error history.
 - Remove remaining unused log-store prune entry points, getters, resource-reference adapters, and test-only compatibility wrappers. Keep transactional retention, DHCPv6 retry and PD expiry, and SAM/FIB policy behavior unchanged.
 
 ## v20261130.0108

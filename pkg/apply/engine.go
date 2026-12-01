@@ -47,14 +47,6 @@ func (e *Engine) Validate(router *api.Router) error {
 	return config.Validate(router)
 }
 
-func (e *Engine) Observe(router *api.Router) (*Result, error) {
-	return e.ObserveEffective(router, router)
-}
-
-func (e *Engine) Plan(router *api.Router) (*Result, error) {
-	return e.PlanEffective(router, router)
-}
-
 // ObserveEffective validates the complete declared router graph and observes
 // only the resources selected into the effective graph.
 func (e *Engine) ObserveEffective(effective, declared *api.Router) (*Result, error) {
@@ -1553,7 +1545,7 @@ func (e *Engine) observeVXLANTunnel(res api.Resource, aliases map[string]string,
 	}
 }
 
-func (e *Engine) observeNAT44SourceNATFields(res api.Resource, spec api.NAT44RuleSpec, aliases map[string]string, policies map[string]interfacePolicy, includePlan bool, rr *ResourceResult) {
+func (e *Engine) observeNAT44SourceNATFields(spec api.NAT44RuleSpec, aliases map[string]string, policies map[string]interfacePolicy, includePlan bool, rr *ResourceResult) {
 	outIfName := aliases[spec.OutboundInterface]
 	policy := policies[spec.OutboundInterface]
 
@@ -1605,7 +1597,7 @@ func (e *Engine) observeNAT44Rule(res api.Resource, aliases map[string]string, p
 		return
 	}
 	if spec.OutboundInterface != "" || len(spec.SourceCIDRs) > 0 || spec.Translation.Type != "" {
-		e.observeNAT44SourceNATFields(res, spec, aliases, policies, includePlan, rr)
+		e.observeNAT44SourceNATFields(spec, aliases, policies, includePlan, rr)
 		return
 	}
 	if spec.EgressInterface != "" {
@@ -1859,17 +1851,6 @@ func (e *Engine) observeDHCPv4Server(res api.Resource, includePlan bool, rr *Res
 	if len(spec.DNSServers) > 0 {
 		rr.Observed["dnsServers"] = strings.Join(spec.DNSServers, ",")
 	}
-	rr.Observed["dnsEnabled"] = fmt.Sprintf("%t", spec.DNS.Enabled)
-	if spec.DNS.UpstreamSource != "" {
-		rr.Observed["dnsUpstreamSource"] = spec.DNS.UpstreamSource
-	}
-	if spec.DNS.UpstreamInterface != "" {
-		rr.Observed["dnsUpstreamInterface"] = spec.DNS.UpstreamInterface
-	}
-	if len(spec.DNS.UpstreamServers) > 0 {
-		rr.Observed["dnsUpstreamServers"] = strings.Join(spec.DNS.UpstreamServers, ",")
-	}
-
 	if _, err := exec.LookPath(server); err == nil {
 		rr.Observed["serverAvailable"] = "true"
 	} else {
@@ -1911,19 +1892,6 @@ func (e *Engine) observeDHCPv4Server(res api.Resource, includePlan bool, rr *Res
 			rr.Plan = append(rr.Plan, fmt.Sprintf("advertise this router as DNS server on %s", spec.Interface))
 		case "none":
 			rr.Plan = append(rr.Plan, "do not advertise DNS servers")
-		}
-	}
-	if spec.DNS.Enabled {
-		upstreamSource := defaultString(spec.DNS.UpstreamSource, "system")
-		switch upstreamSource {
-		case "dhcpv4":
-			rr.Plan = append(rr.Plan, fmt.Sprintf("run dnsmasq DNS forwarder/cache using DHCPv4 DNS from %s", spec.DNS.UpstreamInterface))
-		case "static":
-			rr.Plan = append(rr.Plan, fmt.Sprintf("run dnsmasq DNS forwarder/cache using static upstreams %s", strings.Join(spec.DNS.UpstreamServers, ",")))
-		case "system":
-			rr.Plan = append(rr.Plan, "run dnsmasq DNS forwarder/cache using system resolver configuration")
-		case "none":
-			rr.Plan = append(rr.Plan, "run dnsmasq DNS service without upstream forwarders")
 		}
 	}
 }

@@ -131,7 +131,7 @@ func expiredFlowKey(flow logstore.ExpiredFlowEntry) string {
 	return fmt.Sprintf("%s|%s|%s|%d|%s|%d", flow.L3Proto, flow.Protocol, flow.OrigSrc, flow.OrigSrcPort, flow.OrigDst, flow.OrigDstPort)
 }
 
-func runPflogDaemon(ctx context.Context, opts options, log *logstore.FirewallLog, recorder firewallEntryRecorder, telemetry *routerotel.Runtime) error {
+func runPflogDaemon(ctx context.Context, opts options, log *logstore.FirewallLog, recorder *firewallLogWriter, telemetry *routerotel.Runtime) error {
 	fd, err := openBPF()
 	if err != nil {
 		return err
