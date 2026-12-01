@@ -3,8 +3,6 @@
 package chain
 
 import (
-	"context"
-
 	"github.com/imksoo/routerd/pkg/api"
 	"github.com/imksoo/routerd/pkg/hybrid"
 )
@@ -16,8 +14,7 @@ type HybridRouteController struct {
 	Store           Store
 }
 
-func (c HybridRouteController) Reconcile(ctx context.Context) error {
-	_ = ctx
+func (c HybridRouteController) Reconcile() error {
 	if c.Router == nil || c.Store == nil {
 		return nil
 	}

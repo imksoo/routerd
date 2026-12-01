@@ -92,8 +92,7 @@ func bindOptions(fs *flag.FlagSet, opts *options) {
 func parseOptions(name string, args []string) (options, error) {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	once := fs.Bool("once", false, "run one DHCPv6-PD acquisition and exit")
-	_ = once
+	fs.Bool("once", false, "run one DHCPv6-PD acquisition and exit")
 	var opts options
 	bindOptions(fs, &opts)
 	if err := fs.Parse(args); err != nil {

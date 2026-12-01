@@ -84,15 +84,11 @@ func freeBSDRCDScripts(router *api.Router) (map[string][]byte, error) {
 		if res.Kind != "DNSResolver" {
 			continue
 		}
-		spec, err := res.DNSResolverSpec()
-		if err != nil {
-			return nil, err
-		}
 		name := freeBSDServiceName("routerd-dns-resolver@" + res.Metadata.Name + ".service")
 		if explicit[name] {
 			continue
 		}
-		data, err := FreeBSDRCDScript(name, freeBSDDNSResolverSystemdSpec(res.Metadata.Name, spec))
+		data, err := FreeBSDRCDScript(name, freeBSDDNSResolverSystemdSpec(res.Metadata.Name))
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", res.ID(), err)
 		}
@@ -327,8 +323,8 @@ func freeBSDRouterHasBGP(router *api.Router) bool {
 	return false
 }
 
-func freeBSDDNSResolverSystemdSpec(name string, spec api.DNSResolverSpec) api.SystemdUnitSpec {
-	unit := DNSResolverSystemdSpec(name, spec, "/usr/local/sbin/routerd-dns-resolver", "/var/db/routerd/dns-resolver/"+name+"/config.json")
+func freeBSDDNSResolverSystemdSpec(name string) api.SystemdUnitSpec {
+	unit := DNSResolverSystemdSpec(name, "/usr/local/sbin/routerd-dns-resolver", "/var/db/routerd/dns-resolver/"+name+"/config.json")
 	unit.ExecStart = append(unit.ExecStart,
 		"--socket", "/var/run/routerd/dns-resolver/"+name+".sock",
 	)

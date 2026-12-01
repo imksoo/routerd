@@ -17,6 +17,7 @@ The software is at the v1alpha1 stage; releases may contain breaking changes.
 - Keep published schema URLs while generating the website copies from the canonical files in `schemas/` instead of tracking a second identical set.
 - Remove duplicate SAM/FIB checks after typed validation, unused immutable SQLite reads and daemon metadata, test-only history tuning, and remaining unused helpers and wrappers. Keep cross-pool overlap rejection, live WAL reads, BGP unit paths, and the fixed 20-entry error history.
 - Remove remaining unused log-store prune entry points, getters, resource-reference adapters, and test-only compatibility wrappers. Keep transactional retention, DHCPv6 retry and PD expiry, and SAM/FIB policy behavior unchanged.
+- Simplify DNS resolver service-unit generation and HybridRoute reconciliation by removing unused configuration normalization and context arguments. Runtime validation, daemon reload normalization, hybrid status calculation, and `--once` behavior remain unchanged.
 
 ## v20261130.0108
 

@@ -16,6 +16,7 @@ routerd 的版本历程。格式遵循 [Keep a Changelog](https://keepachangelog
 - 保持公开 schema URL 不变，同时不再提交第二份相同副本，改为从 `schemas/` 正本生成网站发布文件。
 - 移除类型化验证后重复的 SAM/FIB 检查、未使用的 SQLite immutable 读取和守护进程元数据、测试专用的历史上限调整，以及残留的未使用 helper 与 wrapper。保留跨 pool 重叠拒绝、live WAL 读取、BGP unit 路径和固定 20 条错误历史。
 - 移除残留的未使用日志 prune 入口、getter、资源引用 adapter 与测试专用兼容 wrapper。保持事务内保留期处理、DHCPv6 重试与 PD 到期处理，以及 SAM/FIB 策略行为不变。
+- 移除 DNS 解析器 service unit 生成和 HybridRoute reconcile 中未使用的配置规范化及 context 参数。保留运行时验证、daemon 重载时的规范化、HybridRoute 状态计算和 `--once` 行为。
 
 ## v20261130.0108
 
