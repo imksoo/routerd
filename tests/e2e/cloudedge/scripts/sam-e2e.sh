@@ -4,7 +4,7 @@ set -euo pipefail
 usage() {
   cat <<'USAGE'
 Usage:
-  scripts/sam-e2e.sh --tofu-output tofu-output.json --artifact routerd.tar.gz --evidence-dir DIR [options]
+  scripts/sam-e2e.sh --tofu-output tofu-output.json --artifact routerd-linux-amd64.deb --evidence-dir DIR [options]
 
 Options:
   --tfvars FILE           Optional OpenTofu tfvars file; used for provider CLI profiles during inventory
@@ -909,7 +909,7 @@ validate_generated_configs() {
   # Validate generated configuration with the packaged binary on the target guest.
   input_archive="$out_dir/configs.tar.gz"
   tar -C "$cfg_dir" -czf "$input_archive" .
-  remote_artifact=/tmp/routerd-sam-config-validation-artifact.tar.gz
+  remote_artifact=/tmp/routerd-sam-config-validation-artifact.deb
   remote_input=/tmp/routerd-sam-config-validation-input.tar.gz
   remote_evidence=/tmp/routerd-sam-config-validation-evidence.tar.gz
   scp_node "$artifact" "$validation_node" "$remote_artifact"
@@ -933,7 +933,7 @@ cleanup() {
 }
 trap cleanup EXIT
 mkdir -p "$out_dir/artifact" "$work/configs"
-tar -xzf "$artifact" -C "$out_dir/artifact"
+dpkg-deb -x "$artifact" "$out_dir/artifact"
 tar -xzf "$input" -C "$work/configs"
 routerd_bin="$(find "$out_dir/artifact" -type f -name routerd -perm -100 | sort | head -n 1)"
 [ -n "$routerd_bin" ]
@@ -1121,7 +1121,7 @@ deploy_one_router() {
     [[ "$remote_dir" =~ ^/tmp/routerd-sam-deploy\.[a-zA-Z0-9]+$ ]] || return 1
     # Every required transfer must succeed. The fresh directory prevents reuse
     # of an earlier archive, config or key if this function is called in an OR list.
-    scp_node "$artifact" "$node" "$remote_dir/artifact.tar.gz" || return 1
+    scp_node "$artifact" "$node" "$remote_dir/artifact.deb" || return 1
     scp_node "$cfg" "$node" "$remote_dir/router.yaml" || return 1
     if [ -f "$evidence_dir/config-gen/secrets/eventd-cloudedge.key" ]; then
       key_sha=$(sha256sum "$evidence_dir/config-gen/secrets/eventd-cloudedge.key") || return 1
@@ -1131,7 +1131,7 @@ deploy_one_router() {
     deployment_rc=0
     capture_ssh_evidence "$node" "$evidence_dir/deploy/${node}.command.stdout" \
       "$evidence_dir/deploy/${node}.command.stderr" "$evidence_dir/deploy/${node}.command.result.tsv" "$(printf 'set -e\nexport ROUTERD_E2E_REQUIRE_AWS_CLI=%q ROUTERD_E2E_PROVIDER_CLI=%q\nexport DEPLOY_DIR=%q ARTIFACT_SHA=%q CFG_SHA=%q KEY_SHA=%q\n' "$require_aws_cli" "$provider_cli" "$remote_dir" "$artifact_sha" "$cfg_sha" "$key_sha"; cat <<'REMOTE_BIND'
-printf '%s  %s\n' "$ARTIFACT_SHA" "$DEPLOY_DIR/artifact.tar.gz" "$CFG_SHA" "$DEPLOY_DIR/router.yaml" | sha256sum -c -
+printf '%s  %s\n' "$ARTIFACT_SHA" "$DEPLOY_DIR/artifact.deb" "$CFG_SHA" "$DEPLOY_DIR/router.yaml" | sha256sum -c -
 if [ -n "$KEY_SHA" ]; then printf '%s  %s\n' "$KEY_SHA" "$DEPLOY_DIR/eventd-cloudedge.key" | sha256sum -c -; fi
 REMOTE_BIND
 remote_prepare_script; cat <<'REMOTE_DEPLOY'
@@ -1153,21 +1153,11 @@ sudo install -m 0600 "$DEPLOY_DIR/router.yaml" /usr/local/etc/routerd/router.yam
 if [ -n "$KEY_SHA" ]; then
   sudo install -m 0600 "$DEPLOY_DIR/eventd-cloudedge.key" /usr/local/etc/routerd/secrets/eventd-cloudedge.key
 fi
-mkdir "$DEPLOY_DIR/tree"
-tar -xzf "$DEPLOY_DIR/artifact.tar.gz" -C "$DEPLOY_DIR/tree"
-cd "$DEPLOY_DIR/tree"
-sudo install -m 0755 bin/* /usr/local/sbin/
-sudo install -d /usr/local/libexec/routerd
-sudo cp -R libexec/routerd/plugins /usr/local/libexec/routerd/
-sudo cmp -s bin/routerd /usr/local/sbin/routerd
-sudo cmp -s bin/routerctl /usr/local/sbin/routerctl
+[ "$(dpkg-deb -f "$DEPLOY_DIR/artifact.deb" Package)" = routerd ]
+sudo apt-get -o DPkg::Lock::Timeout=-1 install -y --reinstall --allow-downgrades "$DEPLOY_DIR/artifact.deb"
 sudo cmp -s "$DEPLOY_DIR/router.yaml" /usr/local/etc/routerd/router.yaml
 if [ -n "$KEY_SHA" ]; then sudo cmp -s "$DEPLOY_DIR/eventd-cloudedge.key" /usr/local/etc/routerd/secrets/eventd-cloudedge.key; fi
 sudo sha256sum /usr/local/sbin/routerd /usr/local/sbin/routerctl /usr/local/etc/routerd/router.yaml
-if [ -f systemd/routerd-bgp.service ] && ! systemctl list-unit-files routerd-bgp.service --no-legend 2>/dev/null | grep -q '^routerd-bgp\.service'; then
-  sudo install -m 0644 systemd/routerd-bgp.service /etc/systemd/system/routerd-bgp.service
-  sudo systemctl daemon-reload
-fi
 sudo systemctl restart routerd.service
 if systemctl list-unit-files routerd-bgp.service --no-legend 2>/dev/null | grep -q '^routerd-bgp\.service'; then
   sudo systemctl restart routerd-bgp.service
