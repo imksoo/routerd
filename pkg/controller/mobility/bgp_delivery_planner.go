@@ -115,30 +115,14 @@ func planLocalCaptureIntents(in bgpDeliveryPlannerInput) []dynamicconfig.LocalCa
 	return out
 }
 
-// planCapturePrefixEffects emits the non-neighbor local effects implied by a
-// proxy-ARP capture. The capture disposition has already been decided; this
-// function only lowers desired/protect-existing captures into their typed
-// source-address and prefix-route effects.
+// planCapturePrefixEffects prepares the source address before FIB installation
+// and emits prefix routes for active proxy-ARP captures.
 func planCapturePrefixEffects(in bgpDeliveryPlannerInput, pool netip.Prefix, captures []dynamicconfig.LocalCaptureIntent) ([]dynamicconfig.MobilityIPv4RouteIntent, []dynamicconfig.MobilityIPv4AddressIntent) {
-	activeCapture := false
-	for _, capture := range captures {
-		if strings.TrimSpace(capture.CaptureType) != "proxy-arp" {
-			continue
-		}
-		if capture.Disposition == dynamicconfig.CaptureDesired || capture.Disposition == dynamicconfig.CaptureProtectExisting {
-			activeCapture = true
-			break
-		}
-	}
-	if !activeCapture {
-		return nil, nil
-	}
-
-	if !pool.IsValid() || !pool.Addr().Is4() {
+	if !pool.IsValid() || !pool.Addr().Is4() || strings.TrimSpace(in.Pool.Self.Capture.Type) != "proxy-arp" {
 		return nil, nil
 	}
 	device := strings.TrimSpace(in.Pool.SelfCaptureInterface)
-	if device == "" {
+	if device == "" || (in.CaptureGate != nil && !in.CaptureGate.Active) {
 		return nil, nil
 	}
 
@@ -155,6 +139,18 @@ func planCapturePrefixEffects(in bgpDeliveryPlannerInput, pool netip.Prefix, cap
 				Address:   source.String(),
 			})
 		}
+	}
+
+	activeCapture := false
+	for _, capture := range captures {
+		if strings.TrimSpace(capture.CaptureType) == "proxy-arp" &&
+			(capture.Disposition == dynamicconfig.CaptureDesired || capture.Disposition == dynamicconfig.CaptureProtectExisting) {
+			activeCapture = true
+			break
+		}
+	}
+	if !activeCapture {
+		return nil, staticAddresses
 	}
 
 	prefixes := sam.IPv4PrefixesExcluding(pool, in.Pool.Self.Capture.ExcludeAddresses)
