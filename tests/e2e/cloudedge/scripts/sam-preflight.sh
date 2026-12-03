@@ -4,7 +4,7 @@ set -euo pipefail
 usage() {
   cat <<'USAGE'
 Usage:
-  scripts/sam-preflight.sh --tfvars terraform.tfvars [--artifact routerd.tar.gz] [--evidence-dir DIR]
+  scripts/sam-preflight.sh --tfvars terraform.tfvars [--artifact routerd-linux-amd64.deb] [--evidence-dir DIR]
 
 Checks provider prerequisites that should be verified before OpenTofu apply.
 This gates local naming and artifact assumptions before cloud resources are
@@ -54,7 +54,7 @@ check_artifact_binary() {
   local tmp root name path status=0
   tmp="$(mktemp -d "${TMPDIR:-/tmp}/routerd-sam-preflight-artifact.XXXXXX")"
   trap 'rm -rf "$tmp"' RETURN
-  tar -xzf "$artifact" -C "$tmp"
+  dpkg-deb -x "$artifact" "$tmp"
   root="$tmp"
   if [ -n "$out_dir" ]; then
     {
