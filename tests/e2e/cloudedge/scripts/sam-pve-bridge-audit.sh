@@ -137,7 +137,13 @@ audit_pve_rr_nics() {
   local rr_expected="$tmp_dir/rr-expected.tsv"
   local rr_verified="$tmp_dir/rr-verified.tsv"
   local node rr_host rr_vmid rr_underlay rr_config rr_stderr
-  local net_count has_underlay has_capture result net_config
+  local net_count has_underlay has_capture result net_config expected_rr_count
+
+  case "$(jq -r '.pve_fabric.value.rr_fault_domain // empty' "$tofu_output")" in
+    cost-smoke) expected_rr_count=1 ;;
+    host-redundant) expected_rr_count=2 ;;
+    *) echo "FAIL: unsupported PVE RR fault domain" >&2; status=1; return ;;
+  esac
 
   bridge_attached() {
     local bridge="$1" config="$2"
@@ -155,14 +161,14 @@ audit_pve_rr_nics() {
     ' "$config"
   }
 
-  if ! jq -er '
+  if ! jq -er --argjson expected "$expected_rr_count" '
     [
       .nodes.value
       | to_entries[]
       | select(.value.site == "pve" and .value.role == "rr")
     ] as $rrs
-    | if ($rrs | length) != 2 then
-        error("expected exactly two PVE RR nodes")
+    | if ($rrs | length) != $expected then
+        error("unexpected PVE RR node count")
       else
         $rrs[]
       end
@@ -174,12 +180,12 @@ audit_pve_rr_nics() {
       ]
     | @tsv
   ' "$tofu_output" | sort >"$rr_expected"; then
-    echo "FAIL: tofu output does not declare exactly two inspectable PVE RRs" >&2
+    echo "FAIL: tofu output has an unexpected PVE RR count" >&2
     status=1
     return
   fi
-  if [ "$(wc -l <"$rr_expected")" -ne 2 ] || [ "$(cut -f2 "$rr_expected" | sort -u | wc -l)" -ne 2 ]; then
-    echo "FAIL: PVE RRs must use exactly two distinct PVE SSH hosts" >&2
+  if [ "$(wc -l <"$rr_expected")" -ne "$expected_rr_count" ] || [ "$(cut -f2 "$rr_expected" | sort -u | wc -l)" -ne "$expected_rr_count" ]; then
+    echo "FAIL: PVE RRs must use distinct PVE SSH hosts" >&2
     status=1
     return
   fi
@@ -260,7 +266,7 @@ audit_pve_rr_nics() {
   # rejects missing, repeated, or substituted RR identities.
   if ! cmp -s "$rr_expected" "$rr_verified"; then
     {
-      echo "FAIL_RR_COVERAGE: successful RR inspections do not match the declared pair"
+      echo "FAIL_RR_COVERAGE: successful RR inspections do not match the declared RRs"
       echo "missing_or_failed_rrs:"
       comm -23 "$rr_expected" "$rr_verified"
     } >>"${evidence:-/dev/stdout}"
@@ -276,4 +282,4 @@ if [ "$status" -ne 0 ]; then
   exit 1
 fi
 
-echo "PASS: PVE capture bridge $capture_bridge and both PVE RR underlay-only NICs match the declared topology" | tee -a "${evidence:-/dev/stdout}" >/dev/null
+echo "PASS: PVE capture bridge $capture_bridge and PVE RR underlay-only NICs match the declared topology" | tee -a "${evidence:-/dev/stdout}" >/dev/null
