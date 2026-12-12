@@ -31,7 +31,7 @@ func deleteTargetFromArg(arg string) (deleteTarget, error) {
 	return deleteTarget{APIVersion: apiVersion, Kind: canonical, Name: name}, nil
 }
 
-func forceDeleteTargetFromArg(arg, statePath, apiVersion string) (deleteTarget, error) {
+func forceDeleteTargetFromArg(arg, apiVersion string, store *routerstate.SQLiteStore) (deleteTarget, error) {
 	kind, name, ok := strings.Cut(arg, "/")
 	if !ok || kind == "" || name == "" {
 		return deleteTarget{}, fmt.Errorf("invalid delete target %q, want <kind>/<name>", arg)
@@ -39,18 +39,10 @@ func forceDeleteTargetFromArg(arg, statePath, apiVersion string) (deleteTarget, 
 	if strings.TrimSpace(apiVersion) != "" {
 		return deleteTarget{APIVersion: strings.TrimSpace(apiVersion), Kind: kind, Name: name}, nil
 	}
-	store, err := routerstate.Load(statePath)
-	if err != nil {
-		return deleteTarget{}, err
-	}
-	if closer, ok := store.(interface{ Close() error }); ok {
-		defer func() { _ = closer.Close() }()
-	}
-	lister, ok := store.(routerstate.ObjectStatusLister)
-	if !ok {
+	if store == nil {
 		return deleteTarget{}, errors.New("delete --force requires object status storage")
 	}
-	statuses, err := lister.ListObjectStatuses()
+	statuses, err := store.ListObjectStatuses()
 	if err != nil {
 		return deleteTarget{}, err
 	}

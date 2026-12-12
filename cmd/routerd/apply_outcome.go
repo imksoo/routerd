@@ -72,7 +72,7 @@ func (o *applyAttemptOutcome) wrapError(err *error, logger *eventlog.Logger) {
 }
 
 func (o *applyAttemptOutcome) commit(opts applyOptions, configYAML string) error {
-	if opts.DryRun || opts.SkipConfigCommit || strings.TrimSpace(opts.ConfigPath) == "" {
+	if opts.DryRun || strings.TrimSpace(opts.ConfigPath) == "" {
 		return nil
 	}
 	o.Stage = "canonical-write"

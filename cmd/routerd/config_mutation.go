@@ -127,7 +127,7 @@ func (m serveConfigMutator) delete(r *http.Request, req controlapi.DeleteRequest
 		if !req.Force {
 			return nil, fmt.Errorf("%w: %v", controlapi.ErrBadRequest, err)
 		}
-		target, err = forceDeleteTargetFromArg(req.Target, m.statePath, req.TargetAPIVersion)
+		target, err = forceDeleteTargetFromArg(req.Target, req.TargetAPIVersion, m.stateStore)
 		if err != nil {
 			return nil, fmt.Errorf("%w: %v", controlapi.ErrBadRequest, err)
 		}
@@ -248,7 +248,6 @@ func (m serveConfigMutator) reconcileWithOutcome(router *api.Router, configYAML 
 	}
 	opts := m.baseOpts
 	opts.DryRun = false
-	opts.SkipConfigCommit = false
 	opts.ConfigYAMLOverride = configYAML
 	// This transaction owns the exclusive gate through config commit and the
 	// Router pointer swap. Do not recursively lock it inside RunOnce.
@@ -323,7 +322,7 @@ func (m serveConfigMutator) commitOnlyWithOutcome(router *api.Router, configYAML
 	outcome.Generation, outcome.GenerationCreated = generation, generationCreated
 	defer outcome.finishEarlyFailure(store, &err)
 	opts := m.baseOpts
-	opts.ConfigPath, opts.DryRun, opts.SkipConfigCommit = m.configPath, false, false
+	opts.ConfigPath, opts.DryRun = m.configPath, false
 	if err := outcome.commit(opts, configYAML); err != nil {
 		return outcome, err
 	}

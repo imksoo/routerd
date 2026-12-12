@@ -4506,6 +4506,9 @@ func CheckDnsmasqConfig(ctx context.Context, router *api.Router, store Store) er
 	if !routerNeedsDnsmasq(router) {
 		return nil
 	}
+	if _, err := dnsmasqLeaseFile(router); err != nil {
+		return err
+	}
 	dir, err := os.MkdirTemp("", "routerd-dnsmasq-check-*")
 	if err != nil {
 		return err

@@ -9,7 +9,6 @@ import (
 	"io"
 
 	"github.com/imksoo/routerd/pkg/config"
-	"github.com/imksoo/routerd/pkg/eventlog"
 )
 
 func validateCommand(args []string, stdout io.Writer) error {
@@ -55,7 +54,6 @@ func checkCommand(args []string, stdout io.Writer) (err error) {
 	if err := config.Validate(router); err != nil {
 		return err
 	}
-	logger := &eventlog.Logger{}
 	opts := applyOptions{
 		ConfigPath:          *configPath,
 		StatusFile:          *statusFile,
@@ -63,7 +61,7 @@ func checkCommand(args []string, stdout io.Writer) (err error) {
 		DryRun:              true,
 		AnnounceDryRunToCLI: false,
 	}
-	result, err := runApplyChainOnce(context.Background(), router, opts, io.Discard, logger)
+	result, err := runApplyChainOnce(context.Background(), router, opts, io.Discard, nil)
 	if err != nil {
 		return err
 	}
