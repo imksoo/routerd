@@ -35,6 +35,8 @@ routerd apply --config /path/to/router.yaml --once --dry-run \
   --status-file "$workdir/status.json"
 ```
 
+`routerctl plan` returns the plan from the available state. `routerd check` and dry-run also check the generated dnsmasq configuration when needed. These operations do not run the apply controllers. Dry-run writes a status file only when you specify `--status-file`.
+
 This is a preview, not a permission to apply the configuration to a production
 router. Read the result, then remove the temporary directory when finished.
 

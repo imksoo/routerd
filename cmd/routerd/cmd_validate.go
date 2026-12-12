@@ -70,11 +70,6 @@ func checkCommand(args []string, stdout io.Writer) (err error) {
 	for _, warning := range result.Warnings {
 		fmt.Fprintf(stdout, "warning: %s\n", warning)
 	}
-	if *statusFile != "" {
-		if err := writeResult(io.Discard, *statusFile, result); err != nil {
-			return err
-		}
-	}
 	fmt.Fprintf(stdout, "config %s passed preflight check\n", *configPath)
 	return nil
 }

@@ -938,50 +938,6 @@ func bgpServeDefaultPaths(defaults platform.Defaults) (socket, controlSocket, st
 	return defaults.BGPPaths()
 }
 
-func applyDryRunControllerOptions(opts *controllerchain.Options, dnsmasqConfigPath, nftablesPath string) {
-	opts.DryRunAddress = true
-	opts.DryRunDSLite = true
-	opts.DryRunRoute = true
-	opts.DryRunDHCPv6 = true
-	opts.DryRunDHCPv4Client = true
-	opts.DryRunPPPoESession = true
-	opts.DryRunDNSResolver = true
-	opts.DryRunEventFederation = true
-	opts.DryRunEventSubscription = true
-	opts.DryRunLeaseSync = true
-	opts.DryRunNAT44SessionSync = true
-	opts.DryRunProviderAction = true
-	opts.DryRunNAT = true
-	opts.DryRunIngress = true
-	opts.DryRunFirewall = true
-	opts.DryRunBGP = true
-	opts.DryRunVRRP = true
-	opts.DryRunPackage = true
-	opts.DryRunSysctl = true
-	opts.DryRunNetworkAdoption = true
-	opts.DryRunBridge = true
-	opts.DryRunVXLANTunnel = true
-	opts.DryRunServiceUnit = true
-	opts.DryRunLogRetention = true
-	opts.DryRunNTP = true
-	opts.DnsmasqConfig = dnsmasqConfigPath
-	dryRunDir := platformDefaults.RuntimeDir
-	if strings.TrimSpace(dnsmasqConfigPath) != "" {
-		dryRunDir = filepath.Dir(dnsmasqConfigPath)
-	}
-	opts.DnsmasqPID = filepath.Join(dryRunDir, "dnsmasq.pid")
-	opts.NftablesPath = filepath.Join(platformDefaults.RuntimeDir, "nat44.nft")
-	if strings.TrimSpace(nftablesPath) != "" {
-		opts.NftablesPath = nftablesPath
-	}
-	// Every rendered artifact in a dry-run belongs next to the dnsmasq config.
-	// In one-shot apply this is a temporary directory, so dry-run never needs
-	// access to the normal runtime directory.
-	opts.FirewallPath = filepath.Join(dryRunDir, "firewall.nft")
-	opts.PathMTUPath = filepath.Join(dryRunDir, "mss.nft")
-	opts.ForceFragmentPath = filepath.Join(dryRunDir, "forcefrag.nft")
-}
-
 // groupOwnStatusSocket makes the read-only status socket reachable by members
 // of the routerd group (root:routerd, 0o660). Connecting to a unix socket needs
 // write access, so the group needs read+write. The socket's group owner follows

@@ -59,7 +59,7 @@ routerd validate --config first-router.yaml
 
 ```bash
 workdir=$(mktemp -d)
-routerd apply --once --dry-run --config first-router.yaml --status-file "$workdir/status.json" --state-file "$workdir/state.db" --dnsmasq-file "$workdir/dnsmasq.conf" --nftables-file "$workdir/routerd-nat.nft"
+routerd apply --once --dry-run --config first-router.yaml --status-file "$workdir/status.json" --state-file "$workdir/state.db"
 rm -rf "$workdir"
 ```
 

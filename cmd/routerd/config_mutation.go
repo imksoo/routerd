@@ -48,7 +48,7 @@ func (m serveConfigMutator) apply(r *http.Request, req controlapi.ApplyRequest) 
 		return nil, fmt.Errorf("%w: %v", controlapi.ErrBadRequest, err)
 	}
 	if req.DryRun {
-		result, err := m.planRouter(nextRouter, nextYAML)
+		result, err := m.planRouter(r.Context(), nextRouter, false)
 		if err != nil {
 			return nil, err
 		}
@@ -83,15 +83,14 @@ func (m serveConfigMutator) apply(r *http.Request, req controlapi.ApplyRequest) 
 
 func (m serveConfigMutator) plan(r *http.Request, req controlapi.PlanRequest) (*controlapi.PlanResult, error) {
 	router := m.getRouter()
-	configYAML := ""
 	if strings.TrimSpace(req.CandidateYAML) != "" {
 		var err error
-		configYAML, router, err = m.mutatedCandidate(req.CandidateYAML, req.Replace)
+		_, router, err = m.mutatedCandidate(req.CandidateYAML, req.Replace)
 		if err != nil {
 			return nil, fmt.Errorf("%w: %v", controlapi.ErrBadRequest, err)
 		}
 	}
-	result, err := m.planRouter(router, configYAML)
+	result, err := m.planRouter(r.Context(), router, true)
 	if err != nil {
 		return nil, err
 	}
@@ -154,7 +153,7 @@ func (m serveConfigMutator) delete(r *http.Request, req controlapi.DeleteRequest
 		DryRun:   req.DryRun,
 	}
 	if req.DryRun {
-		plan, err := m.planRouter(nextRouter, string(nextYAML))
+		plan, err := m.planRouter(r.Context(), nextRouter, false)
 		if err != nil {
 			return nil, err
 		}
@@ -218,16 +217,15 @@ func (m serveConfigMutator) currentCanonical() (string, *api.Router, error) {
 	return string(canonical), router, nil
 }
 
-func (m serveConfigMutator) planRouter(router *api.Router, configYAML string) (*apply.Result, error) {
+func (m serveConfigMutator) planRouter(ctx context.Context, router *api.Router, planOnly bool) (*apply.Result, error) {
 	if router == nil {
 		return nil, errors.New("router is nil")
 	}
 	opts := m.baseOpts
 	opts.DryRun = true
-	opts.SkipConfigCommit = true
+	opts.PlanOnly = planOnly
 	opts.StatusFile = ""
-	opts.ConfigYAMLOverride = configYAML
-	result, err := runApplyChainOnce(context.Background(), router, opts, io.Discard, m.logger)
+	result, err := runApplyChainOnce(ctx, router, opts, io.Discard, nil)
 	if err == nil {
 		return result, nil
 	}

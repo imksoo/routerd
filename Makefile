@@ -258,9 +258,11 @@ live-iso:
 	VERSION=$(VERSION) DISTBASE=$(DISTBASE) scripts/build-live-iso.sh
 
 validate-example:
-	@for config in $(EXAMPLE_CONFIGS); do \
+	@set -e; dir=$$(mktemp -d); trap 'rm -rf "$$dir"' EXIT; \
+	go build -o "$$dir/routerd" ./cmd/routerd; \
+	for config in $(EXAMPLE_CONFIGS); do \
 		echo "validating $$config"; \
-		go run ./cmd/routerd validate --config "$$config" >/dev/null || exit 1; \
+		"$$dir/routerd" validate --config "$$config" >/dev/null || exit 1; \
 	done
 
 release:
