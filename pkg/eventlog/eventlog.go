@@ -57,6 +57,12 @@ func New(router *api.Router) (*Logger, error) {
 	return newLogger(router, nil)
 }
 
+// AcceptsArchive checks the effective level and whether the sink can acknowledge a write.
+func AcceptsArchive(spec api.LogSinkSpec) bool {
+	return api.BoolDefault(spec.Enabled, true) && (spec.Type == "file" || spec.Type == "webhook") &&
+		shouldEmit(LevelInfo, parseLevel(spec.MinLevel))
+}
+
 // NewArchive selects destinations that can actually emit an archived record.
 func NewArchive(router *api.Router, refs []string) (*Logger, error) {
 	logger, err := newLogger(router, refs)
@@ -90,19 +96,12 @@ func newLogger(router *api.Router, archiveRefs []string) (*Logger, error) {
 		if err != nil {
 			return nil, err
 		}
-		// OTLP declarations are accepted, but there is no event exporter.
-		if !api.BoolDefault(spec.Enabled, true) || spec.Type == "otlp" {
-			continue
-		}
 		if len(archiveRefs) > 0 {
-			// Syslog and journald cannot report that the receiver accepted the
-			// record.
-			if spec.Type != "file" && spec.Type != "webhook" {
+			if !AcceptsArchive(spec) {
 				continue
 			}
-			if !shouldEmit(LevelInfo, parseLevel(defaultString(spec.MinLevel, "info"))) {
-				continue
-			}
+		} else if !api.BoolDefault(spec.Enabled, true) || spec.Type == "otlp" {
+			continue
 		}
 		sink, err := newSink(spec)
 		if err != nil {

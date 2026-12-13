@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"net/netip"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/imksoo/routerd/pkg/api"
+	"github.com/imksoo/routerd/pkg/eventlog"
 )
 
 func validateClusterNetworkRoute(resourceID string, spec api.ClusterNetworkRouteSpec) error {
@@ -114,7 +116,12 @@ func Warnings(router *api.Router) []string {
 	tunnelInterfaces := map[string]bool{}
 	interfaces := map[string]bool{}
 	cloudProviderProfiles := map[string]api.CloudProviderProfileSpec{}
+	archiveSinks := map[string]bool{}
 	for _, res := range router.Spec.Resources {
+		if res.APIVersion == api.SystemAPIVersion && res.Kind == "LogSink" {
+			spec, err := res.LogSinkSpec()
+			archiveSinks[res.Metadata.Name] = err == nil && eventlog.AcceptsArchive(spec)
+		}
 		if res.APIVersion == api.NetAPIVersion && res.Kind == "Interface" {
 			interfaces[res.Metadata.Name] = true
 			spec, err := res.InterfaceSpec()
@@ -137,6 +144,16 @@ func Warnings(router *api.Router) []string {
 	}
 	for _, res := range router.Spec.Resources {
 		switch res.Kind {
+		case "LogRetention":
+			spec, err := res.LogRetentionSpec()
+			if err != nil || len(spec.Sinks) == 0 {
+				continue
+			}
+			if !slices.ContainsFunc(spec.Sinks, func(ref string) bool {
+				return archiveSinks[strings.TrimPrefix(strings.TrimSpace(ref), "LogSink/")]
+			}) {
+				warnings = append(warnings, fmt.Sprintf("%s will skip deletion: no enabled file or webhook sink accepting info records", res.ID()))
+			}
 		case "BGPPeer":
 			spec, err := res.BGPPeerSpec()
 			if err == nil {

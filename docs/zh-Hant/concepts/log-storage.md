@@ -30,7 +30,13 @@ routerd 從產生事件、DNS 查詢、通訊流量、防火牆事件的資源�
 或收到每筆 webhook POST 的 2xx 回應，才能刪除。接收端應在儲存記錄後回傳 2xx。
 重試時可能收到重複記錄。
 
-本例將記錄儲存在本機檔案中。請安排日誌輪替並檢查可用空間。
+升級前執行 `routerd validate --config <path>`。若設定的封存目的地都不符合要求，會顯示警告。
+可用空間與儲存結果需另行確認。移除 `sinks` 會使過期記錄未經封存就被刪除。
+
+下例的 `/var/lib/routerd/logs/archive.jsonl` 也包含一般事件。篩選 `command=log-retention`，
+依 `router` 和 `fields.signal` 分組，將 `fields.record` 中的 JSON 與原始記錄核對。
+區分重試記錄與封存期間更新而保留的記錄。輪替時重新命名檔案，確認目前批次寫入完畢且副本已儲存後再刪除原檔。
+
 事件日誌仍有獨立的 24 小時、10 萬筆和 64 MiB 邏輯負載上限，先達到的上限生效。
 
 ```yaml

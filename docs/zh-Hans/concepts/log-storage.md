@@ -30,7 +30,13 @@ routerd 从生成事件、DNS 查询、流量、防火墙事件的资源中导�
 或收到每条 webhook POST 的 2xx 响应，才能删除。接收端应在保存记录后返回 2xx。
 重试时可能收到重复记录。
 
-本例在本地文件中保存记录。请安排日志轮转并检查可用空间。
+升级前运行 `routerd validate --config <path>`。若配置的归档目标均不符合要求，会显示警告。
+可用空间和保存结果需另行确认。删除 `sinks` 会使过期记录未经归档就被删除。
+
+下例的 `/var/lib/routerd/logs/archive.jsonl` 也包含普通事件。筛选 `command=log-retention`，
+按 `router` 和 `fields.signal` 分组，将 `fields.record` 中的 JSON 与原始记录核对。
+区分重试记录和归档期间更新而保留的记录。轮转时重命名文件，确认当前批次写入完毕且副本已保存后再删除原文件。
+
 事件日志仍有独立的 24 小时、10 万条和 64 MiB 逻辑负载上限，先达到的上限生效。
 
 ```yaml

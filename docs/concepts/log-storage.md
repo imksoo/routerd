@@ -47,7 +47,16 @@ deletion. A batch must reach the file and sync successfully, or receive a 2xx
 response for every webhook POST. Send a 2xx only after storing the record.
 A retry can deliver a record again.
 
-The example writes to a local file. Plan for rotation and check free space.
+Before upgrading, run `routerd validate --config <path>`. It warns when no
+selected sink can accept an archive. It does not check disk space or delivery.
+Removing `sinks` enables deletion without archiving.
+
+The file below is `/var/lib/routerd/logs/archive.jsonl`. It also receives ordinary
+events. For reconciliation, select `command=log-retention`, group by `router` and
+`fields.signal`, and compare the JSON in `fields.record` with the source rows.
+Account for retries and rows updated during archiving. Rotate by renaming the
+file, let the current batch finish, and confirm the copy before removing it.
+
 The independent event journal limits still apply.
 
 ```yaml
