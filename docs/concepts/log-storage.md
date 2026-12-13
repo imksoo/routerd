@@ -36,11 +36,25 @@ signal and timestamp column in that catalogue before they can be retained.
 federation state are operational state, not logs. They are intentionally not
 eligible for `LogRetention`, because deleting them can change router behaviour.
 
-Specify `LogRetention.spec.sinks` to archive rows to named `LogSink` resources
-before local deletion. A failed archive prevents deletion, so the local copy is
-not removed before the external destination acknowledges it.
+When `LogRetention.spec.sinks` is set, select an enabled `file` or `webhook` sink
+that accepts `info` records. Using only syslog, journald or OTLP stops archival
+deletion. A batch must reach the file and sync successfully, or receive a 2xx
+response for every webhook POST. Send a 2xx only after storing the record.
+A retry can deliver a record again.
+
+The example writes to a local file. Plan for rotation and check free space.
+The independent event journal limits still apply.
 
 ```yaml
+apiVersion: system.routerd.net/v1alpha1
+kind: LogSink
+metadata:
+  name: archive
+spec:
+  type: file
+  file:
+    name: archive
+---
 apiVersion: system.routerd.net/v1alpha1
 kind: LogRetention
 metadata:
@@ -57,7 +71,7 @@ spec:
     - trafficFlows
     - dhcpFingerprints
   sinks:
-    - LogSink/local-syslog
+    - LogSink/archive
 ---
 apiVersion: system.routerd.net/v1alpha1
 kind: LogRetention

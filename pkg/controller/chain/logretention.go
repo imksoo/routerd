@@ -6,9 +6,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
+	"slices"
 	"time"
 
+	"github.com/imksoo/routerd/internal/stringutil"
 	"github.com/imksoo/routerd/pkg/api"
 	"github.com/imksoo/routerd/pkg/bus"
 	"github.com/imksoo/routerd/pkg/daemonapi"
@@ -33,11 +34,11 @@ func (c LogRetentionController) Reconcile(ctx context.Context) error {
 	type policy struct {
 		resource api.Resource
 		spec     api.LogRetentionSpec
-		targets  []api.LogRetentionTargetSpec
 	}
 	var policies []policy
 	var errs []error
-	archives := map[logRetentionSignal]int{}
+	// Every policy resolves a signal to the same files on this router.
+	archives := map[string]int{}
 	for _, resource := range c.Router.Spec.Resources {
 		if resource.APIVersion != api.SystemAPIVersion || resource.Kind != "LogRetention" {
 			continue
@@ -47,13 +48,13 @@ func (c LogRetentionController) Reconcile(ctx context.Context) error {
 			errs = append(errs, err)
 			continue
 		}
-		targets := logRetentionTargets(c.Router, spec, c.StatePath)
-		policies = append(policies, policy{resource: resource, spec: spec, targets: targets})
+		if len(spec.Signals) == 0 {
+			spec.Signals = []string{"events", "accessLogs", "pluginRuns", "dnsQueries", "trafficFlows", "firewallEvents", "dhcpFingerprints"}
+		}
+		policies = append(policies, policy{resource, spec})
 		if len(spec.Sinks) > 0 {
-			for _, target := range targets {
-				for _, signal := range target.Signals {
-					archives[logRetentionSignal{filepath.Clean(target.File), signal}]++
-				}
+			for _, signal := range stringutil.UniqueTrimmedSorted(spec.Signals) {
+				archives[signal]++
 			}
 		}
 	}
@@ -65,85 +66,43 @@ func (c LogRetentionController) Reconcile(ctx context.Context) error {
 		if !retentionDue(status, policy.spec.Schedule) {
 			continue
 		}
-		err := c.reconcileRetention(ctx, policy.resource, policy.spec, policy.targets, archives)
-		if err == nil {
-			continue
+		if err := c.reconcileRetention(ctx, policy.resource, policy.spec, archives, status); err != nil {
+			errs = append(errs, err)
 		}
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		if status == nil {
-			status = map[string]any{}
-		}
-		status["phase"] = "Error"
-		status["reason"] = err.Error()
-		status["lastAttemptAt"] = time.Now().UTC().Format(time.RFC3339Nano)
-		errs = append(errs, err, c.Store.SaveObjectStatus(api.SystemAPIVersion, "LogRetention", policy.resource.Metadata.Name, status))
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	// The event journal enforces its age bound even without LogRetention.
 	_, err := c.Store.PruneEventsOlderThan(time.Now().UTC().Add(-24 * time.Hour))
 	return errors.Join(append(errs, err)...)
 }
 
-type logRetentionSignal struct {
-	file, signal string
-}
-
-func (c LogRetentionController) reconcileRetention(ctx context.Context, res api.Resource, spec api.LogRetentionSpec, targetSpecs []api.LogRetentionTargetSpec, archives map[logRetentionSignal]int) error {
-	// A plain expiry policy must never delete a row another policy is supposed
-	// to archive. Multiple archive policies for the same signal are ambiguous.
-	if len(spec.Sinks) > 0 {
-		for _, target := range targetSpecs {
-			for _, signal := range target.Signals {
-				if archives[logRetentionSignal{filepath.Clean(target.File), signal}] > 1 {
-					return fmt.Errorf("%s: multiple archive policies for %s", res.ID(), signal)
-				}
-			}
-		}
-	}
-	var beforeDelete func(context.Context, string, []map[string]any) error
-	if len(spec.Sinks) > 0 {
-		archive, err := eventlog.NewArchive(c.Router, spec.Sinks)
-		if err != nil {
-			return fmt.Errorf("%s: %w", res.ID(), err)
-		}
-		defer archive.Close()
-		beforeDelete = archive.EmitRecords
+func (c LogRetentionController) reconcileRetention(ctx context.Context, res api.Resource, spec api.LogRetentionSpec, archives map[string]int, previous map[string]any) error {
+	results, err := c.applyRetention(ctx, spec, archives)
+	if ctx.Err() != nil {
+		return ctx.Err()
 	}
 	var total int64
 	var targets []map[string]any
-	for _, target := range targetSpecs {
-		signals := target.Signals
-		if beforeDelete == nil {
-			signals = nil
-			for _, signal := range target.Signals {
-				if archives[logRetentionSignal{filepath.Clean(target.File), signal}] == 0 {
-					signals = append(signals, signal)
-				}
-			}
-		}
-		if len(signals) == 0 {
-			continue
-		}
-		duration, err := logstore.ParseRetention(target.Retention)
-		if err != nil {
-			return fmt.Errorf("%s retention %q: %w", res.ID(), target.Retention, err)
-		}
-		retentionTarget := logstore.RetentionTarget{File: target.File, Retention: duration, Signals: signals, BeforeDelete: beforeDelete}
-		result, err := logstore.ApplyRetention(ctx, retentionTarget, spec.Vacuum)
-		if err != nil {
-			return err
-		}
+	for _, result := range results {
 		total += result.Deleted
 		targets = append(targets, map[string]any{"file": result.File, "deleted": result.Deleted, "skipped": result.Skipped})
 	}
 	now := time.Now().UTC()
-	status := map[string]any{
-		"phase":     "Applied",
-		"lastRunAt": now.Format(time.RFC3339Nano),
-		"targets":   targets,
-		"deleted":   total,
+	status := map[string]any{"targets": targets, "deleted": total}
+	if err != nil {
+		err = fmt.Errorf("%s: %w", res.ID(), err)
+		status["phase"] = "Error"
+		status["reason"] = err.Error()
+		status["lastAttemptAt"] = now.Format(time.RFC3339Nano)
+		if last, ok := previous["lastRunAt"]; ok {
+			status["lastRunAt"] = last
+		}
+		return errors.Join(err, c.Store.SaveObjectStatus(api.SystemAPIVersion, "LogRetention", res.Metadata.Name, status))
 	}
+	status["phase"] = "Applied"
+	status["lastRunAt"] = now.Format(time.RFC3339Nano)
 	if err := c.Store.SaveObjectStatus(api.SystemAPIVersion, "LogRetention", res.Metadata.Name, status); err != nil {
 		return err
 	}
@@ -158,24 +117,54 @@ func (c LogRetentionController) reconcileRetention(ctx context.Context, res api.
 	return nil
 }
 
-func logRetentionTargets(router *api.Router, spec api.LogRetentionSpec, statePath string) []api.LogRetentionTargetSpec {
-	signals := spec.Signals
-	if len(signals) == 0 {
-		signals = []string{"events", "accessLogs", "pluginRuns", "dnsQueries", "trafficFlows", "firewallEvents", "dhcpFingerprints"}
+func (c LogRetentionController) applyRetention(ctx context.Context, spec api.LogRetentionSpec, archives map[string]int) ([]logstore.RetentionResult, error) {
+	duration, err := logstore.ParseRetention(spec.Retention)
+	if err != nil {
+		return nil, err
 	}
+	var archive *eventlog.Logger
+	if len(spec.Sinks) > 0 {
+		archive, err = eventlog.NewArchive(c.Router, spec.Sinks)
+		if err != nil {
+			return nil, err
+		}
+		defer archive.Close()
+	}
+	// Resolve all conflicts before touching any file. A plain expiry policy
+	// cannot delete rows reserved for another policy, including a failed one.
+	var targets []logstore.RetentionTarget
 	byFile := map[string]int{}
-	var out []api.LogRetentionTargetSpec
-	for _, signal := range signals {
-		for _, file := range logRetentionSignalFiles(router, signal, statePath) {
-			if i, ok := byFile[file]; ok {
-				out[i].Signals = append(out[i].Signals, signal)
-				continue
+	for _, signal := range spec.Signals {
+		if archive == nil && archives[signal] > 0 {
+			continue
+		}
+		if archives[signal] > 1 {
+			return nil, fmt.Errorf("multiple archive policies for %s", signal)
+		}
+		for _, file := range logRetentionSignalFiles(c.Router, signal, c.StatePath) {
+			i, ok := byFile[file]
+			if !ok {
+				i = len(targets)
+				byFile[file] = i
+				targets = append(targets, logstore.RetentionTarget{File: file, Retention: duration})
 			}
-			byFile[file] = len(out)
-			out = append(out, api.LogRetentionTargetSpec{File: file, Retention: spec.Retention, Signals: []string{signal}})
+			if !slices.Contains(targets[i].Signals, signal) {
+				targets[i].Signals = append(targets[i].Signals, signal)
+			}
 		}
 	}
-	return out
+	var results []logstore.RetentionResult
+	for _, target := range targets {
+		if archive != nil {
+			target.BeforeDelete = archive.EmitRecords
+		}
+		result, err := logstore.ApplyRetention(ctx, target, spec.Vacuum)
+		results = append(results, result)
+		if err != nil {
+			return results, err
+		}
+	}
+	return results, nil
 }
 
 func logRetentionSignalFiles(router *api.Router, signal, statePath string) []string {

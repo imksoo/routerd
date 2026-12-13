@@ -98,7 +98,10 @@ func (r Runner) Run(ctx context.Context, controllers ...Controller) error {
 		} else if len(subs) == 0 {
 			subs = []bus.Subscription{{Topics: []string{"routerd.resource.status.changed", "routerd.controller.bootstrap"}}}
 		}
-		events := make(chan daemonapi.DaemonEvent, 64)
+		var events chan daemonapi.DaemonEvent
+		if len(subs) != 0 {
+			events = make(chan daemonapi.DaemonEvent, 64)
+		}
 		for _, sub := range subs {
 			subEvents, cancel := r.Bus.Subscribe(ctx, sub, 64)
 			cancels = append(cancels, cancel)
@@ -136,7 +139,7 @@ func (r Runner) Run(ctx context.Context, controllers ...Controller) error {
 	return ctx.Err()
 }
 
-// Bootstrap synchronously enters every controller once. Reconcile failures are
+// Bootstrap synchronously enters each foreground controller once. Reconcile failures are
 // logged by runLocked; Bootstrap returns only the context error.
 func (r Runner) Bootstrap(ctx context.Context, controllers ...Controller) error {
 	logger := r.Logger
@@ -196,10 +199,20 @@ func (r Runner) RunOnce(ctx context.Context, controllers ...Controller) error {
 }
 
 func runController(ctx context.Context, logger *slog.Logger, locker *lock.ResourceLocker, gate *sync.RWMutex, observer Observer, interval time.Duration, controller Controller, events <-chan daemonapi.DaemonEvent) {
-	intervals := adaptiveReconcileIntervalsForMax(interval)
+	intervals := []time.Duration{interval}
 	if controller.Background {
-		intervals = []time.Duration{interval}
-		gate = nil
+		// A candidate generation starts while apply still owns the gate. A
+		// rollback cancels it before releasing the gate. Wait for that decision,
+		// then release the read lock before any archive I/O.
+		if gate != nil {
+			if !lockMutationGate(ctx, gate) {
+				return
+			}
+			gate.RUnlock()
+			gate = nil
+		}
+	} else {
+		intervals = adaptiveReconcileIntervalsForMax(interval)
 	}
 	level := 0
 	if observer != nil {
@@ -257,19 +270,24 @@ func nextControllerInterval(controller Controller, fallback time.Duration) time.
 }
 
 func runWithMutationGate(ctx context.Context, gate *sync.RWMutex, fn func()) {
-	if gate == nil {
-		fn()
-		return
+	if gate != nil {
+		if !lockMutationGate(ctx, gate) {
+			return
+		}
+		defer gate.RUnlock()
 	}
+	fn()
+}
+
+func lockMutationGate(ctx context.Context, gate *sync.RWMutex) bool {
 	for !gate.TryRLock() {
 		select {
 		case <-ctx.Done():
-			return
+			return false
 		case <-time.After(time.Millisecond):
 		}
 	}
-	defer gate.RUnlock()
-	fn()
+	return true
 }
 
 func adaptiveReconcileIntervalsForMax(maxInterval time.Duration) []time.Duration {

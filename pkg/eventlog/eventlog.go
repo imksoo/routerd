@@ -41,8 +41,6 @@ type Event struct {
 	Command    string            `json:"command,omitempty"`
 	ResourceID string            `json:"resourceID,omitempty"`
 	Fields     map[string]string `json:"fields,omitempty"`
-
-	archive bool
 }
 
 type Sink interface {
@@ -144,7 +142,13 @@ func NewSink(spec api.LogSinkSpec) (Sink, error) {
 			}
 			timeout = parsed
 		}
-		return &WebhookSink{url: spec.Webhook.URL, headers: spec.Webhook.Headers, timeout: timeout, minLevel: minLevel}, nil
+		return &WebhookSink{
+			url: spec.Webhook.URL, headers: spec.Webhook.Headers, minLevel: minLevel,
+			client: http.Client{
+				Timeout:       timeout,
+				CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+			},
+		}, nil
 	case "file":
 		name := strings.TrimSpace(spec.File.Name)
 		if name == "" {
@@ -191,7 +195,6 @@ func (l *Logger) EmitRecords(ctx context.Context, signal string, records []map[s
 			Timestamp: now,
 			Level:     LevelInfo,
 			Message:   "routerd operational log archived",
-			archive:   true,
 			Router:    l.router,
 			Command:   "log-retention",
 			Fields:    map[string]string{"signal": signal, "record": string(data)},
@@ -208,7 +211,7 @@ func (l *Logger) EmitRecords(ctx context.Context, signal string, records []map[s
 			}
 		case *WebhookSink:
 			for _, event := range events {
-				if err := sink.emit(ctx, event); err != nil {
+				if err := sink.post(ctx, event); err != nil {
 					return err
 				}
 			}
@@ -245,7 +248,7 @@ type SyslogSink struct {
 }
 
 func (s *SyslogSink) Emit(event Event) error {
-	if !event.meetsLevel(s.minLevel) {
+	if !shouldEmit(event.Level, s.minLevel) {
 		return nil
 	}
 	if s.writer == nil {
@@ -278,29 +281,23 @@ func (s *SyslogSink) Close() error {
 type WebhookSink struct {
 	url      string
 	headers  map[string]string
-	timeout  time.Duration
 	minLevel int
-	client   *http.Client
+	client   http.Client
 }
 
 func (s *WebhookSink) Emit(event Event) error {
-	return s.emit(context.Background(), event)
-}
-
-func (s *WebhookSink) emit(ctx context.Context, event Event) error {
-	if !event.meetsLevel(s.minLevel) {
+	if !shouldEmit(event.Level, s.minLevel) {
 		return nil
 	}
+	return s.post(context.Background(), event)
+}
+
+// NewArchive has already checked the level for the entire run. A later log
+// level change must not turn a skipped record into a successful archive.
+func (s *WebhookSink) post(ctx context.Context, event Event) error {
 	data, err := json.Marshal(event)
 	if err != nil {
 		return err
-	}
-	client := http.Client{Timeout: s.timeout}
-	if s.client != nil {
-		client = *s.client
-	}
-	client.CheckRedirect = func(*http.Request, []*http.Request) error {
-		return http.ErrUseLastResponse
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.url, bytes.NewReader(data))
 	if err != nil {
@@ -310,7 +307,7 @@ func (s *WebhookSink) emit(ctx context.Context, event Event) error {
 	for key, value := range s.headers {
 		req.Header.Set(key, value)
 	}
-	resp, err := client.Do(req)
+	resp, err := s.client.Do(req)
 	if err != nil {
 		var urlErr *url.Error
 		if errors.As(err, &urlErr) {
@@ -339,7 +336,7 @@ type FileSink struct {
 }
 
 func (s *FileSink) Emit(event Event) error {
-	if !event.meetsLevel(s.minLevel) {
+	if !shouldEmit(event.Level, s.minLevel) {
 		return nil
 	}
 	if err := os.MkdirAll(filepath.Dir(s.path), 0755); err != nil {
@@ -389,7 +386,7 @@ type JournaldSink struct {
 }
 
 func (s *JournaldSink) Emit(event Event) error {
-	if !event.meetsLevel(s.minLevel) {
+	if !shouldEmit(event.Level, s.minLevel) {
 		return nil
 	}
 	log.Printf("%s %s", s.identifier, formatEvent(event))
@@ -405,7 +402,7 @@ type OTLPSink struct {
 }
 
 func (s *OTLPSink) Emit(event Event) error {
-	if !event.meetsLevel(s.minLevel) {
+	if !shouldEmit(event.Level, s.minLevel) {
 		return nil
 	}
 	return nil
@@ -500,12 +497,6 @@ func SetLevelOverride(level *Level) {
 		return
 	}
 	levelOverride.Store(int32(parseLevel(string(*level)) + 1))
-}
-
-func (event Event) meetsLevel(minLevel int) bool {
-	// Archive destinations were selected before deletion. Overrides applied
-	// while a batch is in progress must not silently discard its records.
-	return event.archive || shouldEmit(event.Level, minLevel)
 }
 
 func shouldEmit(level Level, minLevel int) bool {

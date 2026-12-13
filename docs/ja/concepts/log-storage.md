@@ -31,10 +31,25 @@ routerd は登録済みのログテーブル一覧から、イベント・アク
 `dhcp-sticky.db`、リース同期データ、設定世代、連携状態はログではなく運用状態です。
 削除によりルーターの挙動が変わるため、意図的に `LogRetention` の対象外です。
 
-`LogRetention.spec.sinks` へ `LogSink` を指定すると、ローカル削除前に行を外部へアーカイブします。
-転送に失敗した場合は削除しないため、外部保管の確認前にローカルの記録を失いません。
+`LogRetention.spec.sinks` を指定する場合は、`info` を受け付ける有効な `file` または
+`webhook` を選びます。syslog、journald、OTLP だけを指定すると退避付き削除は止まります。
+ファイルはバッチごとに書き込みと同期を完了し、Webhook は全行の POST に対して 2xx を
+受け取ってから削除します。受信側は保存後に 2xx を返してください。再試行で同じ行が
+複数回届くことがあります。
+
+次の例ではローカルファイルに退避します。ローテーションと空き容量を確認してください。
+イベントジャーナル独自の上限は引き続き適用されます。
 
 ```yaml
+apiVersion: system.routerd.net/v1alpha1
+kind: LogSink
+metadata:
+  name: archive
+spec:
+  type: file
+  file:
+    name: archive
+---
 apiVersion: system.routerd.net/v1alpha1
 kind: LogRetention
 metadata:
@@ -51,7 +66,7 @@ spec:
     - trafficFlows
     - dhcpFingerprints
   sinks:
-    - LogSink/local-syslog
+    - LogSink/archive
 ---
 apiVersion: system.routerd.net/v1alpha1
 kind: LogRetention

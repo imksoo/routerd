@@ -96,12 +96,6 @@ type LogRetentionSpec struct {
 	Schedule  string   `yaml:"schedule,omitempty" json:"schedule,omitempty" jsonschema:"enum=,enum=daily"`
 }
 
-type LogRetentionTargetSpec struct {
-	File      string   `yaml:"file" json:"file"`
-	Retention string   `yaml:"retention" json:"retention"`
-	Signals   []string `yaml:"signals,omitempty" json:"signals,omitempty"`
-}
-
 type ApplyPolicySpec struct {
 	// Mode defaults to strict; progressive mode records recoverable apply errors and continues with later stages.
 	Mode string `yaml:"mode,omitempty" json:"mode,omitempty" jsonschema:"enum=,enum=strict,enum=progressive"`

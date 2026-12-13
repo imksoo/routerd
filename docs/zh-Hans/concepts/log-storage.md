@@ -6,7 +6,7 @@ Linux 的默认配置如下：
 
 | 文件 | 用途 | 标准保存期限 |
 | --- | --- | --- |
-| `/var/lib/routerd/routerd.db` | 资源状态与事件表 | 事件 30 天 |
+| `/var/lib/routerd/routerd.db` | 资源状态与事件表 | 事件 24 小时 |
 | `/var/lib/routerd/dns-queries.db` | `routerd-dns-resolver` 的 DNS 查询历史 | 30 天 |
 | `/var/lib/routerd/traffic-flows.db` | 从 conntrack 建立的流量历史 | 30 天 |
 | `/var/lib/routerd/firewall-logs.db` | accept、drop、reject 的防火墙日志 | 90 天 |
@@ -21,7 +21,24 @@ FreeBSD 上，相同的数据库名称存放于 `/var/db/routerd` 之下。
 也可执行 SQLite 的 incremental vacuum。DB 文件路径不出现在配置中，
 routerd 从生成事件、DNS 查询、流量、防火墙事件的资源中导出。
 
+指定 `LogRetention.spec.sinks` 时，请选择已启用且接收 `info` 记录的 `file` 或 `webhook`。
+如果只指定 syslog、journald 或 OTLP，归档删除会停止。每批须完成文件写入与同步，
+或收到每条 webhook POST 的 2xx 响应，才能删除。接收端应在保存记录后返回 2xx。
+重试时可能收到重复记录。
+
+本例在本地文件中保存记录。请安排日志轮转并检查可用空间。
+事件日志仍有独立的 24 小时、10 万条和 64 MiB 逻辑负载上限，先达到的上限生效。
+
 ```yaml
+apiVersion: system.routerd.net/v1alpha1
+kind: LogSink
+metadata:
+  name: archive
+spec:
+  type: file
+  file:
+    name: archive
+---
 apiVersion: system.routerd.net/v1alpha1
 kind: LogRetention
 metadata:
@@ -35,7 +52,7 @@ spec:
     - dnsQueries
     - trafficFlows
   sinks:
-    - LogSink/local-syslog
+    - LogSink/archive
 ---
 apiVersion: system.routerd.net/v1alpha1
 kind: LogRetention

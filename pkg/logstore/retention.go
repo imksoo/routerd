@@ -139,7 +139,11 @@ func vacuumAfterRetention(ctx context.Context, db *sql.DB) error {
 func deleteExpired(ctx context.Context, db *sql.DB, cutoff time.Time, tables []RetentionTable, beforeDelete func(context.Context, string, []map[string]any) error) (int64, error) {
 	var total int64
 	for _, table := range tables {
-		if !tableExists(ctx, db, table.Name) {
+		var exists bool
+		if err := db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?)", table.Name).Scan(&exists); err != nil {
+			return total, err
+		}
+		if !exists {
 			continue
 		}
 		cutoffValue := any(cutoff.UnixNano())
@@ -269,12 +273,6 @@ func deleteArchivedBatch(ctx context.Context, db *sql.DB, table string, columns 
 		return 0, err
 	}
 	return deleted, nil
-}
-
-func tableExists(ctx context.Context, db *sql.DB, name string) bool {
-	var got string
-	err := db.QueryRowContext(ctx, `SELECT name FROM sqlite_master WHERE type='table' AND name=?`, name).Scan(&got)
-	return err == nil && got == name
 }
 
 func ParseRetention(value string) (time.Duration, error) {
