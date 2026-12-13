@@ -72,11 +72,6 @@ func (b Nftables) Apply(ctx context.Context, ruleset Ruleset, dryRun bool) (bool
 	if err != nil {
 		return false, err
 	}
-	if changed && dryRun {
-		if err := writeRuleset(ruleset.Path, ruleset.Data); err != nil {
-			return false, err
-		}
-	}
 	if dryRun {
 		return changed, nil
 	}
@@ -383,13 +378,13 @@ func (b PF) Apply(ctx context.Context, ruleset Ruleset, dryRun bool) (bool, erro
 	if err != nil {
 		return false, err
 	}
+	if dryRun {
+		return changed, nil
+	}
 	if changed {
 		if err := writeRuleset(ruleset.Path, ruleset.Data); err != nil {
 			return false, err
 		}
-	}
-	if dryRun {
-		return changed, nil
 	}
 	if err := b.Reload(ctx, ruleset); err != nil {
 		return false, err
@@ -427,10 +422,10 @@ func ForPlatform(osName platform.OS, command string) Backend {
 
 func fileChanged(path string, data []byte) (bool, error) {
 	previous, err := os.ReadFile(path)
-	if err != nil {
+	if os.IsNotExist(err) {
 		return true, nil
 	}
-	return !bytes.Equal(previous, data), nil
+	return !bytes.Equal(previous, data), err
 }
 
 func writeRuleset(path string, data []byte) error {

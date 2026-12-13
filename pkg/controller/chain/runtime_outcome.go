@@ -18,6 +18,7 @@ type RuntimeSnapshot struct {
 	Router    *api.Router
 	Known     bool
 	Available bool
+	Standby   bool
 }
 
 type RuntimeReloadOutcome struct {
@@ -152,7 +153,7 @@ func (r *Runner) publishRuntimeGeneration(generation *controllerGeneration) bool
 	if r.runtimeFenced || generation.ctx.Err() != nil {
 		return false
 	}
-	r.runtimeSnapshot = RuntimeSnapshot{Router: generation.router, Known: true, Available: true}
+	r.runtimeSnapshot = RuntimeSnapshot{Router: generation.router, Known: true, Available: true, Standby: generation.decision.Standby()}
 	return true
 }
 

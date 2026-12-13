@@ -39,14 +39,23 @@ type AcquiredLease struct {
 }
 
 type Decision struct {
-	Enabled   bool
-	Leader    bool
-	Identity  string
-	Holder    string
-	LeasePath string
-	ExpiresAt time.Time
-	Reason    string
-	Lease     *AcquiredLease
+	Enabled    bool
+	Leader     bool
+	Identity   string
+	Holder     string
+	LeasePath  string
+	ExpiresAt  time.Time
+	Reason     string
+	Lease      *AcquiredLease
+	RetryAfter time.Duration
+}
+
+func (d Decision) Standby() bool {
+	return d.Enabled && !d.Leader
+}
+
+func (cfg Config) leaseInterval() time.Duration {
+	return max(time.Second, cfg.TTL/3)
 }
 
 func Acquire(ctx context.Context, cfg Config) (Decision, error) {
@@ -65,7 +74,7 @@ func Acquire(ctx context.Context, cfg Config) (Decision, error) {
 		current := readLease(file)
 		_ = file.Close()
 		if (err == syscall.EWOULDBLOCK || err == syscall.EAGAIN) && current.Holder != "" {
-			return Decision{Enabled: true, Leader: false, Identity: cfg.Identity, Holder: current.Holder, LeasePath: cfg.LeasePath, ExpiresAt: current.ExpiresAt, Reason: "locked-by-peer"}, nil
+			return Decision{Enabled: true, RetryAfter: cfg.leaseInterval(), Identity: cfg.Identity, Holder: current.Holder, LeasePath: cfg.LeasePath, ExpiresAt: current.ExpiresAt, Reason: "locked-by-peer"}, nil
 		}
 		if ctx.Err() != nil {
 			return Decision{}, fmt.Errorf("acquire lease lock: %w", ctx.Err())
@@ -77,7 +86,7 @@ func Acquire(ctx context.Context, cfg Config) (Decision, error) {
 	if current.Holder != "" && current.Holder != cfg.Identity && now.Before(current.ExpiresAt) {
 		_ = syscall.Flock(int(file.Fd()), syscall.LOCK_UN)
 		_ = file.Close()
-		return Decision{Enabled: true, Leader: false, Identity: cfg.Identity, Holder: current.Holder, LeasePath: cfg.LeasePath, ExpiresAt: current.ExpiresAt, Reason: "held-by-peer"}, nil
+		return Decision{Enabled: true, RetryAfter: cfg.leaseInterval(), Identity: cfg.Identity, Holder: current.Holder, LeasePath: cfg.LeasePath, ExpiresAt: current.ExpiresAt, Reason: "held-by-peer"}, nil
 	}
 	lease := Lease{Holder: cfg.Identity, UpdatedAt: now, ExpiresAt: now.Add(cfg.TTL)}
 	if err := writeLease(file, lease); err != nil {
@@ -128,11 +137,7 @@ func (l *AcquiredLease) Heartbeat(ctx context.Context, onError func(error)) {
 	if l == nil {
 		return
 	}
-	interval := l.Config.TTL / 3
-	if interval < time.Second {
-		interval = time.Second
-	}
-	ticker := time.NewTicker(interval)
+	ticker := time.NewTicker(l.Config.leaseInterval())
 	defer ticker.Stop()
 	for {
 		select {

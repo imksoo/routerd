@@ -120,7 +120,7 @@ func (c Controller) savePolicyStatuses(ctx context.Context, backend, path string
 			return err
 		}
 	}
-	if changed && c.Bus != nil {
+	if changed && !c.DryRun && c.Bus != nil {
 		event := daemonapi.NewEvent(daemonapi.DaemonRef{Name: "routerd", Kind: "routerd", Instance: "controller"}, RulesAppliedEvent, daemonapi.SeverityInfo)
 		event.Attributes = map[string]string{"backend": backend, "nftablesPath": path, "dryRun": fmt.Sprintf("%t", c.DryRun), "internalHoles": fmt.Sprintf("%d", internalHoles)}
 		_ = c.Bus.Publish(ctx, event)

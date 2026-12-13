@@ -5,11 +5,20 @@ lease. It is intentionally separate from VIP ownership: keepalived or CARP still
 decides which router owns a VIP, while routerd uses the lease to decide which
 node may mutate host configuration.
 
-The leader holds an exclusive lock on `spec.leasePath` and refreshes the lease
-before `spec.leaseTTL` expires. Standby nodes keep the controller chain running
-for observation, but mutating controllers are forced into dry-run mode. In
-one-shot apply mode, a standby node plans normally, records cluster status, and
-skips apply.
+The leader locks `spec.leasePath` and renews the lease before `spec.leaseTTL`
+expires. Each controller generation checks the lease again. If routerd cannot
+record the decision, it releases any acquired lock and stops preparing that
+generation.
+
+On standby, `serve` continues observing local state. It checks dnsmasq in a
+temporary directory and leaves the live firewall, NAT and path MTU files alone.
+It skips SSH host key updates, log retention, SAM enrollment, mobility changes
+and provider actions. The service controller still stops routerd-managed local
+clients, including DHCP, PPPoE and the RA and ARP observers. On promotion the
+new generation resumes normal reconciliation.
+
+On standby, one-shot `apply` builds the plan, records cluster status and skips
+host changes. NAT44 event stream workers run only under continuous `serve`.
 
 Example:
 

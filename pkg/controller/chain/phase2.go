@@ -744,24 +744,25 @@ func (c DHCPv6ServerController) reconcile(ctx context.Context) error {
 		}
 		return removeDnsmasq(ctx, configPath, pidFile)
 	}
-	hostsSnapshot, err := snapshotDnsmasqHostsFile(dnsmasqHostsFile(configPath))
-	if err != nil {
-		return err
-	}
-	leaseFile, err := dnsmasqLeaseFile(effectiveRouter)
-	if err != nil {
-		return err
-	}
-	changed, reloadOnly, err := writeDnsmasqConfig(effectiveRouter, c.Store, configPath, pidFile, leaseFile)
-	if err != nil {
-		return err
-	}
+	changed := false
 	if c.DryRun {
-		command := firstNonEmpty(c.Command, "dnsmasq")
-		if err := testDnsmasqConfig(ctx, command, configPath); err != nil {
+		if err := CheckDnsmasqConfig(ctx, effectiveRouter, c.Store); err != nil {
 			return err
 		}
 	} else {
+		hostsSnapshot, err := snapshotDnsmasqHostsFile(dnsmasqHostsFile(configPath))
+		if err != nil {
+			return err
+		}
+		leaseFile, err := dnsmasqLeaseFile(effectiveRouter)
+		if err != nil {
+			return err
+		}
+		var reloadOnly bool
+		changed, reloadOnly, err = writeDnsmasqConfig(effectiveRouter, c.Store, configPath, pidFile, leaseFile)
+		if err != nil {
+			return err
+		}
 		leaseChanged, err := pruneDHCPv4ProfileMismatchedLeases(effectiveRouter)
 		if err != nil {
 			return err

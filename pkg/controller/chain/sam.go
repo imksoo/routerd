@@ -22,7 +22,6 @@ import (
 type SAMController struct {
 	Router              *api.Router
 	LocalCaptureIntents []dynamicconfig.LocalCaptureIntent
-	DryRun              bool
 }
 
 func (c SAMController) Reconcile(ctx context.Context) error {
@@ -45,7 +44,7 @@ func (c SAMController) Reconcile(ctx context.Context) error {
 	var failures []string
 	applier := defaultSAMProxyNeighborApplier()
 	for _, action := range actions {
-		if action.Kind != "deassign-os-address" || c.DryRun {
+		if action.Kind != "deassign-os-address" {
 			continue
 		}
 		result, err := applier.EnsureOSAddressAbsent(ctx, action.Address)
@@ -61,17 +60,19 @@ func (c SAMController) Reconcile(ctx context.Context) error {
 	if err := c.reconcileProxyARPSysctls(ctx, actions, state); err != nil {
 		return err
 	}
-	if err := c.reconcileSAMIPForwarding(ctx, state); err != nil {
-		return err
+	if len(state.forwardPaths) > 0 {
+		if err := applier.SetIPForwarding(ctx, true); err != nil {
+			return err
+		}
 	}
-	if err := c.reconcileForwardPaths(ctx, state); err != nil {
+	if err := applier.ReconcileForwardPaths(ctx, state.forwardPaths, state.heldForwardPaths); err != nil {
 		return err
 	}
 	if err := c.cleanupReleasedProxyNeighbors(ctx, actions, state); err != nil {
 		return err
 	}
 	for _, action := range actions {
-		if action.Kind != "proxy-neighbor" || c.DryRun {
+		if action.Kind != "proxy-neighbor" {
 			continue
 		}
 		if err := applier.EnsureProxyNeighbor(ctx, action.Address, action.Interface); err != nil {
@@ -107,11 +108,9 @@ type samReconcileState struct {
 func (c SAMController) reconcileState(ctx context.Context, actions []sam.CaptureAction) (samReconcileState, error) {
 	state := samReconcileState{heldProxyARP: map[string]bool{}}
 	var err error
-	if !c.DryRun {
-		state.proxyNeighbors, err = defaultSAMProxyNeighborApplier().ListProxyNeighbors(ctx)
-		if err != nil {
-			return samReconcileState{}, err
-		}
+	state.proxyNeighbors, err = defaultSAMProxyNeighborApplier().ListProxyNeighbors(ctx)
+	if err != nil {
+		return samReconcileState{}, err
 	}
 	for _, action := range actions {
 		if action.Kind == "forward-path" || action.Kind == "forward-local-path" {
@@ -143,9 +142,6 @@ func (c SAMController) reconcileState(ctx context.Context, actions []sam.Capture
 
 // cleanupReleasedProxyNeighbors removes proxy entries not required by capture intents.
 func (c SAMController) cleanupReleasedProxyNeighbors(ctx context.Context, actions []sam.CaptureAction, state samReconcileState) error {
-	if c.DryRun {
-		return nil
-	}
 	desired := map[string]bool{}
 	key := func(address, ifname string) string {
 		return strings.TrimSpace(ifname) + "\x00" + strings.TrimSpace(address)
@@ -172,25 +168,7 @@ func (c SAMController) cleanupReleasedProxyNeighbors(ctx context.Context, action
 	return nil
 }
 
-func (c SAMController) reconcileSAMIPForwarding(ctx context.Context, state samReconcileState) error {
-	if c.DryRun || len(state.forwardPaths) == 0 {
-		return nil
-	}
-	return defaultSAMProxyNeighborApplier().SetIPForwarding(ctx, true)
-}
-
-func (c SAMController) reconcileForwardPaths(ctx context.Context, state samReconcileState) error {
-	if c.DryRun {
-		return nil
-	}
-	applier := defaultSAMProxyNeighborApplier()
-	return applier.ReconcileForwardPaths(ctx, state.forwardPaths, state.heldForwardPaths)
-}
-
 func (c SAMController) reconcileProxyARPSysctls(ctx context.Context, actions []sam.CaptureAction, state samReconcileState) error {
-	if c.DryRun {
-		return nil
-	}
 	targetOS := platform.CurrentOS()
 	applier := defaultSAMProxyNeighborApplier()
 	desired := map[string]bool{}

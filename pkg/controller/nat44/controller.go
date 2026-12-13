@@ -34,7 +34,6 @@ type Controller struct {
 	Bus          *bus.Bus
 	Store        Store
 	DryRun       bool
-	IngressLive  bool
 	NftablesPath string
 	NftCommand   string
 }
@@ -88,36 +87,29 @@ func (c Controller) Reconcile(ctx context.Context) error {
 			SNATAddress:               snatAddress,
 		})
 	}
-	renderRouter := c.effectiveIngressRouter()
-	applyLive := !c.DryRun || c.IngressLive
-	applyRouter := renderRouter
-	renderRules := rules
-	if applyLive {
-		applyRouter = c.applyRouter(renderRouter)
-		if c.DryRun {
-			renderRules = nil
-		}
-	}
 	if platform.CurrentOS() == platform.OSFreeBSD {
 		if len(rules) == 0 {
-			if !applyLive {
+			if c.DryRun {
 				return nil
 			}
 			return c.clearPF(ctx)
 		}
 		return c.reconcilePF(ctx, rules)
 	}
-	data, err := render.NftablesNAT44RulesForRouter(applyRouter, renderRules)
+	data, err := render.NftablesNAT44RulesForRouter(c.effectiveIngressRouter(), rules)
 	if err != nil {
 		return err
 	}
 	if len(data) == 0 {
-		if !c.DryRun && c.IngressLive {
+		if !c.DryRun {
 			return c.removeUnusedNATTables(ctx, data)
 		}
 		return nil
 	}
 	path := stringutil.FirstNonEmpty(c.NftablesPath, "/run/routerd/nat44.nft")
+	if c.DryRun {
+		return c.saveRuleStatuses(ctx, rules, path, false, false)
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 		return err
 	}
@@ -127,19 +119,9 @@ func (c Controller) Reconcile(ctx context.Context) error {
 	} else if err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	if !applyLive {
-		if changed {
-			if err := os.WriteFile(path, data, 0644); err != nil {
-				return err
-			}
-		}
-		return c.saveRuleStatuses(ctx, rules, path, changed, false)
-	}
 	finish := func(changed, missing bool) error {
-		if !c.DryRun && c.IngressLive {
-			if err := c.removeUnusedNATTables(ctx, data); err != nil {
-				return err
-			}
+		if err := c.removeUnusedNATTables(ctx, data); err != nil {
+			return err
 		}
 		return c.saveRuleStatuses(ctx, rules, path, changed, missing)
 	}
@@ -232,6 +214,9 @@ func (c Controller) reconcilePF(ctx context.Context, rules []render.NAT44RenderR
 	}
 	defaults, _ := platform.Current()
 	path := filepath.Join(defaults.RuntimeDir, "nat44.pf")
+	if c.DryRun {
+		return c.saveRuleStatuses(ctx, rules, path, false, false)
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 		return err
 	}
@@ -245,9 +230,6 @@ func (c Controller) reconcilePF(ctx context.Context, rules []render.NAT44RenderR
 		if err := os.WriteFile(path, data, 0644); err != nil {
 			return err
 		}
-	}
-	if c.DryRun {
-		return c.saveRuleStatuses(ctx, rules, path, changed, false)
 	}
 	pfctl := stringutil.FirstNonEmpty(c.NftCommand, "pfctl")
 	if c.NftCommand == "" || c.NftCommand == "nft" {
@@ -395,36 +377,6 @@ func (c Controller) effectiveIngressRouter() *api.Router {
 		next.Spec.Resources[i].Spec = spec
 	}
 	return &next
-}
-
-func (c Controller) applyRouter(router *api.Router) *api.Router {
-	if router == nil {
-		return nil
-	}
-	includeNAT := !c.DryRun
-	includeIngress := c.IngressLive
-	if includeNAT && includeIngress {
-		return router
-	}
-	next := *router
-	next.Spec.Resources = make([]api.Resource, 0, len(router.Spec.Resources))
-	for _, resource := range router.Spec.Resources {
-		if nat44ControllerResource(resource) && !includeNAT {
-			continue
-		}
-		if resource.APIVersion == api.FirewallAPIVersion && resource.Kind == "IngressService" && !includeIngress {
-			continue
-		}
-		next.Spec.Resources = append(next.Spec.Resources, resource)
-	}
-	return &next
-}
-
-func nat44ControllerResource(resource api.Resource) bool {
-	if resource.Kind == "NAT44Rule" || resource.Kind == "NAT44FlowDNATPinhole" {
-		return true
-	}
-	return resource.APIVersion == api.FirewallAPIVersion && resource.Kind == "LocalServiceRedirect"
 }
 
 func activeBackends(status map[string]any) ([]api.IngressBackendSpec, string) {

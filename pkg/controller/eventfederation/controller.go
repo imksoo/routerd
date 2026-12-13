@@ -53,11 +53,6 @@ type peersFromStatus struct {
 	Reason    string `json:"reason,omitempty"`
 }
 
-// HandleEvent reconciles in response to a bus event (bridge for FuncController).
-func (c Controller) HandleEvent(ctx context.Context, _ daemonapi.DaemonEvent) error {
-	return c.Reconcile(ctx)
-}
-
 // Reconcile renders config.json for each EventGroup. With no EventGroup it does
 // nothing and returns nil.
 func (c Controller) Reconcile(ctx context.Context) error {

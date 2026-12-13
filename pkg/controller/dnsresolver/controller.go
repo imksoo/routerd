@@ -45,8 +45,11 @@ type Controller struct {
 }
 
 func (c Controller) HandleEvent(ctx context.Context, event daemonapi.DaemonEvent) error {
-	if _, ok := daemonapi.DHCPLeaseActionFromEventType(event.Type); ok {
-		return c.forwardLeaseEvent(ctx, event)
+	if action, ok := daemonapi.DHCPLeaseActionFromEventType(event.Type); ok {
+		if c.DryRun {
+			return nil
+		}
+		return c.forwardLeaseEvent(ctx, action, event)
 	}
 	return c.Reconcile(ctx)
 }
@@ -88,7 +91,7 @@ func (c Controller) Reconcile(ctx context.Context) error {
 			phase = "Degraded"
 			message = "WaitingForDependencies"
 		}
-		changed := c.DryRun
+		changed := false
 		pendingReload := false
 		if !c.DryRun {
 			changed, err = c.ensureRunning(ctx, resource.Metadata.Name, config)
@@ -661,11 +664,7 @@ func resolvedListenAddresses(spec api.DNSResolverSpec) []string {
 	return compactStrings(out)
 }
 
-func (c Controller) forwardLeaseEvent(ctx context.Context, event daemonapi.DaemonEvent) error {
-	action, ok := daemonapi.DHCPLeaseActionFromEventType(event.Type)
-	if !ok {
-		return nil
-	}
+func (c Controller) forwardLeaseEvent(ctx context.Context, action string, event daemonapi.DaemonEvent) error {
 	payload := map[string]string{
 		"action":   action,
 		"mac":      event.Attributes["mac"],

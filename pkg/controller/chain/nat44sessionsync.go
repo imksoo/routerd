@@ -30,7 +30,7 @@ type NAT44SessionSyncController struct {
 	Router  *api.Router
 	Store   Store
 	DryRun  bool
-	Workers *nat44SessionSyncWorkerManager
+	workers nat44SessionSyncWorkers
 }
 
 type nat44SessionSyncJob struct {
@@ -74,16 +74,17 @@ type conntrackRestoreOperation struct {
 	PruneOnly  bool
 }
 
-var defaultNAT44SessionSyncWorkers = newNAT44SessionSyncWorkerManager()
-
-func (c NAT44SessionSyncController) Reconcile(ctx context.Context) error {
+func (c *NAT44SessionSyncController) Reconcile(ctx context.Context) error {
+	if c.workers == nil {
+		c.workers = make(nat44SessionSyncWorkers)
+	}
 	active := map[string]bool{}
 	for _, resource := range c.resources() {
 		job, pending, err := c.jobFromResource(resource)
 		key := nat44SessionSyncWorkerKey(firstNonEmpty(resource.APIVersion, api.NetAPIVersion), resource.Kind, resource.Metadata.Name)
 		active[key] = true
 		if err != nil {
-			c.workerManager().stop(key)
+			c.workers.stop(key)
 			if saveErr := c.save(resource.APIVersion, resource.Kind, resource.Metadata.Name, map[string]any{"phase": "Error", "reason": "InvalidSpec", "error": err.Error(), "dryRun": c.DryRun}); saveErr != nil {
 				return saveErr
 			}
@@ -93,21 +94,21 @@ func (c NAT44SessionSyncController) Reconcile(ctx context.Context) error {
 			// conntrackd runs continuously on both peers and owns the kernel
 			// replication state. Do not resolve role-gated NAT rules or start
 			// the legacy SSH/event-stream worker while a node is BACKUP.
-			c.workerManager().stop(key)
+			c.workers.stop(key)
 			continue
 		}
 		if pending != "" {
-			c.workerManager().stop(key)
+			c.workers.stop(key)
 			if err := c.save(job.APIVersion, job.Kind, job.Name, map[string]any{"phase": "Pending", "reason": "SNATAddressPending", "pending": pending, "dryRun": c.DryRun}); err != nil {
 				return err
 			}
 			continue
 		}
-		if err := c.reconcileJob(ctx, job); err != nil {
+		if err := c.reconcileEventStreamJob(ctx, job); err != nil {
 			return err
 		}
 	}
-	c.workerManager().stopMissing(active)
+	c.workers.stopMissing(active)
 	return nil
 }
 
@@ -225,14 +226,6 @@ func nat44SessionSyncNATRuleName(ref string) string {
 	return ref
 }
 
-func (c NAT44SessionSyncController) reconcileJob(ctx context.Context, job nat44SessionSyncJob) error {
-	if job.Mode == "conntrackd" {
-		c.workerManager().stop(nat44SessionSyncWorkerKey(job.APIVersion, job.Kind, job.Name))
-		return nil
-	}
-	return c.reconcileEventStreamJob(ctx, job)
-}
-
 func (c NAT44SessionSyncController) reconcileEventStreamJob(ctx context.Context, job nat44SessionSyncJob) error {
 	if c.DryRun {
 		return c.save(job.APIVersion, job.Kind, job.Name, map[string]any{
@@ -247,10 +240,10 @@ func (c NAT44SessionSyncController) reconcileEventStreamJob(ctx context.Context,
 		})
 	}
 	if len(job.SNATAddresses) == 0 {
-		c.workerManager().stop(nat44SessionSyncWorkerKey(job.APIVersion, job.Kind, job.Name))
+		c.workers.stop(nat44SessionSyncWorkerKey(job.APIVersion, job.Kind, job.Name))
 		return c.save(job.APIVersion, job.Kind, job.Name, map[string]any{"phase": "Pending", "reason": "NoSNATAddresses", "mode": "event-stream", "dryRun": c.DryRun})
 	}
-	c.workerManager().ensure(ctx, c, job)
+	c.workers.ensure(ctx, c, job)
 	return nil
 }
 
@@ -491,54 +484,33 @@ func (c NAT44SessionSyncController) save(apiVersion, kind, name string, status m
 	return c.Store.SaveObjectStatus(apiVersion, kind, name, status)
 }
 
-func (c NAT44SessionSyncController) workerManager() *nat44SessionSyncWorkerManager {
-	if c.Workers != nil {
-		return c.Workers
-	}
-	return defaultNAT44SessionSyncWorkers
-}
+// Only this generation's serial reconcile loop owns the worker map.
+// Workers exit with the generation, even when the next job is identical.
+type nat44SessionSyncWorkers map[string]*nat44SessionSyncWorker
 
-type nat44SessionSyncWorkerManager struct {
-	mu      sync.Mutex
-	workers map[string]*nat44SessionSyncWorker
-}
-
-func newNAT44SessionSyncWorkerManager() *nat44SessionSyncWorkerManager {
-	return &nat44SessionSyncWorkerManager{workers: map[string]*nat44SessionSyncWorker{}}
-}
-
-func (m *nat44SessionSyncWorkerManager) ensure(ctx context.Context, controller NAT44SessionSyncController, job nat44SessionSyncJob) {
+func (workers nat44SessionSyncWorkers) ensure(ctx context.Context, controller NAT44SessionSyncController, job nat44SessionSyncJob) {
 	key := nat44SessionSyncWorkerKey(job.APIVersion, job.Kind, job.Name)
 	signature := nat44SessionSyncWorkerSignature(job)
-	m.mu.Lock()
-	worker := m.workers[key]
-	if worker == nil || worker.signature != signature {
-		if worker != nil {
-			worker.stop()
-		}
-		worker = newNAT44SessionSyncWorker(ctx, controller, job, signature)
-		m.workers[key] = worker
-		worker.start()
+	if worker := workers[key]; worker != nil && worker.signature == signature {
+		return
 	}
-	m.mu.Unlock()
+	workers.stop(key)
+	worker := newNAT44SessionSyncWorker(ctx, controller, job, signature)
+	workers[key] = worker
+	go worker.run()
 }
 
-func (m *nat44SessionSyncWorkerManager) stop(key string) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if worker := m.workers[key]; worker != nil {
-		worker.stop()
-		delete(m.workers, key)
+func (workers nat44SessionSyncWorkers) stop(key string) {
+	if worker := workers[key]; worker != nil {
+		worker.cancel()
+		delete(workers, key)
 	}
 }
 
-func (m *nat44SessionSyncWorkerManager) stopMissing(active map[string]bool) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	for key, worker := range m.workers {
+func (workers nat44SessionSyncWorkers) stopMissing(active map[string]bool) {
+	for key := range workers {
 		if !active[key] {
-			worker.stop()
-			delete(m.workers, key)
+			workers.stop(key)
 		}
 	}
 }
@@ -577,7 +549,7 @@ type nat44SessionSyncWorker struct {
 
 func newNAT44SessionSyncWorker(ctx context.Context, controller NAT44SessionSyncController, job nat44SessionSyncJob, signature string) *nat44SessionSyncWorker {
 	workerCtx, cancel := context.WithCancel(ctx)
-	controller.Workers = nil
+	controller.workers = nil
 	return &nat44SessionSyncWorker{
 		controller: controller,
 		job:        job,
@@ -596,14 +568,6 @@ func newNAT44SessionSyncWorker(ctx context.Context, controller NAT44SessionSyncC
 			"dryRun":           controller.DryRun,
 		},
 	}
-}
-
-func (w *nat44SessionSyncWorker) start() {
-	go w.run()
-}
-
-func (w *nat44SessionSyncWorker) stop() {
-	w.cancel()
 }
 
 func (w *nat44SessionSyncWorker) status() map[string]any {
@@ -627,7 +591,7 @@ func (w *nat44SessionSyncWorker) set(fields map[string]any) {
 }
 
 func (w *nat44SessionSyncWorker) savePersistentStatus() {
-	if w.controller.Store == nil {
+	if w.ctx.Err() != nil || w.controller.Store == nil {
 		return
 	}
 	status := w.status()

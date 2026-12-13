@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -63,9 +62,6 @@ func (c PathMTUController) Reconcile(ctx context.Context) error {
 		return c.savePathMTUError("ForceFragmentRenderFailed", err)
 	}
 	path := firstNonEmpty(c.Path, "/run/routerd/mss.nft")
-	// Keep an implicit L2 artifact beside the regular MSS artifact. This keeps
-	// both outputs in the caller-selected dry-run directory while preserving the
-	// usual /run/routerd paths for a live controller.
 	l2Path := filepath.Join(filepath.Dir(path), "l2-mss.nft")
 	forceFragmentPath := firstNonEmpty(c.ForceFragmentPath, "/run/routerd/forcefrag.nft")
 	nft := firstNonEmpty(c.NftCommand, "nft")
@@ -106,7 +102,7 @@ func (c PathMTUController) Reconcile(ctx context.Context) error {
 			return err
 		}
 	}
-	if (mssChanged || l2MSSChanged || forceFragmentChanged) && c.Bus != nil {
+	if !c.DryRun && (mssChanged || l2MSSChanged || forceFragmentChanged) && c.Bus != nil {
 		event := daemonapi.NewEvent(daemonapi.DaemonRef{Name: "routerd", Kind: "routerd", Instance: "controller"}, "routerd.net.path_mtu.applied", daemonapi.SeverityInfo)
 		event.Attributes = map[string]string{"mssPath": path, "mssTable": "routerd_mss", "l2MSSPath": l2Path, "l2MSSTable": "routerd_l2_mss", "forceFragmentPath": forceFragmentPath, "forceFragmentTable": "routerd_forcefrag"}
 		if err := c.Bus.Publish(ctx, event); err != nil {
@@ -146,10 +142,7 @@ func (c PathMTUController) applyL2MSSTable(ctx context.Context, nft, path string
 		if len(bytes.TrimSpace(data)) == 0 {
 			return false, nil
 		}
-		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-			return false, err
-		}
-		return writeFileIfChanged(path, data, 0644, false)
+		return writeFileIfChanged(path, data, 0644, true)
 	}
 	out, err := c.runNFT(ctx, nft, "list", "table", "bridge", "routerd_l2_mss")
 	missing := nftListMissing(out, err)
@@ -164,9 +157,6 @@ func (c PathMTUController) applyL2MSSTable(ctx context.Context, nft, path string
 	batch.Write(data)
 	if batch.Len() == 0 {
 		return removeFileIfExists(path, false)
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-		return false, err
 	}
 	changed, err := writeFileIfChanged(path, batch.Bytes(), 0644, false)
 	if err != nil {
@@ -201,15 +191,9 @@ func (c PathMTUController) applyTable(ctx context.Context, nft, path, family, ta
 		removed, err := removeFileIfExists(path, false)
 		return !missing || removed, err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-		return false, err
-	}
-	changed, err := writeFileIfChanged(path, data, 0644, false)
-	if err != nil {
-		return false, err
-	}
-	if c.DryRun {
-		return changed, nil
+	changed, err := writeFileIfChanged(path, data, 0644, c.DryRun)
+	if err != nil || c.DryRun {
+		return changed, err
 	}
 	out, listErr := c.runNFT(ctx, nft, "list", "table", family, table)
 	missing := nftListMissing(out, listErr)
