@@ -1417,7 +1417,7 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 	dhcp4Client := dhcpv4client.Controller{Router: router, Bus: r.Bus, Store: store, DaemonSockets: opts.DaemonSockets, DryRun: standby, Logger: logger}
 	pppoeSession := pppoesession.Controller{Bus: r.Bus, Store: store, DaemonSockets: opts.DaemonSockets, DryRun: standby}
 	defaults, features := platform.Current()
-	dnsResolver := dnsresolvercontroller.Controller{Router: router, Bus: r.Bus, Store: store, DryRun: standby, RuntimeDir: defaults.RuntimeDir, StateDir: defaults.StateDir, DHCPHostsPath: dnsmasqHostsFile(opts.DnsmasqConfig)}
+	dnsResolver := dnsresolvercontroller.Controller{Bus: r.Bus, Store: store, DryRun: standby, ClusterLeader: haDecision.Enabled && haDecision.Leader, RuntimeDir: defaults.RuntimeDir, StateDir: defaults.StateDir, DHCPHostsPath: dnsmasqHostsFile(opts.DnsmasqConfig)}
 	eventFederation := eventfederationcontroller.Controller{Router: router, Bus: r.Bus, Store: store, DryRun: standby, RuntimeDir: defaults.RuntimeDir, StateDir: defaults.StateDir}
 	leaseSync := FileSyncController{Router: router, Store: store, DryRun: standby, Logger: logger}
 	bgpDaemon := bgpcontroller.DefaultDaemonSpec()
@@ -1796,17 +1796,14 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 			if err != nil {
 				return err
 			}
-			current := dnsResolver
-			current.Router = effective
-			return current.HandleEvent(ctx, event)
-		}, PeriodicFunc: func(ctx context.Context) error {
-			effective, err := effectiveForReconcile()
-			if err != nil {
-				return err
+			dnsResolver.Router = effective
+			if dnsResolver.ClusterLeader {
+				dnsResolver.DHCPLeaseFile, err = DNSMasqLeaseFile(effective, defaults.DnsmasqLeaseFile())
+				if err != nil {
+					return err
+				}
 			}
-			current := dnsResolver
-			current.Router = effective
-			return current.Reconcile(ctx)
+			return dnsResolver.HandleEvent(ctx, event)
 		}},
 		framework.Controller{Name: "event-federation", Subs: withDynamicConfigPartSubscriptions([]bus.Subscription{{Topics: []string{"routerd.resource.status.changed"}}}), PeriodicFunc: func(ctx context.Context) error {
 			effective, err := effectiveDynamicForReconcile()
@@ -4398,15 +4395,22 @@ func writeDnsmasqConfig(router *api.Router, store Store, path, pidFile, leaseFil
 
 func dnsmasqLeaseFile(router *api.Router) (string, error) {
 	defaults, _ := platform.Current()
-	return DNSMasqLeaseFile(router, defaults.DnsmasqLeaseFile())
+	path, err := DNSMasqLeaseFile(router, defaults.DnsmasqLeaseFile())
+	if err == nil && path == "" {
+		// RA and relay-only configurations still render a dnsmasq lease path.
+		path = defaults.DnsmasqLeaseFile()
+	}
+	return path, err
 }
 
-// DNSMasqLeaseFile shares explicit lease-file selection with callback recovery.
+// DNSMasqLeaseFile selects the shared server path for callbacks and DNS recovery.
+// No local DHCP server means there is no lease file to import.
 func DNSMasqLeaseFile(router *api.Router, fallback string) (string, error) {
-	declared := ""
 	if router == nil {
-		router = &api.Router{}
+		return "", nil
 	}
+	var declared string
+	var hasServer bool
 	for _, resource := range router.Spec.Resources {
 		var leaseFile string
 		switch resource.Kind {
@@ -4425,6 +4429,7 @@ func DNSMasqLeaseFile(router *api.Router, fallback string) (string, error) {
 		default:
 			continue
 		}
+		hasServer = true
 		if leaseFile == "" {
 			continue
 		}
@@ -4433,7 +4438,7 @@ func DNSMasqLeaseFile(router *api.Router, fallback string) (string, error) {
 		}
 		declared = leaseFile
 	}
-	if declared != "" {
+	if !hasServer || declared != "" {
 		return declared, nil
 	}
 	return fallback, nil

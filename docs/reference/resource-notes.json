@@ -3173,10 +3173,10 @@
         "DHCP 派生正向记录 TTL 秒数；省略或 0 为 60，与区域 TTL 无关。PTR 响应使用区域 TTL。"
       ],
       "dhcpDerived.leaseFile": [
-        "Optional dnsmasq lease-file path read when constructing/reloading the zone. Empty disables this file import; it is separate from live-event source enablement and not a continuously watched file.",
-        "ゾーン構築・再読込時に読むdnsmasqリースファイルです。空ならファイル取込なしで、ライブイベントの有効化とは別です。継続監視するファイルではありません。",
-        "建構或重新載入區域時讀取的選用 dnsmasq 租約檔案。空值不匯入，與即時事件啟用分開，並非持續監看檔案。",
-        "构建或重新加载区域时读取的可选 dnsmasq 租约文件。空值不导入，与实时事件启用分开，并非持续监视文件。"
+        "The resolver reads this dnsmasq lease file on zone creation and reload. If omitted, only a RouterdCluster leader serving a zone with nonempty sources and a local DHCP server uses the server’s lease file. There is no continuous file watch.",
+        "ゾーン構築・再読込時に読むdnsmasqリースファイルです。省略時はRouterdClusterのリーダーがsources指定のあるゾーンを提供し、ローカルのDHCPサーバーがある場合に限り、そのサーバーのファイルを読みます。常時監視はしません。",
+        "建立或重新載入區域時讀取的 dnsmasq 租約檔案。省略時，只有 RouterdCluster 領導節點提供的區域設有 sources 且本機有 DHCP 伺服器時，才會讀取該伺服器的租約檔案。不持續監看。",
+        "创建或重新加载区域时读取的 dnsmasq 租约文件。省略时，仅当 RouterdCluster 领导节点提供的区域设有 sources 且本机有 DHCP 服务器时，才会读取该服务器的租约文件。不持续监视。"
       ]
     },
     "sources": [

@@ -17,6 +17,14 @@ and provider actions. The service controller still stops routerd-managed local
 clients, including DHCP, PPPoE and the RA and ARP observers. On promotion the
 new generation resumes normal reconciliation.
 
+Standby nodes suppress DHCP events to DNS resolvers. Each leader generation
+reloads the affected resolvers once even when their configuration is unchanged.
+Synchronize `DNSZone.spec.dhcpDerived.leaseFile` before promotion. If omitted,
+zones with `sources` use the local DHCP server's lease file when available.
+A failed read preserves the running zone and sets `reloadPending` for retry.
+Check forward and PTR answers after adding and removing a dynamic lease on
+a client without a reservation or sticky hold.
+
 On standby, one-shot `apply` builds the plan, records cluster status and skips
 host changes. NAT44 event stream workers run only under continuous `serve`.
 

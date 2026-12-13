@@ -26,6 +26,8 @@ type RuntimeZone struct {
 	Name            string                  `json:"name"`
 	Spec            api.DNSZoneSpec         `json:"spec"`
 	DHCPHostRecords []RuntimeDHCPHostRecord `json:"dhcpHostRecords,omitempty"`
+	// A cluster leader must replace events missed on standby from a complete lease file.
+	AuthoritativeLeases bool `json:"authoritativeLeases,omitempty"`
 }
 
 // RuntimeDHCPHostRecord is a routerd-generated dnsmasq host entry captured in

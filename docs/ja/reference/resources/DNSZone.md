@@ -74,7 +74,7 @@ DNSForwarder.zoneRefs経由で提供するローカルA/AAAAレコードと自�
 | `spec.dhcpDerived` | *任意* | object | DHCPリースからのレコード生成設定です。有効なゾーンは実行時リースイベントで更新できます。RFC 2136のDDNSではありません。 |
 | `spec.dhcpDerived.sources` | *任意* | array | 既定空ではライブリースイベント・保全ホスト情報の取り込みを無効にします。非空なら有効ですが、現行実装は文字列による送信元選別やDHCPリソース参照検証をしません。受信リースイベントを有効な各ゾーンに渡します。 |
 | `spec.dhcpDerived.ttl` | *任意* | integer; minimum=0 | DHCP由来の正引きレコードのTTL秒数です。省略・0はゾーンTTLと独立して60です。PTR応答はゾーンTTLを使います。 |
-| `spec.dhcpDerived.leaseFile` | *任意* | string | ゾーン構築・再読込時に読むdnsmasqリースファイルです。空ならファイル取込なしで、ライブイベントの有効化とは別です。継続監視するファイルではありません。 |
+| `spec.dhcpDerived.leaseFile` | *任意* | string | ゾーン構築・再読込時に読むdnsmasqリースファイルです。省略時はRouterdClusterのリーダーがsources指定のあるゾーンを提供し、ローカルのDHCPサーバーがある場合に限り、そのサーバーのファイルを読みます。常時監視はしません。 |
 
 実装: [pkg/api/specs.go](https://github.com/imksoo/routerd/blob/main/pkg/api/specs.go) · [pkg/config/validate_dns.go](https://github.com/imksoo/routerd/blob/main/pkg/config/validate_dns.go) · [pkg/config/diagnostics.go](https://github.com/imksoo/routerd/blob/main/pkg/config/diagnostics.go) · [pkg/controller/dnsresolver/controller.go](https://github.com/imksoo/routerd/blob/main/pkg/controller/dnsresolver/controller.go) · [cmd/routerd-dns-resolver/zone.go](https://github.com/imksoo/routerd/blob/main/cmd/routerd-dns-resolver/zone.go)
 

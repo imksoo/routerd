@@ -3,8 +3,12 @@
 package main
 
 import (
+	"errors"
+	"fmt"
+	"log/slog"
 	"net"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -30,6 +34,8 @@ type zoneData struct {
 	DNSSEC       api.DNSZoneDNSSECSpec
 	Records      map[string]zoneRecord
 	PTR          map[string]string
+
+	authoritativeLeases bool
 }
 
 type zoneRecord struct {
@@ -65,7 +71,17 @@ type dhcpLeaseEvent struct {
 }
 
 func newZoneTable(zones []dnsresolver.RuntimeZone) *zoneTable {
+	// Start the control socket even if dnsmasq has not created its file yet.
+	table, err := buildZoneTable(zones)
+	if err != nil {
+		slog.Warn("DNS lease import pending", "error", err)
+	}
+	return table
+}
+
+func buildZoneTable(zones []dnsresolver.RuntimeZone) (*zoneTable, error) {
 	table := &zoneTable{zones: map[string]*zoneData{}}
+	var leaseErr error
 	for _, runtime := range zones {
 		spec := runtime.Spec
 		name := dns.Fqdn(stringutil.FirstNonEmpty(spec.Zone, runtime.Name))
@@ -81,20 +97,24 @@ func newZoneTable(zones []dnsresolver.RuntimeZone) *zoneTable {
 			DNSSEC:       spec.DNSSEC,
 			Records:      map[string]zoneRecord{},
 			PTR:          map[string]string{},
+
+			authoritativeLeases: runtime.AuthoritativeLeases,
 		}
 		for _, record := range spec.Records {
 			zone.addRecord(record.Hostname, record.IPv4, record.IPv6, uint32(record.TTL), zoneRecordSourceStatic)
 		}
 		zone.rebuildStaticPTR(spec.Records)
 		if spec.DHCPDerived.LeaseFile != "" {
-			zone.loadDnsmasqLeases(spec.DHCPDerived.LeaseFile)
+			if err := zone.loadDnsmasqLeases(spec.DHCPDerived.LeaseFile); err != nil {
+				leaseErr = errors.Join(leaseErr, err)
+			}
 		}
 		for _, record := range runtime.DHCPHostRecords {
 			zone.addRecoveredLease(record)
 		}
 		table.zones[name] = zone
 	}
-	return table
+	return table, leaseErr
 }
 
 func (t *zoneTable) ZoneCount() int {
@@ -114,6 +134,11 @@ func (t *zoneTable) CopyDynamicFrom(old *zoneTable) {
 	var records []dynamicRecord
 	old.mu.RLock()
 	for zoneName, zone := range old.zones {
+		// The new file and hosts snapshot already describe the promoted node.
+		// Copying old events back would resurrect removed names and PTRs.
+		if next := t.zones[zoneName]; next == nil || next.authoritativeLeases {
+			continue
+		}
 		for _, record := range zone.Records {
 			switch record.Source {
 			case zoneRecordSourceActiveEvent:
@@ -130,11 +155,7 @@ func (t *zoneTable) CopyDynamicFrom(old *zoneTable) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	for _, item := range records {
-		zone := t.zones[item.zoneName]
-		if zone == nil {
-			continue
-		}
-		zone.mergeRecord(item.record)
+		t.zones[item.zoneName].mergeRecord(item.record)
 	}
 }
 
@@ -440,18 +461,38 @@ func (z *zoneData) deleteDynamic(ip string) {
 	}
 }
 
-func (z *zoneData) loadDnsmasqLeases(path string) {
+func (z *zoneData) loadDnsmasqLeases(path string) error {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return
+		if z.authoritativeLeases {
+			return err
+		}
+		if !os.IsNotExist(err) {
+			slog.Warn("optional DNS lease import failed", "error", err)
+		}
+		return nil
 	}
-	for _, line := range strings.Split(string(data), "\n") {
+	now := time.Now().Unix()
+	for i, line := range strings.Split(string(data), "\n") {
 		fields := strings.Fields(line)
+		if len(fields) == 0 || fields[0] == "duid" {
+			continue
+		}
+		if z.authoritativeLeases {
+			expiry, err := strconv.ParseInt(fields[0], 10, 64)
+			if err != nil || len(fields) < 4 || net.ParseIP(fields[2]) == nil {
+				return fmt.Errorf("invalid dnsmasq lease in %s at line %d", path, i+1)
+			}
+			if expiry != 0 && expiry <= now {
+				continue
+			}
+		}
 		if len(fields) < 4 || fields[3] == "*" {
 			continue
 		}
 		z.addLease(dhcpLeaseEvent{IP: fields[2], Hostname: fields[3]}, zoneRecordSourceActiveLeaseFile)
 	}
+	return nil
 }
 
 func sourceMatches(matches []string, qname string) bool {
