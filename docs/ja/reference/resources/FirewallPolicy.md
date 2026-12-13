@@ -8,7 +8,7 @@
 
 ## 指定条件と参照関係
 
-- 必須のspec項目はありません。logDenyは複数定義のORです。描画側のsameRoleAcceptはtrueで開始しfalseを代入する経路がないため、現行実装ではfalseを指定しても同じ区分間の転送を無効化できません。
+- 必須項目はありません。いずれかのポリシーでlogDenyを有効にすると拒否を記録します。同じロールのゾーン間は既定で転送を許可します。
 - Linux nftablesとFreeBSD PFでは暗黙・明示ルールの順序が違います。PFは許可経路の広い暗黙許可を明示拒否より前に出し、Linuxはゾーン間の明示ルールをその組の暗黙判定より先に出します。明示拒否が暗黙許可・制御通信・状態追跡の全例外を上書きするとは限りません。
 
 ## 設定構文
@@ -22,7 +22,6 @@
     name: "<name>"
   spec:
     [ logDeny: <boolean> ]
-    [ sameRoleAccept: <boolean> ]
 ```
 
 ## 項目の意味と既定値
@@ -32,7 +31,6 @@
 | YAML | 指定要否 | 型・制約 | 項目の意味と既定値 |
 | --- | --- | --- | --- |
 | `spec.logDeny` | *任意* | boolean | 既定falseです。いずれかがtrueならLinuxの暗黙input・forward拒否ログを有効にします。明示dropにはそのルールのlogが必要です。現行PFは本項目を読みません。 |
-| `spec.sameRoleAccept` | *任意* | boolean | デコード時の既定はfalseですが、実効値は常にtrueでfalseの効果はありません。Linuxではuntrust同士も含みます。PFはuntrust同士の広い暗黙転送許可を出しません。 |
 
 実装: [pkg/api/specs.go](https://github.com/imksoo/routerd/blob/main/pkg/api/specs.go) · [pkg/config/validate_firewall.go](https://github.com/imksoo/routerd/blob/main/pkg/config/validate_firewall.go) · [pkg/render/nftables.go](https://github.com/imksoo/routerd/blob/main/pkg/render/nftables.go) · [pkg/render/pf.go](https://github.com/imksoo/routerd/blob/main/pkg/render/pf.go)
 

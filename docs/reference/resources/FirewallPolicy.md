@@ -8,7 +8,7 @@ Set shared implicit firewall options used alongside zones and explicit rules. Mu
 
 ## Conditions and references
 
-- No spec field is mandatory. logDeny is ORed across resources. sameRoleAccept starts true in the renderer and no false assignment exists, so setting false does not disable same-role forwarding in the current implementation.
+- No spec field is mandatory. Deny logging is enabled if any policy sets logDeny. Forwarding between zones of the same role is allowed by default.
 - Linux nftables and FreeBSD PF have different implicit/explicit ordering. PF emits broad implicit passes before explicit deny rules for accepted paths; Linux emits explicit zone-pair rules before that pair’s implicit action. Do not assume an explicit deny overrides every implicit/control/state exception.
 
 ## Configuration syntax
@@ -22,7 +22,6 @@ This is explanatory notation, not YAML to copy. Unbracketed fields are required 
     name: "<name>"
   spec:
     [ logDeny: <boolean> ]
-    [ sameRoleAccept: <boolean> ]
 ```
 
 ## Field meaning and default
@@ -32,7 +31,6 @@ Required children of optional objects apply only when their parent is used. Othe
 | YAML | Presence | Type / constraints | Field meaning and default |
 | --- | --- | --- | --- |
 | `spec.logDeny` | *Optional* | boolean | Default false; any true resource enables Linux implicit input/forward deny logging. It does not log explicit drops without their own log flag. Current PF generation does not read this option. |
-| `spec.sameRoleAccept` | *Optional* | boolean | Decoded default false, but effective renderer default is always true and false has no effect. This includes untrust-to-untrust in Linux. PF skips its broad untrust-to-untrust forwarding pass. |
 
 Implementation: [pkg/api/specs.go](https://github.com/imksoo/routerd/blob/main/pkg/api/specs.go) · [pkg/config/validate_firewall.go](https://github.com/imksoo/routerd/blob/main/pkg/config/validate_firewall.go) · [pkg/render/nftables.go](https://github.com/imksoo/routerd/blob/main/pkg/render/nftables.go) · [pkg/render/pf.go](https://github.com/imksoo/routerd/blob/main/pkg/render/pf.go)
 

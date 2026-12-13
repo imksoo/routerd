@@ -45,7 +45,6 @@
     [ icmpType: <string> ]
     [ icmpv6Type: <string> ]
     [ log: <boolean> ]
-    [ port: <integer> ]
     [ protocol: ("" | "tcp" | "udp" | "icmp" | "icmpv6" | "ipv6-icmp" | "ipip") ]
     [ rateLimit:
         [ burst: <integer> ]
@@ -77,9 +76,8 @@
 | `spec.destinationSetRefs` | *選填* | array | 選用既有 IPAddressSet/<name> 參照，預設空。Linux 使用啟用的 IPv4/IPv6 nftables 集合；目前 PF 不執行。 |
 | `spec.excludeDestinationSetRefs` | *選填* | array | 選用既有 IPAddressSet/<name> 參照，從 Linux 目的比對中排除。預設空；目前 PF 忽略。 |
 | `spec.protocol` | *選填* | string; enum=["", "tcp", "udp", "icmp", "icmpv6", "ipv6-icmp", "ipip"] | 預設空為任意協定。接受 tcp、udp、icmp、icmpv6、ipv6-icmp、ipip。此處 ipip 是 IPv6 內封裝 IPv4（next-header 4），不是 IPv4 底層通道協定規則。 |
-| `spec.port` | *選填* | integer; minimum=0; maximum=65535 | 選用單一目的連接埠，預設 0 為未指定。正值 1–65535 需要 tcp/udp，且與 destinationPorts 互斥。 |
 | `spec.sourcePorts` | *選填* | array | 選用 tcp/udp 來源連接埠 OR 清單，各值為 1–65535 或唯一 start-end 範圍。預設空為任意來源連接埠。 |
-| `spec.destinationPorts` | *選填* | array | 選用 tcp/udp 目的連接埠 OR 清單，規則與來源相同。與非零 port 互斥，預設空為不限制。 |
+| `spec.destinationPorts` | *選填* | array | 選用 TCP/UDP 目的連接埠清單，與 sourcePorts 有相同的數值及範圍限制。空清單符合所有目的連接埠。 |
 | `spec.icmpType` | *選填* | string | 選用 IPv4 ICMP 名稱，須為 icmp。支援 echo-reply、destination-unreachable、source-quench、redirect、echo-request、router-advertisement、router-solicitation、time-exceeded、parameter-problem、timestamp-request、timestamp-reply。空表示全部型別；此鍵優先於 YAML 別名 icmp-type。 |
 | `spec.icmpv6Type` | *選填* | string | 選用 IPv6 ICMP 名稱，須為 icmpv6/ipv6-icmp。支援 destination-unreachable、packet-too-big、time-exceeded、parameter-problem、echo-request/reply、router-solicit/advert、neighbor-solicit/advert 及其 nd- 別名。空為全部型別，優先於 icmpv6-type 別名。 |
 | `spec.action` | **必填** | string; enum=["accept", "drop", "reject"] | 必填 accept、drop 或 reject，無預設值。Linux 搭配速率/連線條件時，動作用於超額流量，不是允許配額。 |

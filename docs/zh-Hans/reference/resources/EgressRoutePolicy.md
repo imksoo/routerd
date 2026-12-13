@@ -12,7 +12,7 @@
 - 有效的直接 Linux 导向须有 interface/device/deviceFrom 输出，以及正 table/priority/mark 组合。验证允许三者皆零，但实时直接表安装会跳过，Applied 或选择状态不能证明数据包导向。配置 metric 零时 Linux 路由用 50。
 - priority 选就绪候选最大 weight，以较小 priority、名称、输入顺序打破同分。检查新鲜健康、实际设备、直接候选依赖与 DS-Lite Up。目标池须至少一个健康且存在的目标，但此 priority 分支不评估候选 dependsOn。无可用者为 Pending/NoReadyCandidates 并移除新流导向，不保证所有探测路由或现有状态撤除。
 - mark 按资源与候选顺序写入各合格直接候选标记，重叠匹配可被后规则覆盖，不选单一最大 weight。hash/priority 目标池用地址 jhash、固定 256 桶 rendezvous 映射及 conntrack 标记，无目标权重可设，变更后现有流仍可保留标记。
-- 通用 device/gateway 来源须有现有资源与明确提供字段。DHCP 网关不自动发现，须给 gatewayFrom。table/routeTable、routeMetric/metric 不可均非零。targets 与直接 device/gateway/table/mark/metric 互斥，仅明确 hash/priority 可用；虽验证仅在 hash 要求，生成仍需 hashFields。
+- 通用 device/gateway 来源须有现有资源与明确提供字段。DHCP 网关不自动发现，须给 gatewayFrom。targets 与直接 device/gateway/table/mark/metric 互斥，仅明确 hash/priority 可用；虽验证仅在 hash 要求，生成仍需 hashFields。
 - Linux 目标表配置检查实际链路并跳过缺失目标，但后续 hash 映射就绪副本对常规非 DS-Lite 目标只检查健康，不重复检查链路，因此缺失设备仍可能收到新 hash 桶。依赖分配前须确认目标链路与健康。
 - FreeBSD 仅支持 mode hash、family ipv4、hashFields: [sourceAddress]、非空 sourceCIDRs、单一启用候选及至少两个不同固定 IPv4 接口/网关目标。省略 selection/hysteresis 与候选直接、动态、健康、依赖字段；目标 table/priority/mark/metric 须零，禁止健康与动态网关。禁用目标集合引用，最多一个排除 CIDR，包含与排除不可并用。PF 用 route-to round-robin sticky-address，不是 Linux 确定性 hash。
 - FreeBSD 渲染器拒绝此 route-to 与明确 FirewallRule、生成的防火墙放行、FirewallEventLog 或 ClientPolicy 混用。若有 FirewallZone 过滤，须有广泛允许转发路径；语法验证不证明可与其他资源共同生成最终 PF 规则。
@@ -55,12 +55,10 @@
         [ healthCheck: <string> ]
         [ interface: <string> ]
         [ mark: <integer> ]
-        [ metric: <integer> ]
         [ name: <string> ]
         [ preferredSource: ("" | "interface") ]
         [ priority: <integer> ]
         [ routeMetric: <integer> ]
-        [ routeTable: <integer> ]
         [ source: <string> ]
         [ table: <integer> ]
         [ targets:
@@ -75,12 +73,10 @@
               [ healthCheck: <string> ]
               [ interface: <string> ]
               [ mark: <integer> ]
-              [ metric: <integer> ]
               [ name: <string> ]
               [ outboundInterface: <string> ]
               [ priority: <integer> ]
               [ routeMetric: <integer> ]
-              [ routeTable: <integer> ]
               [ table: <integer> ]
         ]
         [ weight: <integer> ]
@@ -168,12 +164,10 @@
 | `spec.candidates[].gatewayFrom` | **条件必填** | object | 可选现有 resource/提供字段来源。static 恰需 gateway/gatewayFrom 之一；DHCP 模式可用此来源，但不自动从接口发现网关。建议模式任何未解析来源即使 optional true 仍未就绪；明确安装在 static/DHCP 网关缺值时报错，optional 不是常规跳过机制。与 targets 禁止并用。 |
 | `spec.candidates[].gatewaySource` | *选填* | string; enum=["", "static", "dhcpv4", "dhcpv6", "none"] | 默认 none，为设备默认路由并禁止 gateway 字段。static 需固定或来源恰一个；dhcpv4 需 IPv4、无固定值且明确 gatewayFrom 可用。dhcpv6 虽仅在 IPv6 验证接受，常规 IPv4 安装器不支持，独立 hostTraffic 也须 static。池候选禁用。 |
 | `spec.candidates[].preferredSource` | *选填* | string; enum=["", "interface"] | 空值或 interface，hostTraffic 须 interface，选候选接口第一个非 tentative/deprecated 的全局 IPv6。常规 IPv4 转发及目标池不使用。 |
-| `spec.candidates[].table` | **条件必填** | integer; minimum=0; maximum=4294967295 | Linux 路由表编号，模式 0–4294967295，默认 0 未配置。与非零 routeTable 互斥；有效直接导向需正 table/priority/mark（hostTraffic mark 为 0）。targets 候选禁用，FreeBSD 须 0。 |
-| `spec.candidates[].routeTable` | **条件必填** | integer; minimum=0; maximum=4294967295 | table 为 0 时使用的别名，两者非零拒绝；范围及要求同 table。 |
+| `spec.candidates[].table` | **条件必填** | integer; minimum=0; maximum=4294967295 | Linux 路由表编号，范围为 0–4294967295，0 表示未设置。直接转发需正值的 table、priority 和 mark；hostTraffic 的 mark 为 0。有 targets 时请省略。FreeBSD 须省略或填 0。 |
 | `spec.candidates[].priority` | **条件必填** | integer; minimum=0; maximum=32765 | 设置直接 mark/table/priority 任一时，Linux ip rule 优先级须 1–32765；默认 0 不是有效编程规则。也为候选选择较小优先的同分判定，池候选可不设直接 table/mark 而使用；FreeBSD 须 0。 |
 | `spec.candidates[].mark` | **条件必填** | integer; minimum=0; maximum=4294967295 | Linux 数据包/fwmark 标识符，模式 0–4294967295。直接转发需正 mark/table/priority，默认 0 会跳过直接路由表安装。hostTraffic 须 0，池候选及 FreeBSD 禁止非零直接 mark。 |
-| `spec.candidates[].routeMetric` | *选填* | integer; minimum=0 | 非负优先路由 metric，非零时与非零 metric 互斥；有效 0 在 Linux 安装含 hostTraffic 时转为 50，建议状态仍可能报告 0。targets 禁用，FreeBSD 须 0。 |
-| `spec.candidates[].metric` | *选填* | integer; minimum=0 | routeMetric 为 0 时的替代别名，两者非零不可并用，Linux 编程路由有效默认也为 50。 |
+| `spec.candidates[].routeMetric` | *选填* | integer; minimum=0 | 非负路由度量。Linux 安装时省略或填 0 会使用 50，包括 hostTraffic；选择状态仍可能显示 0。有 targets 时请省略。FreeBSD 须省略或填 0。 |
 | `spec.candidates[].weight` | *选填* | integer; minimum=0 | 非负整数默认 0，建议或 priority 选择较大优先，不是百分比、ECMP 或目标 hash 权重。mark/hash 不按此比例分配，FreeBSD 须 0。 |
 | `spec.candidates[].healthCheck` | *选填* | string | 可选现有 HealthCheck 裸名，空值无健康条件。选择须新鲜 Healthy 或未达 unhealthyThreshold 的 Failing，lastCheckedAt 不超过 max(2m,3×interval+timeout)。同 mark 探测的检查可在未就绪时仍安装探测表，与流量资格不同。hostTraffic 忽略，FreeBSD 禁用。 |
 | `spec.candidates[].targets` | **条件必填** | array | 可选非空目标池，仅限 hash/priority。与直接 interface/device/deviceFrom/gateway/gatewayFrom/gatewaySource/table/routeTable/mark/routeMetric/metric 互斥。Linux 需各目标正 table/priority/mark 及 hashFields；FreeBSD 需单一候选、至少两个不同固定 routehost 且无 Linux 路由数字。 |
@@ -185,12 +179,10 @@
 | `spec.candidates[].targets[].gateway` | *选填* | string | 可选符合 family 的固定值，须 gatewaySource static 且与 gatewayFrom 互斥；DHCP 模式禁止固定值。FreeBSD 目标必填此纯固定 IPv4。 |
 | `spec.candidates[].targets[].gatewayFrom` | *选填* | object | 可选通用 resource/field 来源，即使 optional true 仍验证存在及提供字段。static 恰需固定值或来源之一，Linux 使用第一个值，optional 不跳过网关缺值；FreeBSD 完全禁止动态网关字段。 |
 | `spec.candidates[].targets[].gatewaySource` | *选填* | string; enum=["", "static", "dhcpv4", "dhcpv6", "none"] | 默认 none，禁止 gateway/gatewayFrom 并安装设备路由。static 恰需 gateway/gatewayFrom 之一；dhcpv4/6 需对应地址族且无固定值，但不自动发现，请用 gatewayFrom。常规实时安装器仅支持 none/static/dhcpv4，FreeBSD 须明确 static。 |
-| `spec.candidates[].targets[].table` | *选填* | integer; minimum=0; maximum=4294967295 | Linux 每目标必须正 table（模式上限 4294967295），与非零 routeTable 互斥；无自动分配、保留表或唯一检查。FreeBSD 须省略或 0，改用 PF route-to。 |
-| `spec.candidates[].targets[].routeTable` | *选填* | integer; minimum=0; maximum=4294967295 | table 为 0 时使用的别名，两者非零拒绝，Linux 正值或 FreeBSD 零值要求相同。 |
+| `spec.candidates[].targets[].table` | *选填* | integer; minimum=0; maximum=4294967295 | Linux 的每个目标都须明确设置 1–4294967295 的路由表编号。FreeBSD 须省略或填 0，并使用 PF route-to。 |
 | `spec.candidates[].targets[].priority` | *选填* | integer; minimum=0; maximum=32765 | Linux 目标 ip rule 优先级必填 1–32765，无自动分配，与候选选择 priority 不同。FreeBSD 须省略或 0。 |
 | `spec.candidates[].targets[].mark` | *选填* | integer; minimum=0; maximum=4294967295 | Linux 目标 fwmark 必填正值（模式上限 4294967295），用于 hash 桶与 ip rule，无自动分配或冲突检测。FreeBSD 须省略或 0。 |
-| `spec.candidates[].targets[].routeMetric` | *选填* | integer; minimum=0 | 非负 Linux 路由 metric，优先于 metric，两者非零拒绝，有效省略或 0 安装时为 50。FreeBSD 须省略或 0。 |
-| `spec.candidates[].targets[].metric` | *选填* | integer; minimum=0 | routeMetric 为 0 时的替代别名，要求相同，Linux 有效默认值 50。 |
+| `spec.candidates[].targets[].routeMetric` | *选填* | integer; minimum=0 | 非负的 Linux 路由度量。省略或填 0 时以 50 安装路由。FreeBSD 须省略或填 0。 |
 | `spec.candidates[].targets[].healthCheck` | *选填* | string | 可选现有 HealthCheck 裸名，默认无健康条件，同候选新鲜度与阈值检查。失败目标从新 hash 映射排除，但现有 conntrack 标记会恢复而非全面终止连接，同 mark 探测表也可保留；FreeBSD 禁用。 |
 
 实现: [pkg/api/specs.go](https://github.com/imksoo/routerd/blob/main/pkg/api/specs.go) · [pkg/config/validate_route.go](https://github.com/imksoo/routerd/blob/main/pkg/config/validate_route.go) · [pkg/config/validate.go](https://github.com/imksoo/routerd/blob/main/pkg/config/validate.go) · [pkg/config/diagnostics.go](https://github.com/imksoo/routerd/blob/main/pkg/config/diagnostics.go) · [pkg/egressroute/selection.go](https://github.com/imksoo/routerd/blob/main/pkg/egressroute/selection.go) · [pkg/controller/chain/policyroute.go](https://github.com/imksoo/routerd/blob/main/pkg/controller/chain/policyroute.go) · [pkg/controller/chain/phase_status.go](https://github.com/imksoo/routerd/blob/main/pkg/controller/chain/phase_status.go) · [pkg/resourcequery/when.go](https://github.com/imksoo/routerd/blob/main/pkg/resourcequery/when.go) · [pkg/resourcequery/resourcequery.go](https://github.com/imksoo/routerd/blob/main/pkg/resourcequery/resourcequery.go) · [pkg/render/nftables.go](https://github.com/imksoo/routerd/blob/main/pkg/render/nftables.go) · [pkg/render/pf.go](https://github.com/imksoo/routerd/blob/main/pkg/render/pf.go)

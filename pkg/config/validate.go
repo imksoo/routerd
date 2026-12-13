@@ -650,9 +650,6 @@ func validateForOS(router *api.Router, targetOS platform.OS, allowRuntimePayload
 			if err != nil {
 				return err
 			}
-			if spec.OutboundInterface != "" && !idx.Interfaces[spec.OutboundInterface] && !idx.DSLiteTunnels[spec.OutboundInterface] {
-				return fmt.Errorf("%s references missing outbound Interface, PPPoESession, or DSLiteTunnel %q", res.ID(), spec.OutboundInterface)
-			}
 			if spec.EgressInterface != "" && !idx.Interfaces[spec.EgressInterface] && !idx.DSLiteTunnels[spec.EgressInterface] {
 				return fmt.Errorf("%s references missing egress Interface, PPPoESession, or DSLiteTunnel %q", res.ID(), spec.EgressInterface)
 			}

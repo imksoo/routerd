@@ -302,20 +302,14 @@ func validateRouteResource(res api.Resource, targetOS platform.OS) (bool, error)
 			if candidate.Name == "" && candidate.Source == "" && candidate.EffectiveInterface() == "" && len(candidate.Targets) == 0 {
 				return true, fmt.Errorf("%s spec.candidates[%d] requires name or source", res.ID(), i)
 			}
-			if candidate.Table != 0 && candidate.RouteTable != 0 {
-				return true, fmt.Errorf("%s spec.candidates[%d] must not set both table and routeTable", res.ID(), i)
-			}
-			if candidate.RouteMetric != 0 && candidate.Metric != 0 {
-				return true, fmt.Errorf("%s spec.candidates[%d] must not set both routeMetric and metric", res.ID(), i)
-			}
-			if len(candidate.Targets) == 0 && (candidate.Mark != 0 || candidate.Priority != 0 || candidate.EffectiveTable() != 0) {
+			if len(candidate.Targets) == 0 && (candidate.Mark != 0 || candidate.Priority != 0 || candidate.Table != 0) {
 				if !spec.HostTraffic && candidate.Mark < 1 {
 					return true, fmt.Errorf("%s spec.candidates[%d].mark must be greater than 0", res.ID(), i)
 				}
 				if candidate.Priority < 1 || candidate.Priority > 32765 {
 					return true, fmt.Errorf("%s spec.candidates[%d].priority must be within 1-32765", res.ID(), i)
 				}
-				if candidate.EffectiveTable() < 1 {
+				if candidate.Table < 1 {
 					return true, fmt.Errorf("%s spec.candidates[%d].table must be greater than 0", res.ID(), i)
 				}
 			}
@@ -323,17 +317,11 @@ func validateRouteResource(res api.Resource, targetOS platform.OS) (bool, error)
 				return true, fmt.Errorf("%s spec.candidates[%d].targets requires mode hash or priority", res.ID(), i)
 			}
 			if len(candidate.Targets) > 0 {
-				if candidate.Interface != "" || candidate.Device != "" || candidate.DeviceFrom.Resource != "" || candidate.Gateway != "" || candidate.GatewayFrom.Resource != "" || candidate.GatewaySource != "" || candidate.Table != 0 || candidate.RouteTable != 0 || candidate.Mark != 0 || candidate.RouteMetric != 0 || candidate.Metric != 0 {
+				if candidate.Interface != "" || candidate.Device != "" || candidate.DeviceFrom.Resource != "" || candidate.Gateway != "" || candidate.GatewayFrom.Resource != "" || candidate.GatewaySource != "" || candidate.Table != 0 || candidate.Mark != 0 || candidate.RouteMetric != 0 {
 					return true, fmt.Errorf("%s spec.candidates[%d] target candidates cannot set interface, gatewaySource, gateway, table, mark, or routeMetric directly", res.ID(), i)
 				}
 			}
 			for j, target := range candidate.Targets {
-				if target.Table != 0 && target.RouteTable != 0 {
-					return true, fmt.Errorf("%s spec.candidates[%d].targets[%d] must not set both table and routeTable", res.ID(), i, j)
-				}
-				if target.RouteMetric != 0 && target.Metric != 0 {
-					return true, fmt.Errorf("%s spec.candidates[%d].targets[%d] must not set both routeMetric and metric", res.ID(), i, j)
-				}
 				if target.EffectiveInterface() == "" {
 					return true, fmt.Errorf("%s spec.candidates[%d].targets[%d].interface is required", res.ID(), i, j)
 				}
@@ -373,7 +361,7 @@ func validateRouteResource(res api.Resource, targetOS platform.OS) (bool, error)
 				default:
 					return true, fmt.Errorf("%s spec.candidates[%d].targets[%d].gatewaySource must be static, dhcpv4, dhcpv6, or none", res.ID(), i, j)
 				}
-				if target.EffectiveTable() < 1 {
+				if target.Table < 1 {
 					return true, fmt.Errorf("%s spec.candidates[%d].targets[%d].table must be greater than 0", res.ID(), i, j)
 				}
 				if target.Priority < 1 || target.Priority > 32765 {
@@ -584,7 +572,7 @@ func egressRoutePolicyRequiresLinuxPolicyRouting(spec api.EgressRoutePolicySpec)
 		return true
 	}
 	for _, candidate := range spec.Candidates {
-		if candidate.Mark != 0 || candidate.EffectiveTable() != 0 || len(candidate.Targets) > 0 {
+		if candidate.Mark != 0 || candidate.Table != 0 || len(candidate.Targets) > 0 {
 			return true
 		}
 	}
@@ -621,7 +609,7 @@ func validateFreeBSDEgressRoutePolicyHash(resourceID string, spec api.EgressRout
 		return fmt.Errorf("%s FreeBSD route-to requires exactly one candidate", resourceID)
 	}
 	candidate := spec.Candidates[0]
-	if !api.BoolDefault(candidate.Enabled, true) || candidate.Source != "" || candidate.EffectiveInterface() != "" || candidate.DeviceFrom.Resource != "" || candidate.Gateway != "" || candidate.GatewayFrom.Resource != "" || candidate.GatewaySource != "" || candidate.EffectiveTable() != 0 || candidate.Priority != 0 || candidate.Mark != 0 || candidate.EffectiveMetric() != 0 || candidate.Weight != 0 || candidate.HealthCheck != "" || len(candidate.DependsOn) != 0 || len(candidate.ReadyWhen) != 0 || len(candidate.When.State) != 0 || len(candidate.When.All) != 0 || len(candidate.When.Any) != 0 {
+	if !api.BoolDefault(candidate.Enabled, true) || candidate.Source != "" || candidate.EffectiveInterface() != "" || candidate.DeviceFrom.Resource != "" || candidate.Gateway != "" || candidate.GatewayFrom.Resource != "" || candidate.GatewaySource != "" || candidate.Table != 0 || candidate.Priority != 0 || candidate.Mark != 0 || candidate.RouteMetric != 0 || candidate.Weight != 0 || candidate.HealthCheck != "" || len(candidate.DependsOn) != 0 || len(candidate.ReadyWhen) != 0 || len(candidate.When.State) != 0 || len(candidate.When.All) != 0 || len(candidate.When.Any) != 0 {
 		return fmt.Errorf("%s FreeBSD route-to candidate contains unsupported direct or dynamic fields", resourceID)
 	}
 	if len(candidate.Targets) < 2 {
@@ -631,7 +619,7 @@ func validateFreeBSDEgressRoutePolicyHash(resourceID string, spec api.EgressRout
 		if target.Interface != "" && target.OutboundInterface != "" {
 			return fmt.Errorf("%s FreeBSD route-to target[%d] must not set both interface and outboundInterface", resourceID, i)
 		}
-		if target.EffectiveInterface() == "" || target.GatewaySource != "static" || target.GatewayFrom.Resource != "" || target.Gateway == "" || target.EffectiveTable() != 0 || target.Priority != 0 || target.Mark != 0 || target.EffectiveMetric() != 0 || target.HealthCheck != "" {
+		if target.EffectiveInterface() == "" || target.GatewaySource != "static" || target.GatewayFrom.Resource != "" || target.Gateway == "" || target.Table != 0 || target.Priority != 0 || target.Mark != 0 || target.RouteMetric != 0 || target.HealthCheck != "" {
 			return fmt.Errorf("%s FreeBSD route-to target[%d] must contain only interface and static gateway", resourceID, i)
 		}
 		addr, err := netip.ParseAddr(target.Gateway)

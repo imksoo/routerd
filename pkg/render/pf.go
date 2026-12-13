@@ -192,7 +192,7 @@ func pfEgressRouteToRules(resources []api.Resource, aliases map[string]string) (
 			return nil, fmt.Errorf("%s FreeBSD route-to requires exactly one candidate with static targets", res.ID())
 		}
 		candidate := spec.Candidates[0]
-		if !api.BoolDefault(candidate.Enabled, true) || candidate.Source != "" || candidate.EffectiveInterface() != "" || candidate.DeviceFrom.Resource != "" || candidate.Gateway != "" || candidate.GatewayFrom.Resource != "" || candidate.GatewaySource != "" || candidate.EffectiveTable() != 0 || candidate.Priority != 0 || candidate.Mark != 0 || candidate.EffectiveMetric() != 0 || candidate.Weight != 0 || candidate.HealthCheck != "" || len(candidate.DependsOn) != 0 || len(candidate.ReadyWhen) != 0 || len(candidate.When.State) != 0 || len(candidate.When.All) != 0 || len(candidate.When.Any) != 0 {
+		if !api.BoolDefault(candidate.Enabled, true) || candidate.Source != "" || candidate.EffectiveInterface() != "" || candidate.DeviceFrom.Resource != "" || candidate.Gateway != "" || candidate.GatewayFrom.Resource != "" || candidate.GatewaySource != "" || candidate.Table != 0 || candidate.Priority != 0 || candidate.Mark != 0 || candidate.RouteMetric != 0 || candidate.Weight != 0 || candidate.HealthCheck != "" || len(candidate.DependsOn) != 0 || len(candidate.ReadyWhen) != 0 || len(candidate.When.State) != 0 || len(candidate.When.All) != 0 || len(candidate.When.Any) != 0 {
 			return nil, fmt.Errorf("%s FreeBSD route-to candidate contains unsupported direct or dynamic fields", res.ID())
 		}
 		if len(candidate.Targets) < 2 {
@@ -225,7 +225,7 @@ func pfEgressRouteToRules(resources []api.Resource, aliases map[string]string) (
 			if target.Interface != "" && target.OutboundInterface != "" {
 				return nil, fmt.Errorf("%s FreeBSD route-to target %q must not set both interface and outboundInterface", res.ID(), target.Name)
 			}
-			if target.HealthCheck != "" || target.GatewayFrom != (api.StatusValueSourceSpec{}) || target.GatewaySource != "static" || target.EffectiveTable() != 0 || target.Priority != 0 || target.Mark != 0 || target.EffectiveMetric() != 0 {
+			if target.HealthCheck != "" || target.GatewayFrom != (api.StatusValueSourceSpec{}) || target.GatewaySource != "static" || target.Table != 0 || target.Priority != 0 || target.Mark != 0 || target.RouteMetric != 0 {
 				return nil, fmt.Errorf("%s FreeBSD route-to target %q requires a static gateway without healthCheck", res.ID(), target.Name)
 			}
 			ifname := aliases[target.EffectiveInterface()]
@@ -310,24 +310,6 @@ func writePFNAT(buf *bytes.Buffer, router *api.Router, aliases map[string]string
 		spec, err := res.NAT44RuleSpec()
 		if err != nil {
 			return err
-		}
-		if spec.OutboundInterface != "" || len(spec.SourceCIDRs) > 0 || spec.Translation.Type != "" {
-			ifname := aliases[spec.OutboundInterface]
-			if ifname == "" {
-				return fmt.Errorf("%s references outbound interface with empty ifname", res.ID())
-			}
-			for _, cidr := range spec.SourceCIDRs {
-				prefix, err := netip.ParsePrefix(cidr)
-				if err != nil || !prefix.Addr().Is4() {
-					return fmt.Errorf("%s has invalid IPv4 source CIDR %q", res.ID(), cidr)
-				}
-				target, err := pfNATTarget(spec.Translation, ifname)
-				if err != nil {
-					return fmt.Errorf("%s: %w", res.ID(), err)
-				}
-				buf.WriteString("nat on " + ifname + " from " + prefix.Masked().String() + " to any -> " + target + "\n")
-			}
-			continue
 		}
 		if spec.EgressInterface == "" {
 			if spec.EgressPolicyRef != "" {
@@ -620,7 +602,7 @@ func writePFFilter(buf *bytes.Buffer, zones map[string]firewallZone, rules []api
 		if len(zone.IfNames) == 0 {
 			continue
 		}
-		selfAccepted := implicitFirewallAction(zone.Role, "self", policy) == "accept"
+		selfAccepted := implicitFirewallAction(zone.Role, "self") == "accept"
 		if selfAccepted {
 			buf.WriteString("pass in quick on $" + pfZoneMacro(zone) + " to " + pfZoneSelfExpr(zone) + " keep state\n")
 		}
@@ -662,12 +644,12 @@ func writePFFilter(buf *bytes.Buffer, zones map[string]firewallZone, rules []api
 		if err := writePFDisallowedForwardDestinations(buf, from, zones, policy); err != nil {
 			return err
 		}
-		accepted := pfImplicitForwardDestinations(from, zones, policy)
+		accepted := pfImplicitForwardDestinations(from, zones)
 		if len(routeToRules) > 0 {
 			if len(accepted) == 0 {
 				continue
 			}
-			if implicitFirewallAction(from.Role, "self", policy) == "accept" {
+			if implicitFirewallAction(from.Role, "self") == "accept" {
 				// Protect every router-owned interface address, including another
 				// zone or a routehost interface absent from zoneMap, before the
 				// route-to pass can be evaluated.
@@ -728,13 +710,10 @@ func pfRouterInterfaceAddressSet(aliases map[string]string) string {
 	return pfAddressSet(values)
 }
 
-func pfImplicitForwardDestinations(from firewallZone, zones map[string]firewallZone, policy firewallPolicy) []firewallZone {
+func pfImplicitForwardDestinations(from firewallZone, zones map[string]firewallZone) []firewallZone {
 	var accepted []firewallZone
 	for _, to := range sortedFirewallZones(zones) {
-		if implicitFirewallAction(from.Role, to.Role, policy) != "accept" {
-			continue
-		}
-		if from.Name == to.Name && !policy.SameRoleAccept {
+		if implicitFirewallAction(from.Role, to.Role) != "accept" {
 			continue
 		}
 		if !pfCanRenderBroadForwardPass(from, to) {
@@ -765,7 +744,7 @@ func pfForwardDestinationNetworkSet(zones []firewallZone) string {
 
 func writePFDisallowedForwardDestinations(buf *bytes.Buffer, from firewallZone, zones map[string]firewallZone, policy firewallPolicy) error {
 	for _, to := range sortedFirewallZones(zones) {
-		if len(to.IfNames) == 0 || implicitFirewallAction(from.Role, to.Role, policy) != "drop" {
+		if len(to.IfNames) == 0 || implicitFirewallAction(from.Role, to.Role) != "drop" {
 			continue
 		}
 		for _, ifname := range to.IfNames {
@@ -911,20 +890,6 @@ func pfCanRenderBroadForwardPass(from, to firewallZone) bool {
 	return true
 }
 
-func pfNATTarget(spec api.IPv4NATTranslationSpec, ifname string) (string, error) {
-	switch spec.Type {
-	case "interfaceAddress":
-		return "(" + ifname + ")", nil
-	case "address":
-		if spec.Address == "" {
-			return "", fmt.Errorf("address translation needs address")
-		}
-		return spec.Address, nil
-	default:
-		return "", fmt.Errorf("unsupported pf NAT translation type %q", spec.Type)
-	}
-}
-
 func pfFirewallRuleExpr(zone firewallZone, name string, spec api.FirewallRuleSpec, logging firewallLogging) string {
 	return pfFirewallRuleExprOnSelf("$"+pfZoneMacro(zone), pfZoneSelfExpr(zone), name, spec, logging)
 }
@@ -967,7 +932,7 @@ func pfFirewallRuleExprOnSelf(onExpr, selfExpr, name string, spec api.FirewallRu
 			source = pfCIDRSet(spec.SourceCIDRs)
 		}
 		parts = append(parts, "from", source)
-		if ports := pfFirewallSourcePorts(spec); len(ports) > 0 {
+		if ports := pfFirewallPorts(spec.SourcePorts); len(ports) > 0 {
 			parts = append(parts, "port", pfPortSet(ports))
 		}
 	}
@@ -976,33 +941,16 @@ func pfFirewallRuleExprOnSelf(onExpr, selfExpr, name string, spec api.FirewallRu
 	} else if spec.ToZone == "self" {
 		parts = append(parts, "to", selfExpr)
 	}
-	if ports := pfFirewallDestinationPorts(spec); len(ports) > 0 {
+	if ports := pfFirewallPorts(spec.DestinationPorts); len(ports) > 0 {
 		parts = append(parts, "port", pfPortSet(ports))
 	}
 	parts = append(parts, "keep", "state", "label", pfQuote("routerd:"+name))
 	return strings.Join(parts, " ")
 }
 
-func pfFirewallDestinationPorts(spec api.FirewallRuleSpec) []string {
-	var ports []string
-	if len(spec.DestinationPorts) > 0 {
-		for _, port := range spec.DestinationPorts {
-			value := strings.TrimSpace(string(port))
-			if value != "" {
-				ports = append(ports, strings.ReplaceAll(value, "-", ":"))
-			}
-		}
-		return ports
-	}
-	if spec.Port != 0 {
-		return []string{strconv.Itoa(spec.Port)}
-	}
-	return nil
-}
-
-func pfFirewallSourcePorts(spec api.FirewallRuleSpec) []string {
-	ports := make([]string, 0, len(spec.SourcePorts))
-	for _, port := range spec.SourcePorts {
+func pfFirewallPorts(values []api.FirewallPort) []string {
+	ports := make([]string, 0, len(values))
+	for _, port := range values {
 		value := strings.TrimSpace(string(port))
 		if value != "" {
 			ports = append(ports, strings.ReplaceAll(value, "-", ":"))
@@ -1024,9 +972,11 @@ func pfFirewallHoleExprs(zone firewallZone, hole FirewallHole, logging firewallL
 		FromZone: hole.FromZone,
 		ToZone:   hole.ToZone,
 		Protocol: hole.Protocol,
-		Port:     hole.Port,
 		Action:   action,
 		Log:      false,
+	}
+	if hole.Port != 0 {
+		spec.DestinationPorts = []api.FirewallPort{api.FirewallPort(strconv.Itoa(hole.Port))}
 	}
 	name := hole.Name
 	if name == "" {

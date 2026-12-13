@@ -84,7 +84,7 @@ SSHイベントストリーム、または常時稼働のconntrackd FTFWリン�
 | `spec.interval` | *任意* | string | ポーリング間隔の設定はありません。event-streamは非空を拒否し、conntrackdは受理しても使いません。 |
 | `spec.conntrackCommand` | *任意* | string | event-streamの実行ファイル名・パスで既定conntrackです。シェルコマンド行でなく1つの実行名として扱い、conntrackdでは無視します。 |
 | `spec.snatAddresses` | **条件付き必須** | array | event-streamで選ぶ裸のIPv4一覧です。既定は空で、natRulesからの解決値と合わせ重複排除・ソートします。本一覧またはnatRulesが1件以上必要ですが、conntrackdの複製フィルターにはなりません。 |
-| `spec.natRules` | **条件付き必須** | array | NAT44Rule/nameまたは裸の名前です。存在でなく参照形式だけを検証します。event-streamは宣言snatAddress、次にstatus.snatAddressを読み、除外以外の未解決が1件でもあればPendingです。translation.address・poolは解決しません。 |
+| `spec.natRules` | **条件付き必須** | array | NAT44Rule/nameまたは裸の名前です。存在でなく参照形式だけを検証します。event-streamは宣言snatAddress、次にstatus.snatAddressを読み、除外以外の未解決が1件でもあればPendingです。 |
 | `spec.excludeNatRules` | *任意* | array | natRules解決時に飛ばすNAT44Rule/nameまたは裸の名前です。既定は空で、明示snatAddressesの除外・conntrackdの絞り込みにはなりません。 |
 | `spec.targets` | **条件付き必須** | array | event-streamで1件以上必須です。各宛先へSSHで復元操作を送り、conntrackdは使いません。 |
 | `spec.targets[].name` | *任意* | string | 任意の説明・状態表示名で既定は空です。実際の宛先はhostで決まります。 |

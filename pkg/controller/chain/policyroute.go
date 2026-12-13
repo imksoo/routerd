@@ -202,11 +202,11 @@ func (c IPv4PolicyRouteController) desiredIPv6HostPolicies(ctx context.Context) 
 				unavailable[res.Metadata.Name] = true
 				continue
 			}
-			metric := candidate.EffectiveMetric()
+			metric := candidate.RouteMetric
 			if metric == 0 {
 				metric = 50
 			}
-			policies = append(policies, ipv6HostPolicy{Name: res.Metadata.Name, Owner: res.Metadata.Name, Priority: candidate.Priority, Table: candidate.EffectiveTable(), Gateway: candidate.Gateway, Interface: ifname, Source: source, Metric: metric})
+			policies = append(policies, ipv6HostPolicy{Name: res.Metadata.Name, Owner: res.Metadata.Name, Priority: candidate.Priority, Table: candidate.Table, Gateway: candidate.Gateway, Interface: ifname, Source: source, Metric: metric})
 		}
 	}
 	// A hostTraffic rule selects every local packet (iif lo), not merely the
@@ -509,7 +509,7 @@ func (c IPv4PolicyRouteController) applyRouteTables(ctx context.Context, aliases
 			return
 		}
 		gateway := firstNonEmpty(resourcequery.Value(c.Store, target.GatewayFrom), strings.TrimSpace(target.Gateway))
-		c.applyRouteTarget(ctx, aliases, owner, target.EffectiveInterface(), target.EffectiveTable(), target.Priority, target.Mark, target.EffectiveMetric(), firstNonEmpty(target.GatewaySource, "none"), gateway, skipMissing, &failures)
+		c.applyRouteTarget(ctx, aliases, owner, target.EffectiveInterface(), target.Table, target.Priority, target.Mark, target.RouteMetric, firstNonEmpty(target.GatewaySource, "none"), gateway, skipMissing, &failures)
 	}
 	applyCandidate := func(owner string, candidate api.EgressRoutePolicyCandidate) {
 		// A candidate can become eligible as soon as its when condition flips,
@@ -522,7 +522,7 @@ func (c IPv4PolicyRouteController) applyRouteTables(ctx context.Context, aliases
 		if !c.shouldInstallPolicyRouteForHealthCheck(candidate.HealthCheck, candidate.Mark) {
 			return
 		}
-		c.applyRouteTarget(ctx, aliases, owner, c.candidateDevice(candidate), candidate.EffectiveTable(), candidate.Priority, candidate.Mark, candidate.EffectiveMetric(), firstNonEmpty(candidate.GatewaySource, "none"), c.candidateGateway(candidate), c.candidateReferencesDSLite(candidate), &failures)
+		c.applyRouteTarget(ctx, aliases, owner, c.candidateDevice(candidate), candidate.Table, candidate.Priority, candidate.Mark, candidate.RouteMetric, firstNonEmpty(candidate.GatewaySource, "none"), c.candidateGateway(candidate), c.candidateReferencesDSLite(candidate), &failures)
 	}
 	for _, res := range c.Router.Spec.Resources {
 		if res.Kind != "EgressRoutePolicy" {
@@ -598,11 +598,11 @@ func (c IPv4PolicyRouteController) removeExtraIPv4Policy(ctx context.Context) er
 			}
 			if len(candidate.Targets) == 0 {
 				priorities[candidate.Priority] = true
-				tables[strconv.Itoa(candidate.EffectiveTable())] = true
+				tables[strconv.Itoa(candidate.Table)] = true
 			}
 			for _, target := range candidate.Targets {
 				priorities[target.Priority] = true
-				tables[strconv.Itoa(target.EffectiveTable())] = true
+				tables[strconv.Itoa(target.Table)] = true
 			}
 		}
 	}
@@ -879,8 +879,8 @@ func (c IPv4PolicyRouteController) applyDefaultRoutePolicies(ctx context.Context
 			status["selectedDevice"] = c.candidateDevice(active)
 			status["selectedGateway"] = c.candidateGateway(active)
 			status["selectedGatewaySource"] = firstNonEmpty(active.GatewaySource, "none")
-			status["selectedRouteTable"] = active.EffectiveTable()
-			status["selectedMetric"] = active.EffectiveMetric()
+			status["selectedRouteTable"] = active.Table
+			status["selectedMetric"] = active.RouteMetric
 		}
 		selected = append(selected, selectedPolicy{name: res.Metadata.Name, active: active, status: status})
 	}
@@ -1322,8 +1322,8 @@ func priorityStatusCandidates(candidates, readyCandidates []api.EgressRoutePolic
 			"source":        candidate.Source,
 			"gateway":       candidate.Gateway,
 			"gatewaySource": firstNonEmpty(candidate.GatewaySource, "none"),
-			"routeTable":    candidate.EffectiveTable(),
-			"metric":        candidate.EffectiveMetric(),
+			"routeTable":    candidate.Table,
+			"metric":        candidate.RouteMetric,
 			"weight":        candidate.Weight,
 			"priority":      candidate.Priority,
 			"ready":         ready[egressCandidateName(candidate)],
