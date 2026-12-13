@@ -26,7 +26,7 @@ func FilterRouterByWhen(router *api.Router, store StateStore) *api.Router {
 	filtered.Spec.Resources = nil
 	for _, res := range router.Spec.Resources {
 		when := ResourceWhen(res)
-		if ResourceWhenMatches(when, store) || ResourceWhenIndeterminate(when, store) {
+		if evalResourceWhen(when, store) != whenFalse {
 			if res.Kind == "EgressRoutePolicy" {
 				res = filterEgressRoutePolicyCandidatesByWhen(res, store)
 			}
@@ -306,7 +306,7 @@ func filterEgressRoutePolicyCandidatesByWhen(res api.Resource, store StateStore)
 		if !api.BoolDefault(candidate.Enabled, true) {
 			continue
 		}
-		if ResourceWhenMatches(candidate.When, store) || ResourceWhenIndeterminate(candidate.When, store) {
+		if evalResourceWhen(candidate.When, store) != whenFalse {
 			candidates = append(candidates, candidate)
 		}
 	}

@@ -17,10 +17,8 @@ type RouterIndex struct {
 	Interfaces                 map[string]bool
 	WireGuardInterfaces        map[string]bool
 	TunnelInterfaces           map[string]bool
-	DHCPv4ServerSpecs          map[string]api.DHCPv4ServerSpec
 	DirectDHCPv4Servers        map[string]bool
 	DHCPv4Reservations         map[string]bool
-	IPv6RAs                    map[string]bool
 	PrefixDelegations          map[string]bool
 	DelegatedAddresses         map[string]bool
 	DelegatedAddressInterfaces map[string]string
@@ -75,10 +73,8 @@ func newRouterIndex(router *api.Router) *RouterIndex {
 		Interfaces:                 map[string]bool{},
 		WireGuardInterfaces:        map[string]bool{},
 		TunnelInterfaces:           map[string]bool{},
-		DHCPv4ServerSpecs:          map[string]api.DHCPv4ServerSpec{},
 		DirectDHCPv4Servers:        map[string]bool{},
 		DHCPv4Reservations:         map[string]bool{},
-		IPv6RAs:                    map[string]bool{},
 		PrefixDelegations:          map[string]bool{},
 		DelegatedAddresses:         map[string]bool{},
 		DelegatedAddressInterfaces: map[string]string{},
@@ -195,13 +191,9 @@ func (idx *RouterIndex) build(router *api.Router, targetOS platform.OS, allowRun
 			if err != nil {
 				return err
 			}
-			idx.DHCPv4ServerSpecs[res.Metadata.Name] = spec
 			if spec.Interface != "" {
 				idx.DirectDHCPv4Servers[res.Metadata.Name] = true
 			}
-		}
-		if res.APIVersion == api.NetAPIVersion && res.Kind == "IPv6RouterAdvertisement" {
-			idx.IPv6RAs[res.Metadata.Name] = true
 		}
 		if res.APIVersion == api.NetAPIVersion && res.Kind == "DHCPv4Reservation" {
 			idx.DHCPv4Reservations[res.Metadata.Name] = true

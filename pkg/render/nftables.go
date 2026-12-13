@@ -540,7 +540,7 @@ func writeFirewallFilterTable(buf *bytes.Buffer, aliases map[string]string, zone
 	if err != nil {
 		return err
 	}
-	policy := firewallPolicyOptions(policies)
+	logDeny := firewallLogDeny(policies)
 	logging := firewallLogOptions(logs)
 	sortedZones := sortedFirewallZones(zoneMap)
 	firewallAddressSets := referencedFirewallIPAddressSets(rules, flowPinholes, addressSetMap)
@@ -591,7 +591,7 @@ func writeFirewallFilterTable(buf *bytes.Buffer, aliases map[string]string, zone
 		}
 		buf.WriteString("    iifname @if_" + nftIdent(zone.Name) + " jump " + nftChainName(zone.Name+"-to-self") + "\n")
 	}
-	if policy.LogDeny {
+	if logDeny {
 		buf.WriteString("    counter " + nftSampledLogExpr("routerd firewall input deny ", logging.DropSampleRate, logging) + " drop\n")
 	} else {
 		buf.WriteString("    counter drop\n")
@@ -615,7 +615,7 @@ func writeFirewallFilterTable(buf *bytes.Buffer, aliases map[string]string, zone
 			buf.WriteString("    iifname @if_" + nftIdent(from.Name) + " oifname @if_" + nftIdent(to.Name) + " jump " + nftChainName(from.Name+"-to-"+to.Name) + "\n")
 		}
 	}
-	if policy.LogDeny {
+	if logDeny {
 		buf.WriteString("    counter " + nftSampledLogExpr("routerd firewall forward deny ", logging.DropSampleRate, logging) + " drop\n")
 	} else {
 		buf.WriteString("    counter drop\n")
@@ -632,11 +632,11 @@ func writeFirewallFilterTable(buf *bytes.Buffer, aliases map[string]string, zone
 		buf.WriteString("  }\n")
 	}
 	for _, from := range sortedZones {
-		if err := writeFirewallPairChain(buf, from, firewallZone{Name: "self", Role: "self"}, rules, flowPinholes, holes, policy, logging, addressSetMap); err != nil {
+		if err := writeFirewallPairChain(buf, from, firewallZone{Name: "self", Role: "self"}, rules, flowPinholes, holes, logDeny, logging, addressSetMap); err != nil {
 			return err
 		}
 		for _, to := range sortedZones {
-			if err := writeFirewallPairChain(buf, from, to, rules, flowPinholes, holes, policy, logging, addressSetMap); err != nil {
+			if err := writeFirewallPairChain(buf, from, to, rules, flowPinholes, holes, logDeny, logging, addressSetMap); err != nil {
 				return err
 			}
 		}
@@ -659,11 +659,6 @@ func routerWantsTrafficFlowDPIObservation(router *api.Router) bool {
 		}
 	}
 	return false
-}
-
-type firewallPolicy struct {
-	LogDeny        bool
-	SameRoleAccept bool
 }
 
 type firewallLogging struct {
@@ -972,19 +967,13 @@ func nftClientPolicyDestinationMatch(cidr string) string {
 	return "ip6 daddr " + prefix.Masked().String()
 }
 
-func firewallPolicyOptions(resources []api.Resource) firewallPolicy {
-	out := firewallPolicy{SameRoleAccept: true}
+func firewallLogDeny(resources []api.Resource) bool {
 	for _, res := range resources {
-		spec, err := res.FirewallPolicySpec()
-		if err != nil {
-			continue
-		}
-		out.LogDeny = out.LogDeny || spec.LogDeny
-		if spec.SameRoleAccept {
-			out.SameRoleAccept = true
+		if spec, err := res.FirewallPolicySpec(); err == nil && spec.LogDeny {
+			return true
 		}
 	}
-	return out
+	return false
 }
 
 func firewallLogOptions(resources []api.Resource) firewallLogging {
@@ -1020,12 +1009,12 @@ func nftSampledLogExpr(prefix string, sampleRate int, logging firewallLogging) s
 	return "numgen random mod " + strconv.Itoa(sampleRate) + " == 0 " + nftLogExpr(prefix, logging)
 }
 
-func writeFirewallPairChain(buf *bytes.Buffer, from firewallZone, to firewallZone, rules []api.Resource, flowPinholes []firewallFlowPinhole, holes []FirewallHole, policy firewallPolicy, logging firewallLogging, addressSetMap map[string]nftIPAddressSet) error {
+func writeFirewallPairChain(buf *bytes.Buffer, from firewallZone, to firewallZone, rules []api.Resource, flowPinholes []firewallFlowPinhole, holes []FirewallHole, logDeny bool, logging firewallLogging, addressSetMap map[string]nftIPAddressSet) error {
 	chain := nftChainName(from.Name + "-to-" + to.Name)
 	buf.WriteString("  chain " + chain + " {\n")
 	for _, hole := range holes {
 		if hole.FromZone == from.Name && hole.ToZone == to.Name {
-			if to.Name == "self" && implicitFirewallAction(from.Role, to.Role, policy) == "accept" {
+			if to.Name == "self" && implicitFirewallAction(from.Role, to.Role) == "accept" {
 				continue
 			}
 			buf.WriteString("    " + nftFirewallHoleExpr(hole) + "\n")
@@ -1052,8 +1041,8 @@ func writeFirewallPairChain(buf *bytes.Buffer, from firewallZone, to firewallZon
 			buf.WriteString("    " + expr + "\n")
 		}
 	}
-	action := implicitFirewallAction(from.Role, to.Role, policy)
-	if policy.LogDeny && (action == "drop" || action == "reject") {
+	action := implicitFirewallAction(from.Role, to.Role)
+	if logDeny && (action == "drop" || action == "reject") {
 		buf.WriteString("    counter " + nftSampledLogExpr("routerd firewall "+from.Name+"-to-"+to.Name+" deny ", logging.DropSampleRate, logging) + " " + action + "\n")
 	} else if action == "accept" && logging.Enabled && logging.AcceptSampleRate > 0 {
 		buf.WriteString("    ct state new " + nftSampledLogExpr("routerd firewall "+from.Name+"-to-"+to.Name+" accept ", logging.AcceptSampleRate, logging) + " counter accept\n")
@@ -1194,7 +1183,7 @@ func nftDurationSeconds(d time.Duration) string {
 	return strconv.FormatInt(seconds, 10) + "s"
 }
 
-func implicitFirewallAction(fromRole, toRole string, policy firewallPolicy) string {
+func implicitFirewallAction(fromRole, toRole string) string {
 	if toRole == "self" {
 		switch fromRole {
 		case "mgmt", "trust":
@@ -1203,7 +1192,7 @@ func implicitFirewallAction(fromRole, toRole string, policy firewallPolicy) stri
 			return "drop"
 		}
 	}
-	if policy.SameRoleAccept && fromRole == toRole {
+	if fromRole == toRole {
 		return "accept"
 	}
 	switch fromRole {

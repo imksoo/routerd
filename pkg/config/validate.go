@@ -349,20 +349,6 @@ func validateForOS(router *api.Router, targetOS platform.OS, allowRuntimePayload
 				return fmt.Errorf("%s spec.outerDF must be inherit, set, or unset", res.ID())
 			}
 		}
-		if res.Kind == "DHCPv4Reservation" {
-			spec, err := res.DHCPv4ReservationSpec()
-			if err != nil {
-				return err
-			}
-			if spec.Scope != "" {
-				return fmt.Errorf("%s spec.scope is not supported; use spec.server to reference DHCPv4Server", res.ID())
-			}
-			if spec.Server != "" {
-				if _, ok := idx.DHCPv4ServerSpecs[spec.Server]; !ok {
-					return fmt.Errorf("%s references missing DHCPv4Server %q", res.ID(), spec.Server)
-				}
-			}
-		}
 		if res.Kind == "NTPClient" {
 			spec, err := res.NTPClientSpec()
 			if err != nil {
@@ -443,12 +429,8 @@ func validateForOS(router *api.Router, targetOS platform.OS, allowRuntimePayload
 			if err != nil {
 				return err
 			}
-			if spec.Server != "" {
-				if !idx.DirectDHCPv4Servers[spec.Server] {
-					return fmt.Errorf("%s spec.server references missing direct DHCPv4Server %q", res.ID(), spec.Server)
-				}
-			} else if spec.Scope == "" && len(idx.DirectDHCPv4Servers) != 1 {
-				return fmt.Errorf("%s spec.server is required when direct DHCPv4Server count is not one", res.ID())
+			if !idx.DirectDHCPv4Servers[spec.Server] {
+				return fmt.Errorf("%s spec.server references missing direct DHCPv4Server %q", res.ID(), spec.Server)
 			}
 		}
 		if res.Kind == "DHCPv4Relay" {

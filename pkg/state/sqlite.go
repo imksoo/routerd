@@ -939,25 +939,6 @@ func parseStateTime(value string) time.Time {
 	return time.Time{}
 }
 
-func (s *SQLiteStore) BeginGeneration(configHash string) (int64, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.closed {
-		return 0, nil
-	}
-	now := time.Now().UTC().Format(time.RFC3339Nano)
-	result, err := s.db.Exec(`INSERT INTO generations(started_at,warnings,config_hash) VALUES(?,'[]',?)`, now, configHash)
-	if err != nil {
-		return 0, err
-	}
-	generation, err := result.LastInsertId()
-	if err != nil {
-		return 0, err
-	}
-	s.generation = generation
-	return generation, nil
-}
-
 // BeginGenerationIfChanged atomically records configYAML only when its
 // normalized configuration hash differs from the most recently successful
 // configuration snapshot. Reconciles without a configuration change still run
@@ -1015,22 +996,6 @@ LIMIT 1`, configHash).Scan(&generation)
 	}
 	s.generation = generation
 	return generation, true, nil
-}
-
-func (s *SQLiteStore) RecordGenerationConfig(generation int64, configYAML string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.closed {
-		return nil
-	}
-	if generation == 0 {
-		generation = s.generation
-	}
-	if generation == 0 {
-		return nil
-	}
-	_, err := s.db.Exec(`UPDATE generations SET config_yaml = ? WHERE generation = ?`, configYAML, generation)
-	return err
 }
 
 func (s *SQLiteStore) FinishGeneration(generation int64, phase string, warnings []string) error {

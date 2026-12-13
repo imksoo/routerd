@@ -29,7 +29,6 @@ func PFWithLocalCaptureIntents(router *api.Router, holes []FirewallHole, intents
 	}
 	var nat44Rules []api.Resource
 	var zones []api.Resource
-	var policies []api.Resource
 	var logs []api.Resource
 	var rules []api.Resource
 	var clientPolicies []api.Resource
@@ -46,10 +45,6 @@ func PFWithLocalCaptureIntents(router *api.Router, holes []FirewallHole, intents
 		case "FirewallZone":
 			if res.APIVersion == api.FirewallAPIVersion {
 				zones = append(zones, res)
-			}
-		case "FirewallPolicy":
-			if res.APIVersion == api.FirewallAPIVersion {
-				policies = append(policies, res)
 			}
 		case "FirewallEventLog":
 			if res.APIVersion == api.FirewallAPIVersion {
@@ -81,7 +76,6 @@ func PFWithLocalCaptureIntents(router *api.Router, holes []FirewallHole, intents
 	}
 	sort.Slice(nat44Rules, func(i, j int) bool { return nat44Rules[i].Metadata.Name < nat44Rules[j].Metadata.Name })
 	sort.Slice(zones, func(i, j int) bool { return zones[i].Metadata.Name < zones[j].Metadata.Name })
-	sort.Slice(policies, func(i, j int) bool { return policies[i].Metadata.Name < policies[j].Metadata.Name })
 	sort.Slice(logs, func(i, j int) bool { return logs[i].Metadata.Name < logs[j].Metadata.Name })
 	sort.Slice(rules, func(i, j int) bool { return rules[i].Metadata.Name < rules[j].Metadata.Name })
 	sort.Slice(clientPolicies, func(i, j int) bool { return clientPolicies[i].Metadata.Name < clientPolicies[j].Metadata.Name })
@@ -95,7 +89,6 @@ func PFWithLocalCaptureIntents(router *api.Router, holes []FirewallHole, intents
 	if err != nil {
 		return nil, err
 	}
-	policy := firewallPolicyOptions(policies)
 	logging := firewallLogOptions(logs)
 	routeToRules, err := pfEgressRouteToRules(egressPolicies, aliases)
 	if err != nil {
@@ -128,7 +121,7 @@ func PFWithLocalCaptureIntents(router *api.Router, holes []FirewallHole, intents
 		return nil, fmt.Errorf("FreeBSD EgressRoutePolicy hash route-to cannot coexist with explicit routerd firewall rules, holes, logs, or ClientPolicy")
 	}
 	if filterRequested {
-		if err := writePFFilter(&buf, zoneMap, rules, holes, pfClientPolicies, policy, logging, routeToRules, pfRouterInterfaceAddressSet(aliases)); err != nil {
+		if err := writePFFilter(&buf, zoneMap, rules, holes, pfClientPolicies, logging, routeToRules, pfRouterInterfaceAddressSet(aliases)); err != nil {
 			return nil, err
 		}
 	} else {
@@ -596,7 +589,7 @@ func pfClientPolicyReservation(res api.Resource, name string, reservations map[s
 	return reservation, nil
 }
 
-func writePFFilter(buf *bytes.Buffer, zones map[string]firewallZone, rules []api.Resource, holes []FirewallHole, clientPolicies []pfClientPolicy, policy firewallPolicy, logging firewallLogging, routeToRules []pfEgressRouteToRule, allLocal string) error {
+func writePFFilter(buf *bytes.Buffer, zones map[string]firewallZone, rules []api.Resource, holes []FirewallHole, clientPolicies []pfClientPolicy, logging firewallLogging, routeToRules []pfEgressRouteToRule, allLocal string) error {
 	buf.WriteString("block drop all\n")
 	buf.WriteString("pass quick on lo0 all\n")
 	buf.WriteString("pass out quick all keep state\n")
@@ -620,7 +613,7 @@ func writePFFilter(buf *bytes.Buffer, zones map[string]firewallZone, rules []api
 		if len(zone.IfNames) == 0 {
 			continue
 		}
-		selfAccepted := implicitFirewallAction(zone.Role, "self", policy) == "accept"
+		selfAccepted := implicitFirewallAction(zone.Role, "self") == "accept"
 		if selfAccepted {
 			buf.WriteString("pass in quick on $" + pfZoneMacro(zone) + " to " + pfZoneSelfExpr(zone) + " keep state\n")
 		}
@@ -659,15 +652,15 @@ func writePFFilter(buf *bytes.Buffer, zones map[string]firewallZone, rules []api
 				buf.WriteString(expr + "\n")
 			}
 		}
-		if err := writePFDisallowedForwardDestinations(buf, from, zones, policy); err != nil {
+		if err := writePFDisallowedForwardDestinations(buf, from, zones); err != nil {
 			return err
 		}
-		accepted := pfImplicitForwardDestinations(from, zones, policy)
+		accepted := pfImplicitForwardDestinations(from, zones)
 		if len(routeToRules) > 0 {
 			if len(accepted) == 0 {
 				continue
 			}
-			if implicitFirewallAction(from.Role, "self", policy) == "accept" {
+			if implicitFirewallAction(from.Role, "self") == "accept" {
 				// Protect every router-owned interface address, including another
 				// zone or a routehost interface absent from zoneMap, before the
 				// route-to pass can be evaluated.
@@ -728,13 +721,10 @@ func pfRouterInterfaceAddressSet(aliases map[string]string) string {
 	return pfAddressSet(values)
 }
 
-func pfImplicitForwardDestinations(from firewallZone, zones map[string]firewallZone, policy firewallPolicy) []firewallZone {
+func pfImplicitForwardDestinations(from firewallZone, zones map[string]firewallZone) []firewallZone {
 	var accepted []firewallZone
 	for _, to := range sortedFirewallZones(zones) {
-		if implicitFirewallAction(from.Role, to.Role, policy) != "accept" {
-			continue
-		}
-		if from.Name == to.Name && !policy.SameRoleAccept {
+		if implicitFirewallAction(from.Role, to.Role) != "accept" {
 			continue
 		}
 		if !pfCanRenderBroadForwardPass(from, to) {
@@ -763,9 +753,9 @@ func pfForwardDestinationNetworkSet(zones []firewallZone) string {
 	return "{ " + strings.Join(values, ", ") + " }"
 }
 
-func writePFDisallowedForwardDestinations(buf *bytes.Buffer, from firewallZone, zones map[string]firewallZone, policy firewallPolicy) error {
+func writePFDisallowedForwardDestinations(buf *bytes.Buffer, from firewallZone, zones map[string]firewallZone) error {
 	for _, to := range sortedFirewallZones(zones) {
-		if len(to.IfNames) == 0 || implicitFirewallAction(from.Role, to.Role, policy) != "drop" {
+		if len(to.IfNames) == 0 || implicitFirewallAction(from.Role, to.Role) != "drop" {
 			continue
 		}
 		for _, ifname := range to.IfNames {

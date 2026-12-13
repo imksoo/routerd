@@ -33,10 +33,10 @@ type NAT44SessionSyncController struct {
 }
 
 type nat44SessionSyncJob struct {
-	APIVersion       string
-	Kind             string
-	Name             string
-	Mode             string
+	APIVersion string
+	Kind       string
+	Name       string
+
 	ConntrackCommand string
 	SNATAddresses    []string
 	Targets          []nat44SessionSyncTarget
@@ -79,7 +79,7 @@ func (c *NAT44SessionSyncController) Reconcile(ctx context.Context) error {
 	}
 	active := map[string]bool{}
 	for _, resource := range c.resources() {
-		job, pending, err := c.jobFromResource(resource)
+		spec, err := resource.NAT44SessionSyncSpec()
 		key := nat44SessionSyncWorkerKey(firstNonEmpty(resource.APIVersion, api.NetAPIVersion), resource.Kind, resource.Metadata.Name)
 		active[key] = true
 		if err != nil {
@@ -89,13 +89,14 @@ func (c *NAT44SessionSyncController) Reconcile(ctx context.Context) error {
 			}
 			continue
 		}
-		if job.Mode == "conntrackd" {
+		if strings.TrimSpace(spec.Mode) == "conntrackd" {
 			// conntrackd runs continuously on both peers and owns the kernel
 			// replication state. Do not resolve role-gated NAT rules or start
 			// the legacy SSH/event-stream worker while a node is BACKUP.
 			c.workers.stop(key)
 			continue
 		}
+		job, pending := c.jobFromResource(resource, spec)
 		if pending != "" {
 			c.workers.stop(key)
 			if err := c.save(job.APIVersion, job.Kind, job.Name, map[string]any{"phase": "Pending", "reason": "SNATAddressPending", "pending": pending, "dryRun": false}); err != nil {
@@ -124,17 +125,13 @@ func (c NAT44SessionSyncController) resources() []api.Resource {
 	return out
 }
 
-func (c NAT44SessionSyncController) jobFromResource(resource api.Resource) (nat44SessionSyncJob, string, error) {
-	spec, err := resource.NAT44SessionSyncSpec()
-	if err != nil {
-		return nat44SessionSyncJob{}, "", err
-	}
+func (c NAT44SessionSyncController) jobFromResource(resource api.Resource, spec api.NAT44SessionSyncSpec) (nat44SessionSyncJob, string) {
 	addresses, pending := c.resolveSNATAddresses(spec)
 	job := nat44SessionSyncJob{
-		APIVersion:       firstNonEmpty(resource.APIVersion, api.NetAPIVersion),
-		Kind:             resource.Kind,
-		Name:             resource.Metadata.Name,
-		Mode:             firstNonEmpty(strings.TrimSpace(spec.Mode), "event-stream"),
+		APIVersion: firstNonEmpty(resource.APIVersion, api.NetAPIVersion),
+		Kind:       resource.Kind,
+		Name:       resource.Metadata.Name,
+
 		ConntrackCommand: firstNonEmpty(strings.TrimSpace(spec.ConntrackCommand), "conntrack"),
 		SNATAddresses:    addresses,
 	}
@@ -151,7 +148,7 @@ func (c NAT44SessionSyncController) jobFromResource(resource api.Resource) (nat4
 			RestoreCommand: restoreCommand,
 		})
 	}
-	return job, pending, nil
+	return job, pending
 }
 
 func (c NAT44SessionSyncController) resolveSNATAddresses(spec api.NAT44SessionSyncSpec) ([]string, string) {

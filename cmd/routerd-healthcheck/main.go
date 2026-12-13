@@ -23,6 +23,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/imksoo/routerd/pkg/api"
+	"github.com/imksoo/routerd/pkg/bus"
 	"github.com/imksoo/routerd/pkg/daemonapi"
 	"github.com/imksoo/routerd/pkg/eventfile"
 	"github.com/imksoo/routerd/pkg/healthcheck"
@@ -591,7 +592,7 @@ func (d *daemon) eventsSinceLocked(since, topic string) ([]daemonapi.DaemonEvent
 		if id <= sinceID {
 			continue
 		}
-		if topic != "" && !matchTopic(topic, event.Type) {
+		if topic != "" && !bus.MatchTopic(topic, event.Type) {
 			continue
 		}
 		out = append(out, event)
@@ -664,28 +665,6 @@ func writeJSON(w io.Writer, value any) error {
 func writeHTTPJSON(w http.ResponseWriter, value any) {
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(value)
-}
-
-func matchTopic(pattern, topic string) bool {
-	if pattern == "" || pattern == topic {
-		return true
-	}
-	p := strings.Split(pattern, ".")
-	t := strings.Split(topic, ".")
-	var walk func(int, int) bool
-	walk = func(i, j int) bool {
-		if i == len(p) {
-			return j == len(t)
-		}
-		if p[i] == "**" {
-			return walk(i+1, j) || (j < len(t) && walk(i, j+1))
-		}
-		if j == len(t) {
-			return false
-		}
-		return (p[i] == "*" || p[i] == t[j]) && walk(i+1, j+1)
-	}
-	return walk(0, 0)
 }
 
 func conditionStatus(ok bool) string {

@@ -1058,7 +1058,7 @@ func effectiveImportPolicyStatements(req *gobgpapi.SetPoliciesRequest, scope imp
 		})
 	}
 	requiredSetName := scope.Name + "-required-communities"
-	requiredCommunities := cleanCommunityPolicyValues(scope.Spec.RequiredCommunities)
+	requiredCommunities := stringutil.UniqueTrimmedSorted(scope.Spec.RequiredCommunities)
 	if len(requiredCommunities) > 0 {
 		req.DefinedSets = append(req.DefinedSets, &gobgpapi.DefinedSet{
 			DefinedType: gobgpapi.DefinedType_DEFINED_TYPE_COMMUNITY,
@@ -1067,7 +1067,7 @@ func effectiveImportPolicyStatements(req *gobgpapi.SetPoliciesRequest, scope imp
 		})
 	}
 	forbiddenSetName := scope.Name + "-forbidden-communities"
-	forbiddenCommunities := cleanCommunityPolicyValues(scope.Spec.ForbiddenCommunities)
+	forbiddenCommunities := stringutil.UniqueTrimmedSorted(scope.Spec.ForbiddenCommunities)
 	if len(forbiddenCommunities) > 0 {
 		req.DefinedSets = append(req.DefinedSets, &gobgpapi.DefinedSet{
 			DefinedType: gobgpapi.DefinedType_DEFINED_TYPE_COMMUNITY,
@@ -4143,21 +4143,6 @@ func dynamicPeerExportPolicyName(routerName, name string) string {
 
 func bgpPolicyStatementName(policyName, suffix string) string {
 	return strings.TrimSpace(policyName) + "-" + suffix
-}
-
-func cleanCommunityPolicyValues(values []string) []string {
-	seen := map[string]bool{}
-	var out []string
-	for _, value := range values {
-		value = strings.TrimSpace(value)
-		if value == "" || seen[value] {
-			continue
-		}
-		seen[value] = true
-		out = append(out, value)
-	}
-	sort.Strings(out)
-	return out
 }
 
 func sanitizeBGPPolicyName(value string) string {

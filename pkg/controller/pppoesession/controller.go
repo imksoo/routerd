@@ -6,9 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
-	"net"
-	"net/http"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -33,7 +30,7 @@ type Controller struct {
 }
 
 func (c Controller) Reconcile(ctx context.Context, name string) error {
-	status, err := daemonStatus(ctx, c.socketFor(name))
+	status, err := daemonapi.ReadStatus(ctx, c.socketFor(name))
 	if err != nil {
 		return err
 	}
@@ -103,26 +100,6 @@ func (c Controller) socketFor(resource string) string {
 	}
 	defaults, _ := platform.Current()
 	return filepath.Join(defaults.RuntimeDir, "pppoe-client", resource+".sock")
-}
-
-func daemonStatus(ctx context.Context, socketPath string) (daemonapi.DaemonStatus, error) {
-	client := &http.Client{Transport: &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-		var dialer net.Dialer
-		return dialer.DialContext(ctx, "unix", socketPath)
-	}}}
-	defer client.CloseIdleConnections()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://unix/v1/status", nil)
-	if err != nil {
-		return daemonapi.DaemonStatus{}, err
-	}
-	req.Close = true
-	resp, err := client.Do(req)
-	if err != nil {
-		return daemonapi.DaemonStatus{}, err
-	}
-	defer resp.Body.Close()
-	var status daemonapi.DaemonStatus
-	return status, json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&status)
 }
 
 func parseJSONStringList(raw string) []string {

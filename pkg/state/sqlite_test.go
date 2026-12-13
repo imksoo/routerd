@@ -70,7 +70,7 @@ func TestSQLiteStoreGenerationsAndEvents(t *testing.T) {
 		t.Fatalf("open sqlite store: %v", err)
 	}
 	defer store.Close()
-	generation, err := store.BeginGeneration("abc123")
+	generation, _, err := store.BeginGenerationIfChanged("abc123", "kind: Router\nmetadata:\n  name: lab\n")
 	if err != nil {
 		t.Fatalf("begin generation: %v", err)
 	}
@@ -83,9 +83,6 @@ func TestSQLiteStoreGenerationsAndEvents(t *testing.T) {
 	}
 	if got := store.LatestGeneration(); got != generation {
 		t.Fatalf("latest generation = %d, want %d", got, generation)
-	}
-	if err := store.RecordGenerationConfig(generation, "kind: Router\nmetadata:\n  name: lab\n"); err != nil {
-		t.Fatalf("record generation config: %v", err)
 	}
 	records, err := store.ListGenerations(10)
 	if err != nil {
@@ -195,7 +192,7 @@ func TestOpenSQLiteReadOnlyReadsLiveWALGeneration(t *testing.T) {
 	}
 	defer func() { _ = writer.Close() }()
 
-	generation, err := writer.BeginGeneration("hash-1")
+	generation, _, err := writer.BeginGenerationIfChanged("hash-1", "kind: Router\n")
 	if err != nil {
 		t.Fatalf("begin generation: %v", err)
 	}
