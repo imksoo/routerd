@@ -32,10 +32,12 @@ dry-run 會計算資源順序、衍生項目和產生意圖，但不提交網路
 
 ```bash
 workdir=$(mktemp -d)
-routerd apply --once --dry-run --config first-router.yaml --status-file "$workdir/status.json" --state-file "$workdir/state.db" --dnsmasq-file "$workdir/dnsmasq.conf" --nftables-file "$workdir/routerd-nat.nft"
+routerd apply --once --dry-run --config first-router.yaml --status-file "$workdir/status.json" --state-file "$workdir/state.db"
 ```
 
-`--state-file`、`--status-file` 和各個產生檔參數都指向暫存路徑。dry-run 仍可能讀取主機狀態來形成計畫，因此它不是完全脫離主機的模擬器。
+`routerctl plan` 根據可讀取的狀態回傳計畫。`routerd check` 和 dry-run 也會視需要檢查產生的 dnsmasq 設定語法。這些操作不會執行套用控制器。dry-run 只在指定 `--status-file` 時寫入結果檔案。
+
+`--state-file`和 `--status-file` 使用暫存路徑。dry-run 仍可能讀取主機狀態來形成計畫，因此它不是完全脫離主機的模擬器。
 
 ## 套用與 serve：真的會影響主機
 

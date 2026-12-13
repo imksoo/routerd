@@ -22,6 +22,8 @@ routerd apply --once --dry-run
 routerctl get status
 ```
 
+`routerctl plan` は現在参照できる状態から計画を返します。`routerd check` と dry-run は、必要に応じて生成した dnsmasq 設定の構文も検査します。いずれも適用コントローラーは起動しません。dry-run が結果ファイルを書くのは `--status-file` を指定したときだけです。
+
 ## 1. 検証する
 
 `routerd validate` は YAML の書き方を確認します。Kind 名、必須の項目、値の範囲、

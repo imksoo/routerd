@@ -1440,6 +1440,8 @@ func (r *Runner) ReconcileOnce(ctx context.Context) error {
 	if r.currentRouter() == nil || r.Bus == nil || r.Store == nil {
 		return fmt.Errorf("router, bus, and store are required")
 	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	logger := slog.Default()
 	store := (eventedStore{SQLiteStore: r.Store, Bus: r.Bus}).withDeclaredRouter(r.currentRouter())
 	decision, closeLease, err := r.oneShotHADecision(ctx, store)
@@ -1507,7 +1509,7 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 	// copying Runner: Runner owns synchronization and runtime state.
 	packages := PackageController{Router: r.currentRouter(), Bus: r.Bus, Store: store, DryRun: opts.DryRunPackage}
 	sysctl := SysctlController{Router: r.currentRouter(), Bus: r.Bus, Store: store, DryRun: opts.DryRunSysctl}
-	sshHostKey := SSHHostKeyController{Router: r.currentRouter(), DryRun: r.Opts.DryRunSysctl}
+	sshHostKey := SSHHostKeyController{Router: r.currentRouter(), DryRun: opts.DryRunSysctl}
 	hostname := HostnameController{Router: r.currentRouter(), Store: store, DryRun: opts.DryRunSysctl}
 	kernelModules := KernelModuleController{Router: r.currentRouter(), Bus: r.Bus, Store: store, DryRun: opts.DryRunPackage}
 	adoption := NetworkAdoptionController{Router: r.currentRouter(), Bus: r.Bus, Store: store, DryRun: opts.DryRunNetworkAdoption}
@@ -1654,15 +1656,20 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 			bgp.Start(ctx)
 		}
 	}
-	controllers := []framework.Controller{
-		framework.FuncController{ControllerName: "observability-pipeline", Every: 30 * time.Second, Subs: observabilityPipelineStatusSubscriptions(r.currentRouter()), PeriodicFunc: func(ctx context.Context) (bool, error) {
-			effective, err := effectiveForReconcile()
-			if err != nil {
-				return false, err
-			}
-			observabilityPipeline.Router = effective
-			return didWorkError(observabilityPipeline.Reconcile(ctx))
-		}},
+	var controllers []framework.Controller
+	if startAuxiliary {
+		controllers = append(controllers,
+			framework.FuncController{ControllerName: "observability-pipeline", Every: 30 * time.Second, Subs: observabilityPipelineStatusSubscriptions(r.currentRouter()), PeriodicFunc: func(ctx context.Context) (bool, error) {
+				effective, err := effectiveForReconcile()
+				if err != nil {
+					return false, err
+				}
+				observabilityPipeline.Router = effective
+				return didWorkError(observabilityPipeline.Reconcile(ctx))
+			}},
+		)
+	}
+	controllers = append(controllers,
 		framework.FuncController{ControllerName: "daemon-status", Every: 5 * time.Second, Subs: []bus.Subscription{{Topics: []string{"routerd.dhcpv6.client.**", "routerd.dhcpv4.client.**", "routerd.healthcheck.**", "routerd.pppoe.client.**", "routerd.mobility.arp.**", "routerd.mobility.pve-svnet.**"}}}, ReconcileFunc: func(ctx context.Context, event daemonapi.DaemonEvent) error {
 			current := daemonStatusSync
 			current.Router = r.currentRouter()
@@ -2097,7 +2104,7 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 			}
 			return didWorkError(current.reconcileClientDaemonUnits(ctx, environment))
 		}},
-	}
+	)
 	controllers = append(controllers, framework.FuncController{ControllerName: "firewall", Every: 30 * time.Second, Subs: firewallStatusSubscriptions(r.currentRouter()), PeriodicFunc: func(ctx context.Context) (bool, error) {
 		view, err := dynamicViewForReconcile()
 		if err != nil {
@@ -2117,7 +2124,7 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 		current.Router = effective
 		return didWorkError(current.Reconcile(ctx))
 	}})
-	if r.controllerEnabled("service-unit") {
+	if startAuxiliary && r.controllerEnabled("service-unit") {
 		controllers = append(controllers, framework.FuncController{ControllerName: "arp-observer-sync", Every: 30 * time.Second, Subs: []bus.Subscription{{Topics: []string{"routerd.resource.status.changed"}}}, PeriodicFunc: func(ctx context.Context) (bool, error) {
 			return false, r.reconcileARPObserverDaemons(ctx, logger)
 		}})
@@ -4494,15 +4501,31 @@ func routerNeedsDnsmasq(router *api.Router) bool {
 	return false
 }
 
-func writeDnsmasqConfig(router *api.Router, store Store, path, pidFile string) (bool, bool, error) {
+// CheckDnsmasqConfig renders into a temporary directory and runs the syntax check.
+func CheckDnsmasqConfig(ctx context.Context, router *api.Router, store Store) error {
+	if !routerNeedsDnsmasq(router) {
+		return nil
+	}
+	if _, err := dnsmasqLeaseFile(router); err != nil {
+		return err
+	}
+	dir, err := os.MkdirTemp("", "routerd-dnsmasq-check-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	path := filepath.Join(dir, "dnsmasq.conf")
+	if _, _, err := writeDnsmasqConfig(router, store, path, filepath.Join(dir, "dnsmasq.pid"), filepath.Join(dir, "dnsmasq.leases")); err != nil {
+		return err
+	}
+	return testDnsmasqConfig(ctx, "dnsmasq", path)
+}
+
+func writeDnsmasqConfig(router *api.Router, store Store, path, pidFile, leaseFile string) (bool, bool, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 		return false, false, err
 	}
 	if err := os.MkdirAll(filepath.Dir(pidFile), 0755); err != nil {
-		return false, false, err
-	}
-	leaseFile, err := dnsmasqLeaseFile(router)
-	if err != nil {
 		return false, false, err
 	}
 	if err := os.MkdirAll(filepath.Dir(leaseFile), 0755); err != nil {

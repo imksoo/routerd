@@ -32,10 +32,19 @@ func registerApplyFlags(fs *flag.FlagSet, includeConfig, includeOnce bool) apply
 	return flags
 }
 
-func (flags applyFlagValues) applyOptions(configPath string) applyOptions {
+func (flags applyFlagValues) applyOptions(fs *flag.FlagSet, configPath string) applyOptions {
+	statusFile := *flags.StatusFile
+	if *flags.DryRun {
+		statusFile = ""
+		fs.Visit(func(f *flag.Flag) {
+			if f.Name == "status-file" {
+				statusFile = *flags.StatusFile
+			}
+		})
+	}
 	return applyOptions{
 		ConfigPath:          configPath,
-		StatusFile:          *flags.StatusFile,
+		StatusFile:          statusFile,
 		DnsmasqConfigPath:   *flags.DnsmasqConfigPath,
 		NftablesPath:        *flags.NftablesPath,
 		StatePath:           *flags.StatePath,

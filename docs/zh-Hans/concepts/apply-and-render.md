@@ -32,10 +32,12 @@ dry-run 会计算资源顺序、派生项和渲染意图，同时不提交网络
 
 ```bash
 workdir=$(mktemp -d)
-routerd apply --once --dry-run --config first-router.yaml --status-file "$workdir/status.json" --state-file "$workdir/state.db" --dnsmasq-file "$workdir/dnsmasq.conf" --nftables-file "$workdir/routerd-nat.nft"
+routerd apply --once --dry-run --config first-router.yaml --status-file "$workdir/status.json" --state-file "$workdir/state.db"
 ```
 
-`--state-file`、`--status-file` 和渲染文件参数都指向临时目录。dry-run 仍可能读取主机状态来形成计划，因此不要把它理解为完全脱离主机的模拟器。
+`routerctl plan` 根据可读取的状态返回计划。`routerd check` 和 dry-run 还会在需要时检查生成的 dnsmasq 配置语法。这些操作不会运行应用控制器。dry-run 只在指定 `--status-file` 时写入结果文件。
+
+`--state-file`和 `--status-file` 使用临时路径。dry-run 仍可能读取主机状态来形成计划，因此不要把它理解为完全脱离主机的模拟器。
 
 ## 应用与 serve：真正影响主机
 

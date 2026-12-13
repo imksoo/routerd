@@ -748,7 +748,11 @@ func (c DHCPv6ServerController) reconcile(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	changed, reloadOnly, err := writeDnsmasqConfig(effectiveRouter, c.Store, configPath, pidFile)
+	leaseFile, err := dnsmasqLeaseFile(effectiveRouter)
+	if err != nil {
+		return err
+	}
+	changed, reloadOnly, err := writeDnsmasqConfig(effectiveRouter, c.Store, configPath, pidFile, leaseFile)
 	if err != nil {
 		return err
 	}

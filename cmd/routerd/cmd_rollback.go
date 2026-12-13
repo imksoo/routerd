@@ -3,7 +3,6 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -13,7 +12,6 @@ import (
 	"time"
 
 	"github.com/imksoo/routerd/pkg/config"
-	"github.com/imksoo/routerd/pkg/eventlog"
 	routerstate "github.com/imksoo/routerd/pkg/state"
 )
 
@@ -36,7 +34,7 @@ func rollbackCommand(args []string, stdout, _ io.Writer) (err error) {
 	if *to < 0 {
 		return fmt.Errorf("invalid --to %d", *to)
 	}
-	return rollbackToGeneration(*applyFlags.StatePath, *to, applyFlags, stdout)
+	return rollbackToGeneration(*to, applyFlags.applyOptions(fs, *applyFlags.ConfigPath), stdout)
 }
 
 func openRollbackState(path string) (*routerstate.SQLiteStore, error) {
@@ -81,8 +79,8 @@ func listRollbackGenerations(statePath string, limit int, stdout io.Writer) erro
 	return tw.Flush()
 }
 
-func rollbackToGeneration(statePath string, generation int64, applyFlags applyFlagValues, stdout io.Writer) (err error) {
-	configYAML, err := rollbackGenerationConfig(statePath, generation)
+func rollbackToGeneration(generation int64, opts applyOptions, stdout io.Writer) error {
+	configYAML, err := rollbackGenerationConfig(opts.StatePath, generation)
 	if err != nil {
 		return err
 	}
@@ -90,19 +88,8 @@ func rollbackToGeneration(statePath string, generation int64, applyFlags applyFl
 	if err != nil {
 		return err
 	}
-	logger, err := eventlog.New(router)
-	if err != nil {
-		return err
-	}
-	defer closeLogger(logger, "rollback", &err)
-	logger.Emit(eventlog.LevelInfo, "rollback", "routerd rollback command started", map[string]string{
-		"generation": fmt.Sprintf("%d", generation),
-		"dryRun":     fmt.Sprintf("%t", *applyFlags.DryRun),
-	})
-	opts := applyFlags.applyOptions(*applyFlags.ConfigPath)
 	opts.ConfigYAMLOverride = configYAML
-	_, err = runApplyChainOnce(context.Background(), router, opts, stdout, logger)
-	return err
+	return runApplyCLI(router, opts, stdout, "rollback", map[string]string{"generation": fmt.Sprintf("%d", generation)})
 }
 
 func rollbackGenerationConfig(statePath string, generation int64) (string, error) {

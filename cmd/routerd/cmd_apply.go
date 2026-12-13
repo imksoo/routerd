@@ -53,17 +53,23 @@ func applyCommand(args []string, stdout, stderr io.Writer) (err error) {
 	if err != nil {
 		return err
 	}
+	opts := applyFlags.applyOptions(fs, *applyFlags.ConfigPath)
+	opts.MgmtLockoutWriter = stderr
+	return runApplyCLI(router, opts, stdout, "apply", map[string]string{"config": opts.ConfigPath})
+}
+
+func runApplyCLI(router *api.Router, opts applyOptions, stdout io.Writer, command string, fields map[string]string) (err error) {
+	if opts.DryRun {
+		_, err = runApplyChainOnce(context.Background(), router, opts, stdout, nil)
+		return err
+	}
 	logger, err := eventlog.New(router)
 	if err != nil {
 		return err
 	}
-	defer closeLogger(logger, "apply", &err)
-	logger.Emit(eventlog.LevelInfo, "apply", "routerd command started", map[string]string{
-		"config": *applyFlags.ConfigPath,
-		"dryRun": fmt.Sprintf("%t", *applyFlags.DryRun),
-	})
-	opts := applyFlags.applyOptions(*applyFlags.ConfigPath)
-	opts.MgmtLockoutWriter = stderr
+	defer closeLogger(logger, command, &err)
+	fields["dryRun"] = "false"
+	logger.Emit(eventlog.LevelInfo, command, "routerd "+command+" command started", fields)
 	_, err = runApplyChainOnce(context.Background(), router, opts, stdout, logger)
 	return err
 }
@@ -78,10 +84,10 @@ type applyOptions struct {
 	BGPControlSocketPath string
 	BGPStatePath         string
 	DryRun               bool
+	PlanOnly             bool
 	AllowMgmtLockout     bool
 	AnnounceDryRunToCLI  bool
 	MgmtLockoutWriter    io.Writer
-	SkipConfigCommit     bool
 	ConfigYAMLOverride   string
 	MutationGate         *sync.RWMutex
 }
@@ -121,43 +127,6 @@ func routerWithIPv6PDClientOptions(router *api.Router, osName string) (*api.Rout
 		return nil, nil, err
 	}
 	return &out, warnings, nil
-}
-
-// routerWithDryRunLeaseFiles prevents a dry-run from creating the normal
-// dnsmasq lease directory. A dry-run renders and validates dnsmasq, but its
-// generated lease path must remain inside the temporary artifact directory.
-func routerWithDryRunLeaseFiles(router *api.Router, artifactDir string) (*api.Router, error) {
-	if router == nil {
-		return nil, errors.New("router is nil")
-	}
-	artifactDir = strings.TrimSpace(artifactDir)
-	if artifactDir == "" {
-		return nil, errors.New("dry-run artifact directory is empty")
-	}
-
-	out := *router
-	out.Spec.Resources = append([]api.Resource(nil), router.Spec.Resources...)
-	leaseFile := filepath.Join(artifactDir, "dnsmasq.leases")
-	for i := range out.Spec.Resources {
-		resource := out.Spec.Resources[i]
-		switch resource.Kind {
-		case "DHCPv4Server":
-			spec, err := resource.DHCPv4ServerSpec()
-			if err != nil {
-				return nil, err
-			}
-			spec.LeaseFile = leaseFile
-			out.Spec.Resources[i].Spec = spec
-		case "DHCPv6Server":
-			spec, err := resource.DHCPv6ServerSpec()
-			if err != nil {
-				return nil, err
-			}
-			spec.LeaseFile = leaseFile
-			out.Spec.Resources[i].Spec = spec
-		}
-	}
-	return &out, nil
 }
 
 func routerConfigYAML(router *api.Router, opts applyOptions) (string, error) {
@@ -430,50 +399,36 @@ func runApplyChainOnce(ctx context.Context, router *api.Router, opts applyOption
 func runApplyChainOnceWithOutcome(ctx context.Context, router *api.Router, opts applyOptions, stdout io.Writer, logger *eventlog.Logger) (outcome applyAttemptOutcome, err error) {
 	outcome = applyAttemptOutcome{Stage: "prepare", Canonical: canonicalNotRequested}
 	defer outcome.wrapError(&err, logger)
-	_, err = runApplyChainOnceAttempt(ctx, router, opts, stdout, logger, &outcome)
+	err = runApplyChainOnceAttempt(ctx, router, opts, stdout, logger, &outcome)
 	return outcome, err
 }
 
-func runApplyChainOnceAttempt(ctx context.Context, router *api.Router, opts applyOptions, stdout io.Writer, logger *eventlog.Logger, outcome *applyAttemptOutcome) (_ *apply.Result, err error) {
+func runApplyChainOnceAttempt(ctx context.Context, router *api.Router, opts applyOptions, stdout io.Writer, logger *eventlog.Logger, outcome *applyAttemptOutcome) (err error) {
 	var optionWarnings []string
 	var configYAML string
 	if !opts.DryRun {
 		configYAML, err = routerConfigYAML(router, opts)
 		if err != nil {
-			return nil, err
+			return err
 		}
 	}
 	effectiveConfig, warnings, err := routerWithIPv6PDClientOptions(router, string(platformDefaults.OS))
 	if err != nil {
-		return nil, err
+		return err
 	}
 	router = effectiveConfig
 	optionWarnings = append(optionWarnings, warnings...)
 	optionWarnings = append(optionWarnings, config.Warnings(router)...)
 	managementWarnings, err := checkManagementPlaneBeforeApply(router, opts)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	optionWarnings = append(optionWarnings, managementWarnings...)
-	if opts.DryRun {
-		dryRunDir, err := os.MkdirTemp("", "routerd-apply-dryrun-artifacts-*")
-		if err != nil {
-			return nil, err
-		}
-		defer func() { _ = os.RemoveAll(dryRunDir) }()
-		opts.DnsmasqConfigPath = filepath.Join(dryRunDir, "dnsmasq.conf")
-		opts.NftablesPath = filepath.Join(dryRunDir, "nat44.nft")
-		router, err = routerWithDryRunLeaseFiles(router, dryRunDir)
-		if err != nil {
-			return nil, err
-		}
-	}
-
 	statePath := defaultString(opts.StatePath, defaultStatePath)
 	outcome.Stage = "open-state"
 	stateStore, cleanup, err := openApplyChainStateStore(statePath, opts.DryRun)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer cleanup()
 	effectiveRouter := filterRouterByWhen(router, stateStore)
@@ -483,30 +438,30 @@ func runApplyChainOnceAttempt(ctx context.Context, router *api.Router, opts appl
 		outcome.Stage = "begin-generation"
 		generation, generationCreated, err = beginConfigGeneration(stateStore, configYAML, router)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		outcome.Generation, outcome.GenerationCreated = generation, generationCreated
 		defer outcome.finishEarlyFailure(stateStore, &err)
 		outcome.Stage = "inventory"
 		if err := recordHostInventoryState(stateStore); err != nil {
-			return nil, err
+			return err
 		}
 	}
 	outcome.Stage = "plan"
 	_, err = recordObservedPrefixDelegationState(router, stateStore)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	dynamicRouters, err := controllerchain.BuildDynamicRouteSAMObjectStatusRouters(effectiveRouter, stateStore, time.Now().UTC(), platform.CurrentOS())
 	if err != nil {
-		return nil, err
+		return err
 	}
 	planRouter := dynamicRouters[0]
 	engine := apply.New()
 	engine.Store = stateStore
 	result, err := engine.PlanEffective(planRouter, router)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	outcome.Result = result
 	if generation != 0 {
@@ -514,50 +469,71 @@ func runApplyChainOnceAttempt(ctx context.Context, router *api.Router, opts appl
 	}
 	result.Warnings = append(result.Warnings, optionWarnings...)
 	appendPrefixDelegationStateWarnings(result, router, stateStore)
-	decision := ha.Decision{Leader: true}
-	if !opts.DryRun {
-		outcome.Stage = "ha-admission"
-		var clusterName string
-		decision, clusterName, err = acquireApplyClusterLease(ctx, effectiveRouter, stateStore)
-		if err != nil {
-			return nil, err
-		}
-		if decision.Enabled && decision.Lease != nil {
-			defer decision.Lease.Close()
-		}
-		if decision.Enabled && !decision.Leader {
-			result.Phase = "Standby"
-			result.Warnings = append(result.Warnings, fmt.Sprintf("RouterdCluster/%s lease is held by %s; apply skipped on standby", clusterName, decision.Holder))
-			if err := outcome.commit(opts, configYAML); err != nil {
-				return result, fmt.Errorf("commit canonical config %s: %w", opts.ConfigPath, err)
-			}
-			generationPhase := result.Phase
-			if outcome.Canonical == canonicalReplaced {
-				if err := cleanupStaleObjectStatuses(router, stateStore); err != nil {
-					return result, err
+	if opts.DryRun {
+		if result.Phase == "Healthy" {
+			for _, resource := range result.Resources {
+				if resource.Phase == "Unknown" {
+					result.Phase = "Unknown"
+					break
 				}
-				generationPhase = "Committed"
 			}
-			outcome.Stage = "finish-generation"
-			if err := outcome.finish(stateStore, generationPhase, result.Warnings); err != nil {
-				return result, err
-			}
-			outcome.Stage = "output"
-			if err := writeResult(stdout, opts.StatusFile, result); err != nil {
-				return result, err
-			}
-			if logger != nil {
-				logger.Emit(eventlog.LevelInfo, "apply", "routerd apply skipped on standby", map[string]string{"cluster": clusterName, "holder": decision.Holder})
-			}
-			outcome.Stage = "complete"
-			return result, nil
 		}
-		recordWarningEvents(router, stateStore, result.Warnings)
-		recordKnownNGCombinationEvents(router, stateStore, optionWarnings)
+		if !opts.PlanOnly {
+			outcome.Stage = "preflight"
+			if err := controllerchain.CheckDnsmasqConfig(ctx, effectiveRouter, stateStore); err != nil {
+				return err
+			}
+		}
+		if opts.AnnounceDryRunToCLI {
+			if _, err := fmt.Fprintf(stdout, "dry-run apply plan for %s\n", opts.ConfigPath); err != nil {
+				return err
+			}
+		}
+		outcome.Stage = "output"
+		if err := writeResult(stdout, opts.StatusFile, result); err != nil {
+			return err
+		}
+		outcome.Stage = "complete"
+		return nil
 	}
+	outcome.Stage = "ha-admission"
+	decision, clusterName, err := acquireApplyClusterLease(ctx, effectiveRouter, stateStore)
+	if err != nil {
+		return err
+	}
+	if decision.Enabled && decision.Lease != nil {
+		defer decision.Lease.Close()
+	}
+	if decision.Enabled && !decision.Leader {
+		result.Phase = "Standby"
+		result.Warnings = append(result.Warnings, fmt.Sprintf("RouterdCluster/%s lease is held by %s; apply skipped on standby", clusterName, decision.Holder))
+		if err := outcome.commit(opts, configYAML); err != nil {
+			return fmt.Errorf("commit canonical config %s: %w", opts.ConfigPath, err)
+		}
+		generationPhase := result.Phase
+		if outcome.Canonical == canonicalReplaced {
+			if err := cleanupStaleObjectStatuses(router, stateStore); err != nil {
+				return err
+			}
+			generationPhase = "Committed"
+		}
+		outcome.Stage = "finish-generation"
+		if err := outcome.finish(stateStore, generationPhase, result.Warnings); err != nil {
+			return err
+		}
+		outcome.Stage = "output"
+		if err := writeResult(stdout, opts.StatusFile, result); err != nil {
+			return err
+		}
+		if logger != nil {
+			logger.Emit(eventlog.LevelInfo, "apply", "routerd apply skipped on standby", map[string]string{"cluster": clusterName, "holder": decision.Holder})
+		}
+		outcome.Stage = "complete"
+		return nil
+	}
+	recordWarningEvents(router, stateStore, result.Warnings)
+	recordKnownNGCombinationEvents(router, stateStore, optionWarnings)
 
-	// Dry-run has its own temporary SQLite store. Give transactional status
-	// producers the same journal there without recording into production state.
 	eventBus := bus.NewWithStore(stateStore)
 	eventBus.SetLogger(slog.Default())
 	controllerOpts := applyChainControllerOptions(opts)
@@ -570,68 +546,48 @@ func runApplyChainOnceAttempt(ctx context.Context, router *api.Router, opts appl
 	}
 	outcome.Stage = "reconcile"
 	if err := runner.ReconcileOnce(ctx); err != nil {
-		return nil, err
+		return err
 	}
-	if !opts.DryRun {
-		if _, err := applyIPsecConnections(ctx, effectiveRouter); err != nil {
-			return nil, err
-		}
+	if _, err := applyIPsecConnections(ctx, effectiveRouter); err != nil {
+		return err
 	}
-	if !opts.DryRun {
-		outcome.Stage = "record-applied-path"
-		if err := recordLastAppliedPath(effectiveRouter, stateStore, opts.ConfigPath); err != nil {
-			return nil, err
-		}
+	outcome.Stage = "record-applied-path"
+	if err := recordLastAppliedPath(effectiveRouter, stateStore, opts.ConfigPath); err != nil {
+		return err
 	}
 	applyWarnings := append([]string{}, result.Warnings...)
 	outcome.Stage = "observe"
 	dynamicRouters, err = controllerchain.BuildDynamicRouteSAMObjectStatusRouters(effectiveRouter, stateStore, time.Now().UTC(), platform.CurrentOS())
 	if err != nil {
-		return nil, err
+		return err
 	}
 	planRouter = dynamicRouters[0]
 	result, err = engine.ObserveEffective(planRouter, router)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	outcome.Result = result
 	if generation != 0 {
 		result.Generation = generation
 	}
 	result.Warnings = append(result.Warnings, applyWarnings...)
-	if opts.DryRun && result.Phase == "Healthy" {
-		for _, resource := range result.Resources {
-			if resource.Phase == "Unknown" {
-				result.Phase = "Unknown"
-				break
-			}
-		}
-	}
-	if !opts.DryRun && configCommitPhase(result.Phase) {
+	if configCommitPhase(result.Phase) {
 		if err := outcome.commit(opts, configYAML); err != nil {
-			return result, err
+			return err
 		}
 		if outcome.Canonical == canonicalReplaced {
 			if err := cleanupStaleObjectStatuses(router, stateStore); err != nil {
-				return result, err
+				return err
 			}
 		}
 	}
 	outcome.Stage = "finish-generation"
 	if err := outcome.finish(stateStore, result.Phase, result.Warnings); err != nil {
-		return result, err
+		return err
 	}
 	outcome.Stage = "output"
-	if opts.DryRun && opts.AnnounceDryRunToCLI {
-		announcement := fmt.Sprintf("dry-run apply plan for %s\n", opts.ConfigPath)
-		if n, err := io.WriteString(stdout, announcement); err != nil {
-			return result, err
-		} else if n != len(announcement) {
-			return result, io.ErrShortWrite
-		}
-	}
 	if err := writeResult(stdout, opts.StatusFile, result); err != nil {
-		return nil, err
+		return err
 	}
 	if logger != nil {
 		logger.Emit(eventlog.LevelInfo, "apply", "routerd apply chain once completed", map[string]string{
@@ -641,7 +597,7 @@ func runApplyChainOnceAttempt(ctx context.Context, router *api.Router, opts appl
 		})
 	}
 	outcome.Stage = "complete"
-	return result, nil
+	return nil
 }
 
 func applyChainControllerOptions(opts applyOptions) controllerchain.Options {
@@ -658,10 +614,6 @@ func applyChainControllerOptions(opts applyOptions) controllerchain.Options {
 		BGPControlSocketPath: opts.BGPControlSocketPath,
 		BGPStatePath:         opts.BGPStatePath,
 		MutationGate:         opts.MutationGate,
-	}
-	if opts.DryRun {
-		applyDryRunControllerOptions(&controllerOpts, controllerOpts.DnsmasqConfig, controllerOpts.NftablesPath)
-		controllerOpts.FirewallPath = filepath.Join(filepath.Dir(controllerOpts.NftablesPath), "firewall.nft")
 	}
 	return controllerOpts
 }
