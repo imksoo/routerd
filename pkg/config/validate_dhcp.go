@@ -96,14 +96,11 @@ func validateDHCPResource(res api.Resource, targetOS platform.OS) (bool, error) 
 			return true, fmt.Errorf("%s spec.interface is required when rendering DHCPv6 LAN service", res.ID())
 		}
 		switch spec.Mode {
-		case "", "stateless", "stateful", "both", "ra-only":
-		default:
-			return true, fmt.Errorf("%s spec.mode must be stateless, stateful, both, or ra-only", res.ID())
-		}
-		if spec.DelegatedAddress != "" && spec.Mode != "" && defaultString(spec.Mode, "stateless") != "stateless" && spec.Mode != "ra-only" {
-			return true, fmt.Errorf("%s spec.mode must be stateless or ra-only when spec.delegatedAddress is set", res.ID())
-		}
-		if spec.DelegatedAddress == "" && defaultString(spec.Mode, "stateless") != "stateless" {
+		case "", "stateless":
+		case "stateful", "both":
+			if spec.DelegatedAddress != "" {
+				return true, fmt.Errorf("%s spec.mode must be stateless when spec.delegatedAddress is set", res.ID())
+			}
 			if spec.AddressPool.Start == "" || spec.AddressPool.End == "" {
 				return true, fmt.Errorf("%s spec.addressPool.start and spec.addressPool.end are required for stateful modes", res.ID())
 			}
@@ -118,9 +115,11 @@ func validateDHCPResource(res api.Resource, targetOS platform.OS) (bool, error) 
 			if start.Compare(end) > 0 {
 				return true, fmt.Errorf("%s spec.addressPool.start must be less than or equal to end", res.ID())
 			}
-			if spec.Mode != "ra-only" && !netip.PrefixFrom(start, 64).Contains(end) {
+			if !netip.PrefixFrom(start, 64).Contains(end) {
 				return true, fmt.Errorf("%s spec.addressPool endpoints must share the same IPv6 /64", res.ID())
 			}
+		default:
+			return true, fmt.Errorf("%s spec.mode must be stateless, stateful, or both", res.ID())
 		}
 		switch defaultString(spec.DNSSource, "self") {
 		case "self", "none":

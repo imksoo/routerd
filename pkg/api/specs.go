@@ -1462,8 +1462,8 @@ type DHCPv6ServerSpec struct {
 	Interface        string   `yaml:"interface,omitempty" json:"interface,omitempty"`
 	// DelegatedAddress references an IPv6DelegatedAddress used to derive self DNS and RA-adjacent settings.
 	DelegatedAddress string `yaml:"delegatedAddress,omitempty" json:"delegatedAddress,omitempty"`
-	// Mode defaults to stateless; ra-only emits router advertisements without DHCPv6 service.
-	Mode         string              `yaml:"mode,omitempty" json:"mode,omitempty" jsonschema:"enum=stateless,enum=stateful,enum=both,enum=ra-only"`
+	// Mode defaults to stateless.
+	Mode         string              `yaml:"mode,omitempty" json:"mode,omitempty" jsonschema:"enum=stateless,enum=stateful,enum=both"`
 	AddressPool  DHCPAddressPoolSpec `yaml:"addressPool,omitempty" json:"addressPool,omitempty"`
 	DefaultRoute bool                `yaml:"defaultRoute,omitempty" json:"defaultRoute,omitempty"`
 	// DNSSource defaults to self; static uses dnsServers, and none omits DNS options.

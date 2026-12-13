@@ -8,8 +8,8 @@ Provide LAN DHCPv6 address/information service and associated RA behavior using 
 
 ## Conditions and references
 
-- The current live writer differs from the older static renderer: interface is needed, delegatedAddress-only does not create a live range, dnsSource/selfAddressPolicy do not supply self DNS, and ra-only follows the stateless branch. Use explicit fields documented below and verify actual DHCP/RA traffic.
-- Normal validation limits delegatedAddress mode to stateless/ra-only. Without delegatedAddress, every non-stateless mode including ra-only requires a valid IPv6 start/end pair. domainSearch and domainSearchFrom are exclusive; literals and DNS/SNTP value sources may coexist.
+- Set interface for the live range. delegatedAddress alone does not create it. Use explicit DNS options because dnsSource and selfAddressPolicy do not supply the router’s address at runtime.
+- stateful and both require an IPv6 pool and cannot use delegatedAddress. domainSearch and domainSearchFrom are mutually exclusive. Literal and referenced DNS/SNTP values can coexist.
 - One dnsmasq instance serves the resources; mode constructors use a /64 on the actual interface. Applied records successful reconciliation, not a client lease, RA reception or default-route installation. Removed ready_when is rejected.
 
 ## Configuration syntax
@@ -66,7 +66,7 @@ This is explanatory notation, not YAML to copy. Unbracketed fields are required 
     ]
     [ logDHCP: <boolean> ]
     [ managed: <boolean> ]
-    [ mode: ("stateless" | "stateful" | "both" | "ra-only") ]
+    [ mode: ("stateless" | "stateful" | "both") ]
     [ pidFile: <string> ]
     [ rapidCommit: <boolean> ]
     [ role: ("server" | "transit") ]
@@ -112,8 +112,8 @@ Required children of optional objects apply only when their parent is used. Othe
 | `spec.logDHCP` | *Optional* | boolean | Default false; static renderer can emit log-dhcp, but current live writer does not consume it. |
 | `spec.stickyHoldDays` | *Optional* | integer; minimum=0 | Nonnegative days, default 0/off. Positive dnsmasq values retain lease assignments in dhcp-sticky.db for reuse; runtime uses the maximum across IPv6 servers for all IPv6 lease events, not per-interface selection. DHCPv6ServerLeaseSync does not copy this sticky DB. |
 | `spec.interface` | **Conditionally required** | string | Declared logical LAN interface. Required for current live writer even when validation permits delegatedAddress alone; an absent interface skips live pool rendering. |
-| `spec.delegatedAddress` | **Conditionally required** | string | Optional bare existing IPv6DelegatedAddress name. Static renderer derives interface/prefix/self DNS from it, but current live writer uses interface and constructor directly and does not substitute this resource. When set, validation limits mode to stateless or ra-only. |
-| `spec.mode` | *Optional* | string; enum=["stateless", "stateful", "both", "ra-only"] | Default stateless. stateful uses the configured address pool; both adds slaac; current live writer treats ra-only through the same ra-stateless default branch, so it does not actually disable DHCPv6 information service. Without delegatedAddress, validation also requires a pool for ra-only. |
+| `spec.delegatedAddress` | **Conditionally required** | string | Optional name of an existing IPv6DelegatedAddress. Only stateless accepts it. It does not replace interface at runtime. |
+| `spec.mode` | *Optional* | string; enum=["stateless", "stateful", "both"] | stateless (default) provides DHCPv6 information with RA. stateful allocates from the configured pool. both also enables SLAAC. |
 | `spec.addressPool` | **Conditionally required** | object | IPv6 stateful allocation range. Required for non-stateless modes when delegatedAddress is absent; not used as an allocation range by stateless. No endpoints inferred. |
 | `spec.addressPool.start` | **Conditionally required** | string | IPv6 start address, inclusive and <= end. Both endpoints must share a /64. A pool in ::/64 uses the interface prefix via constructor. Other pools keep the specified prefix. |
 | `spec.addressPool.end` | **Conditionally required** | string | IPv6 end address, inclusive and >= start; paired with start. |

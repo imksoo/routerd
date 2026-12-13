@@ -8,8 +8,8 @@
 
 ## 指定條件與參照關係
 
-- 目前即時寫入與舊靜態轉譯不同：需要 interface，僅 delegatedAddress 不建立即時範圍，dnsSource/selfAddressPolicy 不提供自身 DNS，ra-only 亦走 stateless 分支。請用下列明確欄位並確認實際 DHCP/RA 流量。
-- 一般驗證限制 delegatedAddress 的 mode 為 stateless/ra-only。沒有 delegatedAddress 時，所有非 stateless 模式（含 ra-only）均須有效 IPv6 起訖值。domainSearch/domainSearchFrom 互斥，DNS/SNTP 固定與動態來源可並用。
+- 執行時需要 interface 才會建立範圍，僅指定 delegatedAddress 不會建立範圍。dnsSource 和 selfAddressPolicy 不會自動提供本機 DNS 位址，請明確設定。
+- stateful 和 both 需要 IPv6 位址集區，不能使用 delegatedAddress。domainSearch 與 domainSearchFrom 互斥，DNS/SNTP 固定值與參照可並用。
 - 資源共用一個 dnsmasq，constructor 使用實際介面的 /64。Applied 僅記錄調和成功，不代表客戶端取得租約、收到 RA 或安裝預設路由；已移除 ready_when 會被拒絕。
 
 ## 設定語法
@@ -66,7 +66,7 @@
     ]
     [ logDHCP: <boolean> ]
     [ managed: <boolean> ]
-    [ mode: ("stateless" | "stateful" | "both" | "ra-only") ]
+    [ mode: ("stateless" | "stateful" | "both") ]
     [ pidFile: <string> ]
     [ rapidCommit: <boolean> ]
     [ role: ("server" | "transit") ]
@@ -112,8 +112,8 @@
 | `spec.logDHCP` | *選填* | boolean | 預設 false，靜態轉譯可輸出 log-dhcp，但目前即時寫入不使用。 |
 | `spec.stickyHoldDays` | *選填* | integer; minimum=0 | 非負天數，預設 0 停用。dnsmasq 正值將分配保留於 dhcp-sticky.db 供重用；執行時對全部 IPv6 事件採 IPv6 伺服器最大值，不依介面。DHCPv6ServerLeaseSync 不複製此資料庫。 |
 | `spec.interface` | **條件必填** | string | 已宣告的邏輯 LAN 介面，即使驗證允許僅有 delegatedAddress，目前即時寫入仍需要，省略則略過集區產生。 |
-| `spec.delegatedAddress` | **條件必填** | string | 選用既有 IPv6DelegatedAddress 裸名。靜態轉譯可衍生介面、前綴與自身 DNS，但目前即時寫入直接用 interface/constructor，不以此替代。設定後驗證限制 mode 為 stateless 或 ra-only。 |
-| `spec.mode` | *選填* | string; enum=["stateless", "stateful", "both", "ra-only"] | 預設 stateless；stateful 使用指定的位址範圍，both 加 slaac。目前即時寫入將 ra-only 同樣送入 ra-stateless 預設分支，不能實際停用 DHCPv6 資訊服務。無 delegatedAddress 時驗證亦要求 ra-only 提供集區。 |
+| `spec.delegatedAddress` | **條件必填** | string | 選用既有 IPv6DelegatedAddress 名稱。僅 stateless 可指定，執行時不能代替 interface。 |
+| `spec.mode` | *選填* | string; enum=["stateless", "stateful", "both"] | 預設 stateless 提供 RA 與 DHCPv6 資訊。stateful 從指定位址集區分配位址，both 另啟用 SLAAC。 |
 | `spec.addressPool` | **條件必填** | object | IPv6 有狀態分配範圍，未有 delegatedAddress 且非 stateless 時必填；stateless 不作分配範圍，端點不自動補入。 |
 | `spec.addressPool.start` | **條件必填** | string | IPv6 起始位址，包含端點且 <= end；起訖位址必須在同一個 /64 內。位於 ::/64 時透過 constructor 使用介面前綴，其他範圍則保留指定的前綴。 |
 | `spec.addressPool.end` | **條件必填** | string | IPv6 結束位址，包含端點且 >= start，與 start 配對。 |

@@ -5716,12 +5716,11 @@
                         "type": "boolean"
                       },
                       "mode": {
-                        "description": "Mode defaults to stateless; ra-only emits router advertisements without DHCPv6 service.",
+                        "description": "Mode defaults to stateless.",
                         "enum": [
                           "stateless",
                           "stateful",
-                          "both",
-                          "ra-only"
+                          "both"
                         ],
                         "type": "string"
                       },
