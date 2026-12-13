@@ -121,17 +121,44 @@ type ConntrackCPUStats struct {
 	Fields map[string]int `json:"fields" yaml:"fields"`
 }
 
-func Connections(limit int) (*ConnectionTable, error) {
+func usePFStates() bool {
 	_, features := platform.Current()
-	if features.HasPF && !features.HasIproute2 {
-		return PFStates(limit)
+	return features.HasPF && !features.HasIproute2
+}
+
+// ConnectionEntries reads all entries without collecting display statistics.
+func ConnectionEntries() ([]ConnectionEntry, error) {
+	if usePFStates() {
+		return pfStateEntries()
 	}
+	return conntrackEntries()
+}
+
+func conntrackEntries() ([]ConnectionEntry, error) {
 	command := hostcmd.ResolveConntrack("conntrack")
 	out, err := exec.Command(command, "-L", "-o", "extended").CombinedOutput()
 	if err != nil {
 		return nil, fmt.Errorf("%s -L -o extended: %w: %s", command, err, strings.TrimSpace(string(out)))
 	}
-	allEntries := parseConntrackEntries(string(out))
+	return parseConntrackEntries(string(out)), nil
+}
+
+func pfStateEntries() ([]ConnectionEntry, error) {
+	out, err := exec.Command("pfctl", "-ss", "-v").CombinedOutput()
+	if err != nil {
+		return nil, fmt.Errorf("pfctl -ss -v: %w: %s", err, strings.TrimSpace(string(out)))
+	}
+	return parsePFStateEntries(string(out)), nil
+}
+
+func Connections(limit int) (*ConnectionTable, error) {
+	if usePFStates() {
+		return PFStates(limit)
+	}
+	allEntries, err := conntrackEntries()
+	if err != nil {
+		return nil, err
+	}
 	bySNAT := conntrackEntriesBySNAT(allEntries)
 	table := &ConnectionTable{
 		Count:    readProcInt("/proc/sys/net/netfilter/nf_conntrack_count", len(allEntries)),
@@ -148,11 +175,10 @@ func Connections(limit int) (*ConnectionTable, error) {
 }
 
 func PFStates(limit int) (*ConnectionTable, error) {
-	out, err := exec.Command("pfctl", "-ss", "-v").CombinedOutput()
+	allEntries, err := pfStateEntries()
 	if err != nil {
-		return nil, fmt.Errorf("pfctl -ss -v: %w: %s", err, strings.TrimSpace(string(out)))
+		return nil, err
 	}
-	allEntries := parsePFStateEntries(string(out))
 	return &ConnectionTable{
 		Count:    len(allEntries),
 		ByMark:   map[string]int{"0": len(allEntries)},

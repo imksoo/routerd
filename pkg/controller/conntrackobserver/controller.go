@@ -193,23 +193,25 @@ func (c *Controller) recordTrafficFlows(ctx context.Context, count int) error {
 	if path == "" {
 		path = "/var/lib/routerd/traffic-flows.db"
 	}
-	table, err := observe.Connections(-1)
+	entries, err := observe.ConnectionEntries()
 	if err != nil {
 		return err
 	}
 	const detailLimit = 10000
-	sampled := len(table.Entries) > detailLimit
-	activeKeys := make([]string, 0, len(table.Entries))
+	sampled := len(entries) > detailLimit
+	activeKeys := make([]string, 0, len(entries))
 	if sampled {
-		for i := range table.Entries {
-			entry := &table.Entries[i]
+		for i := range entries {
+			entry := &entries[i]
 			activeKeys = append(activeKeys, logstore.FlowKey(
 				entry.Protocol,
 				entry.Original.Source, atoi(entry.Original.SourcePort),
 				entry.Original.Destination, atoi(entry.Original.DestinationPort),
 			))
 		}
+		table := observe.ConnectionTable{Entries: entries}
 		table.LimitEntries(detailLimit)
+		entries = table.Entries
 	}
 	log, err := logstore.OpenTrafficFlowLog(path)
 	if err != nil {
@@ -226,21 +228,18 @@ func (c *Controller) recordTrafficFlows(ctx context.Context, count int) error {
 		}
 	}
 	now := time.Now().UTC()
-	var flows []logstore.TrafficFlow
-	for _, entry := range table.Entries {
-		flow := trafficFlowFromConnection(entry, now)
-		if flow.FlowKey == "" {
-			continue
-		}
+	flows := make([]logstore.TrafficFlow, len(entries))
+	for i := range entries {
+		flows[i] = trafficFlowFromConnection(&entries[i], now)
 		if !sampled {
-			activeKeys = append(activeKeys, flow.FlowKey)
+			activeKeys = append(activeKeys, flows[i].FlowKey)
 		}
-		flows = append(flows, flow)
 	}
+	// Metrics describe the observed connections before cached DPI enrichment.
+	c.recordTrafficMetrics(ctx, flows)
 	if dpiStore != nil {
 		enrichTrafficFlowsFromDPIStore(ctx, dpiStore, flows, now, time.Hour)
 	}
-	c.recordTrafficMetrics(ctx, table.Entries)
 	if err := log.SyncActive(ctx, flows, activeKeys, now); err != nil {
 		return err
 	}
@@ -341,12 +340,6 @@ func trafficFlowLogSpec(router *api.Router) (api.Resource, api.TrafficFlowLogSpe
 		spec, err := resource.TrafficFlowLogSpec()
 		if err != nil {
 			continue
-		}
-		if strings.TrimSpace(spec.Source) == "" {
-			spec.Source = "conntrack"
-		}
-		if strings.TrimSpace(spec.Path) == "" {
-			spec.Path = "/var/lib/routerd/traffic-flows.db"
 		}
 		return resource, spec, true
 	}
@@ -450,7 +443,7 @@ func applyDPIFlow(flow *logstore.TrafficFlow, dpiFlow logstore.DPIFlowEntry) {
 	}
 }
 
-func trafficFlowFromConnection(entry observe.ConnectionEntry, now time.Time) logstore.TrafficFlow {
+func trafficFlowFromConnection(entry *observe.ConnectionEntry, now time.Time) logstore.TrafficFlow {
 	client := entry.Original.Source
 	peer := entry.Original.Destination
 	natAddress := ""
@@ -484,8 +477,8 @@ func trafficFlowFromConnection(entry observe.ConnectionEntry, now time.Time) log
 	return flow
 }
 
-func (c *Controller) recordTrafficMetrics(ctx context.Context, entries []observe.ConnectionEntry) {
-	if len(entries) == 0 {
+func (c *Controller) recordTrafficMetrics(ctx context.Context, flows []logstore.TrafficFlow) {
+	if len(flows) == 0 {
 		c.lastFlowBytes = nil
 		return
 	}
@@ -498,11 +491,8 @@ func (c *Controller) recordTrafficMetrics(ctx context.Context, entries []observe
 	}
 	counts := map[string]int64{}
 	next := map[string]flowByteTotals{}
-	for _, entry := range entries {
-		flow := trafficFlowFromConnection(entry, time.Time{})
-		if flow.FlowKey == "" {
-			continue
-		}
+	for i := range flows {
+		flow := &flows[i]
 		protocol := trafficMetricProtocol(flow)
 		counts[protocol]++
 		current := flowByteTotals{Out: flow.BytesOut, In: flow.BytesIn}
@@ -550,12 +540,16 @@ func positiveDelta(current, previous int64) int64 {
 	return current - previous
 }
 
-func trafficMetricProtocol(flow logstore.TrafficFlow) string {
-	if app := strings.ToLower(strings.TrimSpace(flow.AppName)); app != "" && app != "unknown" {
-		if protocol := providerTrafficProtocol(app, flow); protocol != "" {
-			return protocol
+func trafficMetricProtocol(flow *logstore.TrafficFlow) string {
+	switch flow.AppName {
+	case "", "unknown":
+	case "google", "googleservices", "amazonaws", "microsoft", "microsoft365", "azure", "apple", "appleicloud", "cloudflare", "nintendo":
+		if strings.EqualFold(flow.Protocol, "udp") && flow.PeerPort == 443 {
+			return "quic"
 		}
-		return app
+		return "tls"
+	default:
+		return flow.AppName
 	}
 	if strings.TrimSpace(flow.TLSSNI) != "" {
 		return "tls"
@@ -581,18 +575,6 @@ func trafficMetricProtocol(flow logstore.TrafficFlow) string {
 		return protocol
 	}
 	return "unidentified"
-}
-
-func providerTrafficProtocol(app string, flow logstore.TrafficFlow) string {
-	switch strings.ToLower(strings.TrimSpace(app)) {
-	case "google", "googleservices", "amazonaws", "microsoft", "microsoft365", "azure", "apple", "appleicloud", "cloudflare", "nintendo":
-		if strings.EqualFold(flow.Protocol, "udp") && flow.PeerPort == 443 {
-			return "quic"
-		}
-		return "tls"
-	default:
-		return ""
-	}
 }
 
 func atoi(value string) int {

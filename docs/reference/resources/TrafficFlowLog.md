@@ -9,7 +9,7 @@ Record connection snapshots in a SQLite flow database, optionally enriching them
 ## Conditions and references
 
 - The observer selects the first decodable TrafficFlowLog resource, even if disabled; a later enabled resource does not override it. Configure one resource for predictable recording.
-- Recording runs after successful conntrack observation; unavailable observation prevents that round of recording. The connection query is limited to 10000 entries. Sampling occurs on observer reconciliation, normally every 30s unless runtime options change it.
+- On each successful observation, normally every 30 seconds, all observed keys determine which flows have ended. At most 10000 entries provide details and metrics. A failed observation leaves the log unchanged.
 - DPI enrichment reads the first enabled FirewallEventLog database when available, matching connection tuples against cached classification within one hour. Enrichment is not guaranteed by either include flag; both false also do not prevent enrichment if that cache is available. Use LogRetention signal trafficFlows to manage flow retention.
 
 ## Configuration syntax
