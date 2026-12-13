@@ -561,24 +561,25 @@ func serveCommand(args []string, stdout, stderr io.Writer) (err error) {
 			result.Timestamp = cached.Timestamp
 		}
 		status := controlapi.NewStatus(resultWithLatestGeneration(result, stateStore), currentRouter())
-		status.Status.Phase = overallStatusPhase(status.Status.Phase, stateStore)
-		status.Status.Phase = statusPhaseForRuntime(status.Status.Phase, chainRunner.ActiveRuntimeSnapshot(), chainRunner.RuntimeMutationError())
-		status.Status.ResourcePhaseIssues = resourcePhaseIssues(stateStore)
-		controllers := controllerRuntime.Snapshot()
-		if stateStore != nil {
-			controllers = augmentControllerStatusesFromState(controllers, stateStore)
+		summary := &status.Status
+		summary.Controllers = controllerRuntime.Snapshot()
+		summary.Phase, summary.ResourcePhaseIssues, err = loadResourceStatus(stateStore, summary.Phase, summary.Controllers)
+		if err != nil {
+			return nil, err
 		}
-		status.Status.Controllers = controllers
-		if stateStore.StorageAlert() != nil {
-			status.Status.Phase = "Degraded"
+		summary.Phase = statusPhaseForRuntime(summary.Phase, chainRunner.ActiveRuntimeSnapshot(), chainRunner.RuntimeMutationError())
+		if summary.Phase != "Error" && stateStore.StorageAlert() != nil {
+			summary.Phase = "Degraded"
 		}
 		return &status, nil
 	}
 	controllersHandler := func(r *http.Request) (*controlapi.Controllers, error) {
 		statuses := controllerRuntime.Snapshot()
-		if stateStore != nil {
-			statuses = augmentControllerStatusesFromState(statuses, stateStore)
+		objects, err := stateStore.ListObjectStatuses()
+		if err != nil {
+			return nil, err
 		}
+		updateVRRPStatus(statuses, objects)
 		controllers := controlapi.NewControllers(statuses)
 		return &controllers, nil
 	}
@@ -1872,31 +1873,6 @@ func resultWithLatestGeneration(result *apply.Result, store *routerstate.SQLiteS
 	return &apply.Result{Generation: generation, Phase: "Unknown"}
 }
 
-func overallStatusPhase(base string, lister routerstate.ObjectStatusLister) string {
-	if strings.TrimSpace(base) == "" {
-		base = "Unknown"
-	}
-	if lister == nil {
-		return base
-	}
-	statuses, err := lister.ListObjectStatuses()
-	if err != nil {
-		return base
-	}
-	phase := base
-	for _, item := range statuses {
-		resourcePhase := strings.TrimSpace(statusStringMap(item.Status, "phase"))
-		if resourcePhase == "" {
-			continue
-		}
-		phase = worseStatusPhase(phase, resourcePhase, statusStringMap(item.Status, "reason"))
-		if phase == "Error" {
-			break
-		}
-	}
-	return phase
-}
-
 func statusPhaseForRuntime(base string, active controllerchain.RuntimeSnapshot, stopped error) string {
 	if stopped != nil || (active.Known && !active.Available) {
 		return "Error"
@@ -1907,19 +1883,32 @@ func statusPhaseForRuntime(base string, active controllerchain.RuntimeSnapshot, 
 	return base
 }
 
-func resourcePhaseIssues(lister routerstate.ObjectStatusLister) []controlapi.ResourcePhaseIssue {
-	if lister == nil {
-		return nil
-	}
-	statuses, err := lister.ListObjectStatuses()
+// Use the same rows for the overall phase, issues and the VRRP snapshot.
+func loadResourceStatus(store *routerstate.SQLiteStore, base string, controllers []controlapi.ControllerStatus) (string, []controlapi.ResourcePhaseIssue, error) {
+	statuses, err := store.ListObjectStatuses()
 	if err != nil {
-		return nil
+		return "", nil, err
 	}
+	updateVRRPStatus(controllers, statuses)
+	if strings.TrimSpace(base) == "" {
+		base = "Unknown"
+	}
+	overall, rank := base, -1
 	var out []controlapi.ResourcePhaseIssue
 	for _, item := range statuses {
 		phase := strings.TrimSpace(statusStringMap(item.Status, "phase"))
+		if phase == "" {
+			continue
+		}
+		if rank < 0 {
+			overall, rank = classifyStatusPhase(base, "")
+		}
 		reason := statusStringMap(item.Status, "reason")
-		if phase == "" || statusPhaseRank(phase, reason) <= 0 {
+		canonical, severity := classifyStatusPhase(phase, reason)
+		if severity > rank {
+			overall, rank = canonical, severity
+		}
+		if severity == 0 {
 			continue
 		}
 		out = append(out, controlapi.ResourcePhaseIssue{
@@ -1932,8 +1921,8 @@ func resourcePhaseIssues(lister routerstate.ObjectStatusLister) []controlapi.Res
 		})
 	}
 	sort.Slice(out, func(i, j int) bool {
-		leftRank := statusPhaseRank(out[i].Phase, out[i].Reason)
-		rightRank := statusPhaseRank(out[j].Phase, out[j].Reason)
+		_, leftRank := classifyStatusPhase(out[i].Phase, out[i].Reason)
+		_, rightRank := classifyStatusPhase(out[j].Phase, out[j].Reason)
 		if leftRank != rightRank {
 			return leftRank > rightRank
 		}
@@ -1942,53 +1931,26 @@ func resourcePhaseIssues(lister routerstate.ObjectStatusLister) []controlapi.Res
 		}
 		return out[i].Name < out[j].Name
 	})
-	return out
+	return overall, out, nil
 }
 
-func worseStatusPhase(current, candidate, candidateReason string) string {
-	if statusPhaseRank(candidate, candidateReason) > statusPhaseRank(current, "") {
-		return canonicalOverallPhase(candidate, candidateReason)
-	}
-	return canonicalOverallPhase(current, "")
-}
-
-func statusPhaseRank(phase, reason string) int {
+func classifyStatusPhase(phase, reason string) (string, int) {
 	if statusPhaseSuppressedByReason(phase, reason) {
-		return 0
+		return "Healthy", 0
 	}
 	switch strings.ToLower(strings.TrimSpace(phase)) {
 	case "error", "blocked", "failed", "unhealthy":
-		return 4
+		return "Error", 4
 	case "pending", "starting", "acquiring", "refreshing", "rebinding", "rendered", "reconverging":
-		return 3
+		return "Pending", 3
 	case "degraded", "down", "lost", "expired", "nohealthybackends":
-		return 2
+		return "Degraded", 2
 	case "unknown", "":
-		return 1
+		return "Unknown", 1
 	case "healthy", "applied", "active", "established", "bound", "running", "ready", "up", "installed", "configured", "synced", "observed", "removed", "skipped", "disabled", "watching", "derived":
-		return 0
+		return "Healthy", 0
 	default:
-		return 1
-	}
-}
-
-func canonicalOverallPhase(phase, reason string) string {
-	if statusPhaseSuppressedByReason(phase, reason) {
-		return "Healthy"
-	}
-	switch strings.ToLower(strings.TrimSpace(phase)) {
-	case "error", "blocked", "failed", "unhealthy":
-		return "Error"
-	case "pending", "starting", "acquiring", "refreshing", "rebinding", "rendered", "reconverging":
-		return "Pending"
-	case "degraded", "down", "lost", "expired", "nohealthybackends":
-		return "Degraded"
-	case "unknown", "":
-		return "Unknown"
-	case "healthy", "applied", "active", "established", "bound", "running", "ready", "up", "installed", "configured", "synced", "observed", "removed", "skipped", "disabled", "watching", "derived":
-		return "Healthy"
-	default:
-		return phase
+		return phase, 1
 	}
 }
 
@@ -2007,15 +1969,7 @@ func statusPhaseSuppressedByReason(phase, reason string) bool {
 	}
 }
 
-func augmentControllerStatusesFromState(controllers []controlapi.ControllerStatus, store routerstate.Store) []controlapi.ControllerStatus {
-	lister, ok := store.(routerstate.ObjectStatusLister)
-	if !ok || len(controllers) == 0 {
-		return controllers
-	}
-	statuses, err := lister.ListObjectStatuses()
-	if err != nil {
-		return controllers
-	}
+func updateVRRPStatus(controllers []controlapi.ControllerStatus, statuses []routerstate.ObjectStatus) {
 	var lastReloadAt *time.Time
 	var lastRestartAt *time.Time
 	var lastActionAt *time.Time
@@ -2039,19 +1993,17 @@ func augmentControllerStatusesFromState(controllers []controlapi.ControllerStatu
 			}
 		}
 	}
-	if lastReloadAt == nil && lastRestartAt == nil && lastChangeReason == "" {
-		return controllers
+	if lastReloadAt == nil && lastRestartAt == nil {
+		return
 	}
-	out := append([]controlapi.ControllerStatus(nil), controllers...)
-	for i := range out {
-		if out[i].Name != "vrrp" {
-			continue
+	for i := range controllers {
+		if controllers[i].Name == "vrrp" {
+			controllers[i].LastReloadAt = lastReloadAt
+			controllers[i].LastRestartAt = lastRestartAt
+			controllers[i].LastChangeReason = lastChangeReason
+			return
 		}
-		out[i].LastReloadAt = lastReloadAt
-		out[i].LastRestartAt = lastRestartAt
-		out[i].LastChangeReason = lastChangeReason
 	}
-	return out
 }
 
 func parseStatusTime(value string) *time.Time {

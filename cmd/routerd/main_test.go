@@ -400,26 +400,26 @@ func TestOverallStatusPhaseUsesResourceStatuses(t *testing.T) {
 	if err := store.SaveObjectStatus(api.NetAPIVersion, "DNSForwarder", "default", map[string]any{"matches": 1}); err != nil {
 		t.Fatalf("save status without phase: %v", err)
 	}
-	if got := overallStatusPhase("Healthy", store); got != "Healthy" {
-		t.Fatalf("phase = %q, want Healthy for WhenFalse pending and phase-less status", got)
+	if got, _, err := loadResourceStatus(store, "Healthy", nil); err != nil || got != "Healthy" {
+		t.Fatalf("phase = %q, err = %v, want Healthy for WhenFalse pending and phase-less status", got, err)
 	}
 	if err := store.SaveObjectStatus(api.NetAPIVersion, "BGPRouter", "lan", map[string]any{"phase": "Pending"}); err != nil {
 		t.Fatalf("save pending status: %v", err)
 	}
-	if got := overallStatusPhase("Healthy", store); got != "Pending" {
-		t.Fatalf("phase = %q, want Pending", got)
+	if got, _, err := loadResourceStatus(store, "Healthy", nil); err != nil || got != "Pending" {
+		t.Fatalf("phase = %q, err = %v, want Pending", got, err)
 	}
 	if err := store.SaveObjectStatus(api.NetAPIVersion, "BGPRouter", "lan", map[string]any{"phase": "Reconverging", "reason": "GoBGPReconverging"}); err != nil {
 		t.Fatalf("save reconverging status: %v", err)
 	}
-	if got := overallStatusPhase("Healthy", store); got != "Pending" {
-		t.Fatalf("phase = %q, want Pending for reconverging", got)
+	if got, _, err := loadResourceStatus(store, "Healthy", nil); err != nil || got != "Pending" {
+		t.Fatalf("phase = %q, err = %v, want Pending for reconverging", got, err)
 	}
 	if err := store.SaveObjectStatus(api.NetAPIVersion, "BGPPeer", "worker", map[string]any{"phase": "Error"}); err != nil {
 		t.Fatalf("save error status: %v", err)
 	}
-	if got := overallStatusPhase("Healthy", store); got != "Error" {
-		t.Fatalf("phase = %q, want Error", got)
+	if got, _, err := loadResourceStatus(store, "Healthy", nil); err != nil || got != "Error" {
+		t.Fatalf("phase = %q, err = %v, want Error", got, err)
 	}
 }
 
@@ -444,9 +444,9 @@ func TestResourcePhaseIssuesReportsNonHealthyStatuses(t *testing.T) {
 	if err := store.SaveObjectStatus(api.NetAPIVersion, "NAT44SessionSync", "sessions", map[string]any{"phase": "Error", "reason": "SyncFailed", "message": "ssh failed"}); err != nil {
 		t.Fatalf("save error status: %v", err)
 	}
-	issues := resourcePhaseIssues(store)
-	if len(issues) != 2 {
-		t.Fatalf("issues = %+v, want 2 entries", issues)
+	_, issues, err := loadResourceStatus(store, "Healthy", nil)
+	if err != nil || len(issues) != 2 {
+		t.Fatalf("issues = %+v, err = %v, want 2 entries", issues, err)
 	}
 	if issues[0].Kind != "NAT44SessionSync" || issues[0].Name != "sessions" || issues[0].Phase != "Error" || issues[0].Reason != "SyncFailed" {
 		t.Fatalf("first issue = %+v", issues[0])
