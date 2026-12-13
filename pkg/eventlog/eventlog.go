@@ -90,12 +90,13 @@ func newLogger(router *api.Router, archiveRefs []string) (*Logger, error) {
 		if err != nil {
 			return nil, err
 		}
-		if !api.BoolDefault(spec.Enabled, true) {
+		// OTLP declarations are accepted, but there is no event exporter.
+		if !api.BoolDefault(spec.Enabled, true) || spec.Type == "otlp" {
 			continue
 		}
 		if len(archiveRefs) > 0 {
 			// Syslog and journald cannot report that the receiver accepted the
-			// record. The OTLP sink has no implementation.
+			// record.
 			if spec.Type != "file" && spec.Type != "webhook" {
 				continue
 			}
@@ -103,7 +104,7 @@ func newLogger(router *api.Router, archiveRefs []string) (*Logger, error) {
 				continue
 			}
 		}
-		sink, err := NewSink(spec)
+		sink, err := newSink(spec)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", res.ID(), err)
 		}
@@ -112,7 +113,7 @@ func newLogger(router *api.Router, archiveRefs []string) (*Logger, error) {
 	return &Logger{router: router.Metadata.Name, sinks: sinks}, nil
 }
 
-func NewSink(spec api.LogSinkSpec) (Sink, error) {
+func newSink(spec api.LogSinkSpec) (Sink, error) {
 	minLevel := parseLevel(defaultString(spec.MinLevel, "info"))
 	switch spec.Type {
 	case "syslog":
@@ -128,11 +129,6 @@ func NewSink(spec api.LogSinkSpec) (Sink, error) {
 			tag:      tag,
 			minLevel: minLevel,
 		}, nil
-	case "otlp":
-		if strings.TrimSpace(spec.OTLP.TelemetryRef) == "" && strings.TrimSpace(spec.OTLP.Endpoint) == "" {
-			return nil, fmt.Errorf("otlp.telemetryRef or otlp.endpoint is required")
-		}
-		return &OTLPSink{minLevel: minLevel}, nil
 	case "webhook":
 		timeout := 5 * time.Second
 		if spec.Webhook.Timeout != "" {
@@ -150,11 +146,7 @@ func NewSink(spec api.LogSinkSpec) (Sink, error) {
 			},
 		}, nil
 	case "file":
-		name := strings.TrimSpace(spec.File.Name)
-		if name == "" {
-			name = "routerd-events"
-		}
-		return &FileSink{path: filepath.Join("/var/lib/routerd/logs", name+".jsonl"), minLevel: minLevel}, nil
+		return &FileSink{path: filepath.Join("/var/lib/routerd/logs", spec.File.EffectiveName()+".jsonl"), minLevel: minLevel}, nil
 	case "journald":
 		return &JournaldSink{identifier: defaultString(spec.Journald.Identifier, "routerd"), minLevel: minLevel}, nil
 	default:
@@ -394,21 +386,6 @@ func (s *JournaldSink) Emit(event Event) error {
 }
 
 func (s *JournaldSink) Close() error {
-	return nil
-}
-
-type OTLPSink struct {
-	minLevel int
-}
-
-func (s *OTLPSink) Emit(event Event) error {
-	if !shouldEmit(event.Level, s.minLevel) {
-		return nil
-	}
-	return nil
-}
-
-func (s *OTLPSink) Close() error {
 	return nil
 }
 

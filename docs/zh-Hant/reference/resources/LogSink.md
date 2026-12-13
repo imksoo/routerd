@@ -8,7 +8,7 @@
 
 ## 指定條件與參照關係
 
-- type選擇一種實作，只使用該分支；其他分支不會因互斥而報錯，也不會合併。otlp驗證要求telemetryRef與endpoint恰好一項，但目前OTLPSink.Emit不會傳送事件。
+- 只使用 type 指定的類型。otlp 必須指定 telemetryRef 或 endpoint 其中一項。即使啟用，此 LogSink 也不會透過 OTLP 傳送事件，計畫會顯示警告。
 - journald分支使用Go的log.Printf，是否進入journald取決於程序記錄目的地及服務管理器，不直接呼叫journald API。
 
 ## 設定語法
@@ -64,7 +64,7 @@
 | `spec.syslog.facility` | *選填* | string; enum=["kern", "user", "mail", "daemon", "auth", "syslog", "lpr", "news", "uucp", "cron", "authpriv", "ftp", "local0", "local1", "local2", "local3", "local4", "local5", "local6", "local7"] | syslog facility，預設local6；可用值見YAML列舉。 |
 | `spec.syslog.tag` | *選填* | string | syslog標籤，預設routerd，不是資源參照。 |
 | `spec.otlp` | **條件必填** | object | OTLP宣告；type=otlp時telemetryRef與endpoint恰好一項必填，此輸出端尚無實際傳送處理。 |
-| `spec.otlp.telemetryRef` | **條件必填** | string | Telemetry/名稱或單純Telemetry名稱，與endpoint互斥，預設空。即使選其他type，Router整體驗證仍檢查目標存在。目前OTLPSink不用它傳送。 |
+| `spec.otlp.telemetryRef` | **條件必填** | string | Telemetry/名稱或單純Telemetry名稱，與endpoint互斥，預設空。即使選其他type，Router整體驗證仍檢查目標存在。此 LogSink 不用它傳送。 |
 | `spec.otlp.endpoint` | **條件必填** | string | 預定目的URI，與telemetryRef互斥，無預設值；驗證URI語法，但此LogSink不建立exporter。 |
 | `spec.webhook` | **條件必填** | object | type=webhook使用的JSON HTTP POST目的地設定。 |
 | `spec.webhook.url` | **條件必填** | string | type=webhook時必填且無預設值。請使用HTTP(S)絕對URL；驗證器只檢查URI語法，只有HTTP 2xx視為傳送成功。 |

@@ -461,10 +461,10 @@
     ],
     "rules": [
       [
-        "type selects one implementation. Only that branch is used; other branch objects are not mutually rejected or merged. For otlp, exactly one of telemetryRef and endpoint is required by validation, but the current OTLPSink.Emit does not send events.",
-        "typeで実装を1つ選び、その種類のオブジェクトだけを使います。他の種類のオブジェクトは排他エラーにはせず、統合もしません。otlpは検証上telemetryRefとendpointのどちらか1つだけが必須ですが、現行OTLPSink.Emitはイベントを送信しません。",
-        "type選擇一種實作，只使用該分支；其他分支不會因互斥而報錯，也不會合併。otlp驗證要求telemetryRef與endpoint恰好一項，但目前OTLPSink.Emit不會傳送事件。",
-        "type选择一种实现，仅使用该分支；其他分支不会因互斥而报错，也不会合并。otlp验证要求telemetryRef与endpoint恰好一项，但当前OTLPSink.Emit不会发送事件。"
+        "Only the selected type is used. An otlp declaration requires exactly one of telemetryRef and endpoint. The plan warns that the enabled LogSink sends no events over OTLP.",
+        "type で指定した種類だけを使います。otlp では telemetryRef と endpoint のいずれか一方を指定します。有効にしてもこの LogSink は OTLP 送信を行わず、計画に警告が出ます。",
+        "只使用 type 指定的類型。otlp 必須指定 telemetryRef 或 endpoint 其中一項。即使啟用，此 LogSink 也不會透過 OTLP 傳送事件，計畫會顯示警告。",
+        "仅使用 type 指定的类型。otlp 必须指定 telemetryRef 或 endpoint 其中一项。即使启用，此 LogSink 也不会通过 OTLP 发送事件，计划会显示警告。"
       ],
       [
         "The journald branch writes through Go log.Printf; it relies on the process log destination and service manager to reach journald. It is not a direct journald API client.",
@@ -529,10 +529,10 @@
         "OTLP声明；type=otlp时telemetryRef与endpoint恰好一项必填，此输出端尚无实际发送处理。"
       ],
       "otlp.telemetryRef": [
-        "Telemetry/name or plain Telemetry resource name; mutually exclusive with endpoint, default empty. Router-wide validation checks the target exists, even if another type branch is selected. The current OTLPSink does not use it to send.",
-        "Telemetry/名前またはTelemetryの名前だけを指定します。endpointと排他で省略時は空です。他のtypeを選んでいても、Router全体の検証で参照先の存在を確認します。現行OTLPSinkはこの参照を送信に使いません。",
-        "Telemetry/名稱或單純Telemetry名稱，與endpoint互斥，預設空。即使選其他type，Router整體驗證仍檢查目標存在。目前OTLPSink不用它傳送。",
-        "Telemetry/名称或纯Telemetry名称，与endpoint互斥，默认空。即使选择其他type，Router整体验证仍检查目标存在。当前OTLPSink不使用它发送。"
+        "Telemetry/name or plain Telemetry resource name; mutually exclusive with endpoint, default empty. Router-wide validation checks the target exists, even if another type branch is selected. This LogSink does not transmit events.",
+        "Telemetry/名前またはTelemetryの名前だけを指定します。endpointと排他で省略時は空です。他のtypeを選んでいても、Router全体の検証で参照先の存在を確認します。この LogSink はこの参照を送信に使いません。",
+        "Telemetry/名稱或單純Telemetry名稱，與endpoint互斥，預設空。即使選其他type，Router整體驗證仍檢查目標存在。此 LogSink 不用它傳送。",
+        "Telemetry/名称或纯Telemetry名称，与endpoint互斥，默认空。即使选择其他type，Router整体验证仍检查目标存在。此 LogSink 不使用它发送。"
       ],
       "otlp.endpoint": [
         "Intended endpoint URI, mutually exclusive with telemetryRef; no default. URI syntax is validated, but this LogSink does not create an exporter.",
@@ -3170,10 +3170,10 @@
         "必填且不可为空的 Interface 名称或 Interface/name 列表。规范化后重复会被拒绝。指的是已声明资源，不是任意 OS 名称。"
       ],
       "allowSourceCIDRs": [
-        "Optional IPv4/IPv6 CIDR list, default empty. Syntax is validated, but the current management check and firewall renderers do not consume it. It does not enforce a source-address access list.",
-        "IPv4・IPv6のCIDR一覧で、既定は空です。書式は検証しますが、現行の管理経路検査・ファイアウォール出力では使用しません。送信元アドレスのアクセス制限にはなりません。",
-        "選用的 IPv4/IPv6 CIDR 清單，預設為空。會驗證語法，但目前管理檢查與防火牆產生器不使用此欄位，不會強制來源位址存取限制。",
-        "可选的 IPv4/IPv6 CIDR 列表，默认为空。会验证语法，但目前管理检查与防火墙生成器不使用此字段，不会强制源地址访问限制。"
+        "Optional IPv4/IPv6 CIDR list, empty by default. Only syntax is validated. The management check warns when the list is set. Firewall rules must enforce any source restrictions.",
+        "IPv4・IPv6 の CIDR 一覧です。既定は空です。検証は書式に限られ、指定すると管理経路検査で警告が出ます。送信元の制限には別途ファイアウォールルールが必要です。",
+        "選用的 IPv4/IPv6 CIDR 清單，預設為空。只驗證語法。設定後，管理路徑檢查會顯示警告。限制來源位址須另行設定防火牆規則。",
+        "可选的 IPv4/IPv6 CIDR 列表，默认为空。只验证语法。设置后，管理路径检查会显示警告。限制源地址须另行设置防火墙规则。"
       ],
       "requireWebConsoleBound": [
         "Default true. An enabled WebConsole explicitly listening on 0.0.0.0 or :: produces fail; false downgrades that finding to warn. With multiple ManagementAccess resources, any omitted/true value keeps this requirement enabled. A derived listen address produces only a warning; omitted listenAddress without a source is not flagged here.",

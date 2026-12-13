@@ -37,7 +37,7 @@ Required children of optional objects apply only when their parent is used. Othe
 | YAML | Presence | Type / constraints | Field meaning and default |
 | --- | --- | --- | --- |
 | `spec.interfaces` | **Required** | array | Required nonempty list of bare Interface names or Interface/name. Duplicates are rejected after normalization. These identify declared resources, not arbitrary OS names. |
-| `spec.allowSourceCIDRs` | *Optional* | array | Optional IPv4/IPv6 CIDR list, default empty. Syntax is validated, but the current management check and firewall renderers do not consume it. It does not enforce a source-address access list. |
+| `spec.allowSourceCIDRs` | *Optional* | array | Optional IPv4/IPv6 CIDR list, empty by default. Only syntax is validated. The management check warns when the list is set. Firewall rules must enforce any source restrictions. |
 | `spec.requireWebConsoleBound` | *Optional* | boolean | Default true. An enabled WebConsole explicitly listening on 0.0.0.0 or :: produces fail; false downgrades that finding to warn. With multiple ManagementAccess resources, any omitted/true value keeps this requirement enabled. A derived listen address produces only a warning; omitted listenAddress without a source is not flagged here. |
 
 Implementation: [pkg/api/specs.go](https://github.com/imksoo/routerd/blob/main/pkg/api/specs.go) · [pkg/config/validate_firewall.go](https://github.com/imksoo/routerd/blob/main/pkg/config/validate_firewall.go) · [pkg/config/management.go](https://github.com/imksoo/routerd/blob/main/pkg/config/management.go) · [cmd/routerd/cmd_apply.go](https://github.com/imksoo/routerd/blob/main/cmd/routerd/cmd_apply.go) · [cmd/routerctl/doctor.go](https://github.com/imksoo/routerd/blob/main/cmd/routerctl/doctor.go)

@@ -8,7 +8,7 @@ Defines an operational event-log destination selected by its type. It is separat
 
 ## Conditions and references
 
-- type selects one implementation. Only that branch is used; other branch objects are not mutually rejected or merged. For otlp, exactly one of telemetryRef and endpoint is required by validation, but the current OTLPSink.Emit does not send events.
+- Only the selected type is used. An otlp declaration requires exactly one of telemetryRef and endpoint. The plan warns that the enabled LogSink sends no events over OTLP.
 - The journald branch writes through Go log.Printf; it relies on the process log destination and service manager to reach journald. It is not a direct journald API client.
 
 ## Configuration syntax
@@ -64,7 +64,7 @@ Required children of optional objects apply only when their parent is used. Othe
 | `spec.syslog.facility` | *Optional* | string; enum=["kern", "user", "mail", "daemon", "auth", "syslog", "lpr", "news", "uucp", "cron", "authpriv", "ftp", "local0", "local1", "local2", "local3", "local4", "local5", "local6", "local7"] | Syslog facility, default local6. Accepted values are listed in the YAML enum. |
 | `spec.syslog.tag` | *Optional* | string | Syslog tag; default routerd. Not a resource reference. |
 | `spec.otlp` | **Conditionally required** | object | OTLP declaration. Exactly one of telemetryRef and endpoint is required for type=otlp; actual transmission is not implemented in this sink. |
-| `spec.otlp.telemetryRef` | **Conditionally required** | string | Telemetry/name or plain Telemetry resource name; mutually exclusive with endpoint, default empty. Router-wide validation checks the target exists, even if another type branch is selected. The current OTLPSink does not use it to send. |
+| `spec.otlp.telemetryRef` | **Conditionally required** | string | Telemetry/name or plain Telemetry resource name; mutually exclusive with endpoint, default empty. Router-wide validation checks the target exists, even if another type branch is selected. This LogSink does not transmit events. |
 | `spec.otlp.endpoint` | **Conditionally required** | string | Intended endpoint URI, mutually exclusive with telemetryRef; no default. URI syntax is validated, but this LogSink does not create an exporter. |
 | `spec.webhook` | **Conditionally required** | object | JSON HTTP POST destination settings, used only for type=webhook. |
 | `spec.webhook.url` | **Conditionally required** | string | Required when type=webhook, no default. Use an absolute HTTP(S) URL; the validator only checks URI syntax. Only HTTP 2xx counts as successful delivery. |

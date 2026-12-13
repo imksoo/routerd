@@ -542,11 +542,14 @@ func (e *Engine) observeLogSink(res api.Resource, includePlan bool, rr *Resource
 	case "otlp":
 		rr.Observed["telemetryRef"] = spec.OTLP.TelemetryRef
 		rr.Observed["endpoint"] = spec.OTLP.Endpoint
+		if enabled {
+			rr.Warnings = append(rr.Warnings, "OTLP LogSink delivery is not implemented")
+		}
 	case "webhook":
 		rr.Observed["url"] = spec.Webhook.URL
 		rr.Observed["timeout"] = defaultString(spec.Webhook.Timeout, "5s")
 	case "file":
-		rr.Observed["name"] = defaultString(spec.File.Name, res.Metadata.Name)
+		rr.Observed["name"] = spec.File.EffectiveName()
 	case "journald":
 		rr.Observed["identifier"] = defaultString(spec.Journald.Identifier, "routerd")
 	}
@@ -561,15 +564,11 @@ func (e *Engine) observeLogSink(res api.Resource, includePlan bool, rr *Resource
 	case "syslog":
 		rr.Plan = append(rr.Plan, fmt.Sprintf("send routerd events to syslog facility %s", defaultString(spec.Syslog.Facility, "local6")))
 	case "otlp":
-		target := spec.OTLP.TelemetryRef
-		if target == "" {
-			target = spec.OTLP.Endpoint
-		}
-		rr.Plan = append(rr.Plan, fmt.Sprintf("send routerd log events to OTLP sink %s", target))
+		rr.Plan = append(rr.Plan, "skip OTLP LogSink delivery")
 	case "webhook":
 		rr.Plan = append(rr.Plan, fmt.Sprintf("send routerd log events to webhook %s", spec.Webhook.URL))
 	case "file":
-		rr.Plan = append(rr.Plan, fmt.Sprintf("write routerd log events to logical file sink %s", defaultString(spec.File.Name, res.Metadata.Name)))
+		rr.Plan = append(rr.Plan, fmt.Sprintf("write routerd log events to logical file sink %s", rr.Observed["name"]))
 	case "journald":
 		rr.Plan = append(rr.Plan, "send routerd log events to journald")
 	}

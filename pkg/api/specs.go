@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -186,6 +187,13 @@ type LogSinkWebhookSpec struct {
 
 type LogSinkFileSpec struct {
 	Name string `yaml:"name,omitempty" json:"name,omitempty"`
+}
+
+func (s LogSinkFileSpec) EffectiveName() string {
+	if name := strings.TrimSpace(s.Name); name != "" {
+		return name
+	}
+	return "routerd-events"
 }
 
 type LogSinkJournaldSpec struct {

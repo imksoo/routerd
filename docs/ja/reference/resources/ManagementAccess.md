@@ -37,7 +37,7 @@
 | YAML | 指定要否 | 型・制約 | 項目の意味と既定値 |
 | --- | --- | --- | --- |
 | `spec.interfaces` | **必須** | array | 1件以上のInterface名またはInterface/nameが必須です。正規化後の重複は拒否されます。任意のOS名ではなく、宣言済みリソースの名前です。 |
-| `spec.allowSourceCIDRs` | *任意* | array | IPv4・IPv6のCIDR一覧で、既定は空です。書式は検証しますが、現行の管理経路検査・ファイアウォール出力では使用しません。送信元アドレスのアクセス制限にはなりません。 |
+| `spec.allowSourceCIDRs` | *任意* | array | IPv4・IPv6 の CIDR 一覧です。既定は空です。検証は書式に限られ、指定すると管理経路検査で警告が出ます。送信元の制限には別途ファイアウォールルールが必要です。 |
 | `spec.requireWebConsoleBound` | *任意* | boolean | 既定はtrueです。有効なWebConsoleが0.0.0.0または::を明示して待ち受けるとfail、falseならwarnです。複数のManagementAccessがある場合、いずれか1件の省略・trueでこの条件を有効にします。動的な待受アドレスは警告だけで、参照もないlistenAddress省略にはここでは指摘しません。 |
 
 実装: [pkg/api/specs.go](https://github.com/imksoo/routerd/blob/main/pkg/api/specs.go) · [pkg/config/validate_firewall.go](https://github.com/imksoo/routerd/blob/main/pkg/config/validate_firewall.go) · [pkg/config/management.go](https://github.com/imksoo/routerd/blob/main/pkg/config/management.go) · [cmd/routerd/cmd_apply.go](https://github.com/imksoo/routerd/blob/main/cmd/routerd/cmd_apply.go) · [cmd/routerctl/doctor.go](https://github.com/imksoo/routerd/blob/main/cmd/routerctl/doctor.go)

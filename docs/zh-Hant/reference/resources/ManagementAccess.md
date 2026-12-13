@@ -37,7 +37,7 @@
 | YAML | 指定要求 | 型別與限制 | 欄位意義與預設值 |
 | --- | --- | --- | --- |
 | `spec.interfaces` | **必填** | array | 必填且不可為空的 Interface 名稱或 Interface/name 清單。正規化後重複會被拒絕。指的是已宣告資源，不是任意 OS 名稱。 |
-| `spec.allowSourceCIDRs` | *選填* | array | 選用的 IPv4/IPv6 CIDR 清單，預設為空。會驗證語法，但目前管理檢查與防火牆產生器不使用此欄位，不會強制來源位址存取限制。 |
+| `spec.allowSourceCIDRs` | *選填* | array | 選用的 IPv4/IPv6 CIDR 清單，預設為空。只驗證語法。設定後，管理路徑檢查會顯示警告。限制來源位址須另行設定防火牆規則。 |
 | `spec.requireWebConsoleBound` | *選填* | boolean | 預設 true。啟用的 WebConsole 明確接聽 0.0.0.0 或 :: 時產生 fail；false 則降為 warn。多個 ManagementAccess 中任一省略或 true 都會啟用要求。動態接聽位址僅警告；未設定來源且省略 listenAddress 時，此處不產生結果。 |
 
 實作: [pkg/api/specs.go](https://github.com/imksoo/routerd/blob/main/pkg/api/specs.go) · [pkg/config/validate_firewall.go](https://github.com/imksoo/routerd/blob/main/pkg/config/validate_firewall.go) · [pkg/config/management.go](https://github.com/imksoo/routerd/blob/main/pkg/config/management.go) · [cmd/routerd/cmd_apply.go](https://github.com/imksoo/routerd/blob/main/cmd/routerd/cmd_apply.go) · [cmd/routerctl/doctor.go](https://github.com/imksoo/routerd/blob/main/cmd/routerctl/doctor.go)

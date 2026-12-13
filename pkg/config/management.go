@@ -22,17 +22,15 @@ type ManagementPlaneFinding struct {
 	Remedy   string
 }
 
-type managementResource struct {
-	spec api.ManagementAccessSpec
-}
-
 func CheckManagementPlane(router *api.Router) []ManagementPlaneFinding {
 	if router == nil {
 		return nil
 	}
 
 	interfaces := map[string]bool{}
-	var management []managementResource
+	var management []api.ManagementAccessSpec
+	var findings []ManagementPlaneFinding
+	requireWebConsoleBound := false
 
 	for _, res := range router.Spec.Resources {
 		switch res.Kind {
@@ -50,7 +48,16 @@ func CheckManagementPlane(router *api.Router) []ManagementPlaneFinding {
 					Remedy:   "fix the ManagementAccess spec before applying",
 				}}
 			}
-			management = append(management, managementResource{spec: spec})
+			management = append(management, spec)
+			requireWebConsoleBound = requireWebConsoleBound || api.BoolDefault(spec.RequireWebConsoleBound, true)
+			if len(spec.AllowSourceCIDRs) != 0 {
+				findings = append(findings, ManagementPlaneFinding{
+					Severity: ManagementPlaneWarn,
+					Resource: resourceShortName(res),
+					Message:  "allowSourceCIDRs validates CIDR syntax only and does not restrict management access",
+					Remedy:   "check the effective firewall rules for management traffic",
+				})
+			}
 		}
 	}
 	if len(management) == 0 {
@@ -58,13 +65,11 @@ func CheckManagementPlane(router *api.Router) []ManagementPlaneFinding {
 	}
 
 	firewallEnabled, firewallMembership := managementFirewallMembership(router)
-	requireWebConsoleBound := managementRequiresWebConsoleBound(management)
-	var findings []ManagementPlaneFinding
 	seenMissing := map[string]bool{}
 	seenFirewall := map[string]bool{}
 
 	for _, declared := range management {
-		for _, ref := range declared.spec.Interfaces {
+		for _, ref := range declared.Interfaces {
 			_, name := splitFirewallInterfaceRef(ref)
 			if !interfaces[name] {
 				if !seenMissing[name] {
@@ -144,15 +149,6 @@ func managementZoneSummary(zones []managementZone) string {
 	}
 	sort.Strings(parts)
 	return strings.Join(parts, ", ")
-}
-
-func managementRequiresWebConsoleBound(management []managementResource) bool {
-	for _, declared := range management {
-		if declared.spec.RequireWebConsoleBound == nil || *declared.spec.RequireWebConsoleBound {
-			return true
-		}
-	}
-	return false
 }
 
 func checkManagementWebConsole(router *api.Router, requireBound bool) []ManagementPlaneFinding {

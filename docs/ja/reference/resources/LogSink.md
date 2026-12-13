@@ -8,7 +8,7 @@ typeで選ぶ運用イベントログの出力先です。ObservabilityPipeline�
 
 ## 指定条件と参照関係
 
-- typeで実装を1つ選び、その種類のオブジェクトだけを使います。他の種類のオブジェクトは排他エラーにはせず、統合もしません。otlpは検証上telemetryRefとendpointのどちらか1つだけが必須ですが、現行OTLPSink.Emitはイベントを送信しません。
+- type で指定した種類だけを使います。otlp では telemetryRef と endpoint のいずれか一方を指定します。有効にしてもこの LogSink は OTLP 送信を行わず、計画に警告が出ます。
 - journaldの実装はGoのlog.Printfへ出力します。journaldへの到達はプロセスのログ出力先とサービス管理側に依存し、journald APIへ直接送信する実装ではありません。
 
 ## 設定構文
@@ -64,7 +64,7 @@ typeで選ぶ運用イベントログの出力先です。ObservabilityPipeline�
 | `spec.syslog.facility` | *任意* | string; enum=["kern", "user", "mail", "daemon", "auth", "syslog", "lpr", "news", "uucp", "cron", "authpriv", "ftp", "local0", "local1", "local2", "local3", "local4", "local5", "local6", "local7"] | syslogのfacility。省略時local6。受理する値はYAML内の列挙を参照してください。 |
 | `spec.syslog.tag` | *任意* | string | syslogのタグ。省略時routerd。リソース参照ではありません。 |
 | `spec.otlp` | **条件付き必須** | object | OTLPの宣言。type=otlpではtelemetryRefとendpointのどちらか1つが必須です。この出力先の実送信処理は実装されていません。 |
-| `spec.otlp.telemetryRef` | **条件付き必須** | string | Telemetry/名前またはTelemetryの名前だけを指定します。endpointと排他で省略時は空です。他のtypeを選んでいても、Router全体の検証で参照先の存在を確認します。現行OTLPSinkはこの参照を送信に使いません。 |
+| `spec.otlp.telemetryRef` | **条件付き必須** | string | Telemetry/名前またはTelemetryの名前だけを指定します。endpointと排他で省略時は空です。他のtypeを選んでいても、Router全体の検証で参照先の存在を確認します。この LogSink はこの参照を送信に使いません。 |
 | `spec.otlp.endpoint` | **条件付き必須** | string | 意図する送信先URI。telemetryRefと排他で既定値はありません。URI構文は検証しますが、このLogSinkではexporterを生成しません。 |
 | `spec.webhook` | **条件付き必須** | object | type=webhookで使う、JSONをHTTP POSTする送信先の設定です。 |
 | `spec.webhook.url` | **条件付き必須** | string | type=webhookでは必須で既定値はありません。HTTP(S)の絶対URLを指定してください。検証はURI構文までです。送信成功と扱うのはHTTP 2xxだけです。 |
