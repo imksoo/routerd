@@ -47,7 +47,7 @@ var retentionTablesBySignal = map[string][]RetentionTable{
 	RetentionSignalAccessLogs:       {{Name: "access_logs", Column: "ts", Kind: "rfc3339"}},
 	RetentionSignalPluginRuns:       {{Name: "plugin_runs", Column: "started_at", Kind: "rfc3339"}},
 	RetentionSignalDNSQueries:       {{Name: "dns_queries", Column: "ts", Kind: "unix_ns"}},
-	RetentionSignalTrafficFlows:     {{Name: "flows", Column: "ts_started", Kind: "unix_ns"}},
+	RetentionSignalTrafficFlows:     {{Name: "flows", Column: "ts_ended", Kind: "unix_ns"}},
 	RetentionSignalFirewallEvents:   {{Name: "firewall_logs", Column: "ts", Kind: "unix_ns"}},
 	RetentionSignalDHCPFingerprints: {{Name: "dhcp_fingerprint", Column: "observed_at", Kind: "unix_ns"}},
 }

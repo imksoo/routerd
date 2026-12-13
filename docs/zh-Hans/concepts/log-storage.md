@@ -21,6 +21,10 @@ FreeBSD 上，相同的数据库名称存放于 `/var/db/routerd` 之下。
 也可执行 SQLite 的 incremental vacuum。DB 文件路径不出现在配置中，
 routerd 从生成事件、DNS 查询、流量、防火墙事件的资源中导出。
 
+`trafficFlows` 的保留期从记录的结束时间（`ts_ended`）算起。
+无论是否归档，均保留没有结束时间的记录。若监控中断，这些记录会保留到同步成功并记录结束时间为止。
+查询流量时仍按开始时间筛选。
+
 指定 `LogRetention.spec.sinks` 时，请选择已启用且接收 `info` 记录的 `file` 或 `webhook`。
 如果只指定 syslog、journald 或 OTLP，归档删除会停止。每批须完成文件写入与同步，
 或收到每条 webhook POST 的 2xx 响应，才能删除。接收端应在保存记录后返回 2xx。

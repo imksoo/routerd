@@ -36,6 +36,11 @@ signal and timestamp column in that catalogue before they can be retained.
 federation state are operational state, not logs. They are intentionally not
 eligible for `LogRetention`, because deleting them can change router behaviour.
 
+For `trafficFlows`, retention starts at the recorded end time (`ts_ended`).
+Both deletion paths keep rows without an end time. If observation stops, those
+rows remain until a successful sync records their end. Flow queries still
+filter by start time.
+
 When `LogRetention.spec.sinks` is set, select an enabled `file` or `webhook` sink
 that accepts `info` records. Using only syslog, journald or OTLP stops archival
 deletion. A batch must reach the file and sync successfully, or receive a 2xx

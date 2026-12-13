@@ -21,6 +21,10 @@ FreeBSD 上，相同的資料庫名稱存放於 `/var/db/routerd` 之下。
 也可執行 SQLite 的 incremental vacuum。DB 檔案路徑不出現在設定中，
 routerd 從產生事件、DNS 查詢、通訊流量、防火牆事件的資源中導出。
 
+`trafficFlows` 的保留期從記錄的結束時間（`ts_ended`）算起。
+無論是否封存，均保留沒有結束時間的資料列。若監控中斷，這些資料列會保留到同步成功並記錄結束時間為止。
+查詢流量時仍依開始時間篩選。
+
 指定 `LogRetention.spec.sinks` 時，請選擇已啟用且接收 `info` 記錄的 `file` 或 `webhook`。
 若只指定 syslog、journald 或 OTLP，封存刪除會停止。每批須完成檔案寫入與同步，
 或收到每筆 webhook POST 的 2xx 回應，才能刪除。接收端應在儲存記錄後回傳 2xx。
