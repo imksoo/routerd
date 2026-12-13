@@ -38,6 +38,8 @@ type Event struct {
 	Command    string            `json:"command,omitempty"`
 	ResourceID string            `json:"resourceID,omitempty"`
 	Fields     map[string]string `json:"fields,omitempty"`
+
+	archive bool
 }
 
 type Sink interface {
@@ -51,14 +53,24 @@ type Logger struct {
 }
 
 func New(router *api.Router) (*Logger, error) {
-	return NewSelected(router, nil)
+	return newLogger(router, nil)
 }
 
-// NewSelected builds a logger from named LogSink resources. An empty selection
-// preserves the existing behaviour of selecting every enabled sink.
-func NewSelected(router *api.Router, refs []string) (*Logger, error) {
+// NewArchive selects destinations that can actually emit an archived record.
+func NewArchive(router *api.Router, refs []string) (*Logger, error) {
+	logger, err := newLogger(router, refs)
+	if err != nil {
+		return nil, err
+	}
+	if len(logger.sinks) == 0 {
+		return nil, fmt.Errorf("log retention requires an enabled file or webhook sink accepting info records")
+	}
+	return logger, nil
+}
+
+func newLogger(router *api.Router, archiveRefs []string) (*Logger, error) {
 	selected := map[string]bool{}
-	for _, ref := range refs {
+	for _, ref := range archiveRefs {
 		const prefix = "LogSink/"
 		name := strings.TrimPrefix(strings.TrimSpace(ref), prefix)
 		if name != "" {
@@ -70,7 +82,7 @@ func NewSelected(router *api.Router, refs []string) (*Logger, error) {
 		if res.APIVersion != api.SystemAPIVersion || res.Kind != "LogSink" {
 			continue
 		}
-		if len(selected) > 0 && !selected[res.Metadata.Name] {
+		if len(archiveRefs) > 0 && !selected[res.Metadata.Name] {
 			continue
 		}
 		spec, err := res.LogSinkSpec()
@@ -79,6 +91,16 @@ func NewSelected(router *api.Router, refs []string) (*Logger, error) {
 		}
 		if !api.BoolDefault(spec.Enabled, true) {
 			continue
+		}
+		if len(archiveRefs) > 0 {
+			// Syslog and journald cannot report that the receiver accepted the
+			// record. The OTLP sink has no implementation.
+			if spec.Type != "file" && spec.Type != "webhook" {
+				continue
+			}
+			if !shouldEmit(LevelInfo, parseLevel(defaultString(spec.MinLevel, "info"))) {
+				continue
+			}
 		}
 		sink, err := NewSink(spec)
 		if err != nil {
@@ -155,7 +177,7 @@ func (l *Logger) Emit(level Level, command, message string, fields map[string]st
 // as JSON so downstream log systems can parse it independently.
 func (l *Logger) EmitRecord(signal string, record map[string]any) error {
 	if l == nil || len(l.sinks) == 0 {
-		return nil
+		return fmt.Errorf("log retention has no archive destination")
 	}
 	data, err := json.Marshal(record)
 	if err != nil {
@@ -165,6 +187,7 @@ func (l *Logger) EmitRecord(signal string, record map[string]any) error {
 		Timestamp: time.Now().UTC(),
 		Level:     LevelInfo,
 		Message:   "routerd operational log archived",
+		archive:   true,
 		Router:    l.router,
 		Command:   "log-retention",
 		Fields: map[string]string{
@@ -206,7 +229,7 @@ type SyslogSink struct {
 }
 
 func (s *SyslogSink) Emit(event Event) error {
-	if !shouldEmit(event.Level, s.minLevel) {
+	if !event.meetsLevel(s.minLevel) {
 		return nil
 	}
 	if s.writer == nil {
@@ -245,7 +268,7 @@ type WebhookSink struct {
 }
 
 func (s *WebhookSink) Emit(event Event) error {
-	if !shouldEmit(event.Level, s.minLevel) {
+	if !event.meetsLevel(s.minLevel) {
 		return nil
 	}
 	data, err := json.Marshal(event)
@@ -285,7 +308,7 @@ type FileSink struct {
 }
 
 func (s *FileSink) Emit(event Event) error {
-	if !shouldEmit(event.Level, s.minLevel) {
+	if !event.meetsLevel(s.minLevel) {
 		return nil
 	}
 	if err := os.MkdirAll(filepath.Dir(s.path), 0755); err != nil {
@@ -314,7 +337,7 @@ type JournaldSink struct {
 }
 
 func (s *JournaldSink) Emit(event Event) error {
-	if !shouldEmit(event.Level, s.minLevel) {
+	if !event.meetsLevel(s.minLevel) {
 		return nil
 	}
 	log.Printf("%s %s", s.identifier, formatEvent(event))
@@ -330,7 +353,7 @@ type OTLPSink struct {
 }
 
 func (s *OTLPSink) Emit(event Event) error {
-	if !shouldEmit(event.Level, s.minLevel) {
+	if !event.meetsLevel(s.minLevel) {
 		return nil
 	}
 	return nil
@@ -425,6 +448,12 @@ func SetLevelOverride(level *Level) {
 		return
 	}
 	levelOverride.Store(int32(parseLevel(string(*level)) + 1))
+}
+
+func (event Event) meetsLevel(minLevel int) bool {
+	// Archive destinations were selected before deletion. Overrides applied
+	// while a batch is in progress must not silently discard its records.
+	return event.archive || shouldEmit(event.Level, minLevel)
 }
 
 func shouldEmit(level Level, minLevel int) bool {

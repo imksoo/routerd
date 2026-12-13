@@ -276,10 +276,10 @@
         "事件日志另有24小时及记录数、容量上限；此处设置更长时间不会延长事件日志上限。"
       ],
       [
-        "When sinks are set, each row is sent before deletion. A sink error prevents successful deletion of that row. LogSink type otlp currently sends nothing, so it must not be treated as a working archive destination.",
-        "sinksを指定した場合は各行を削除する前に転送します。保管先への送信が失敗した行は正常削除として扱いません。LogSinkのotlpは現行では送信しないため、機能する保管先として使えません。",
-        "指定sinks時，每列刪除前先轉送；保存端錯誤會阻止該列成功刪除。目前LogSink的otlp不會傳送，不能當作有效保存目的地。",
-        "指定sinks时，每条记录删除前先转发；保存端错误会阻止该条记录成功删除。当前LogSink的otlp不会发送，不能作为有效保存目的地。"
+        "With sinks configured, pruning requires an enabled file or webhook destination that accepts info-level records. A row is removed only after successful output and only while its stored values still match the archived copy. Syslog, journald and OTLP cannot confirm acceptance for pruning.",
+        "sinks指定時は、infoレベルの記録を受け付ける有効なfileまたはwebhookが必要です。出力に成功し、保管した内容とDBの値が一致する行だけを削除します。syslog、journald、OTLPは削除に必要な受け付けを確認できません。",
+        "指定sinks時，必須有接收info記錄的有效file或webhook。只有成功輸出且DB內容與保存內容一致的資料列才會刪除。syslog、journald與OTLP無法確認刪除所需的接收結果。",
+        "指定sinks时，必须有接收info记录的有效file或webhook。只有成功输出且数据库内容与保存内容一致的记录才会删除。syslog、journald和OTLP无法确认删除所需的接收结果。"
       ]
     ],
     "fields": {

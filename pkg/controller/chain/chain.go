@@ -1361,7 +1361,7 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 	nat := nat44.Controller{Router: router, Bus: r.Bus, Store: store, NftablesPath: opts.NftablesPath, NftCommand: opts.NftCommand}
 	ingressService := ingressservicecontroller.Controller{Router: router, Store: store, Resolver: ingressServiceDNSResolver(router, store)}
 	bfd := bfdcontroller.Controller{Router: router, Store: store, RuntimeDir: defaults.RuntimeDir}
-	bgp := bgpcontroller.Controller{Router: router, Bus: r.Bus, Store: store, Logger: logger, Daemon: bgpDaemon, MutationGate: opts.MutationGate}
+	bgp := bgpcontroller.Controller{Bus: r.Bus, Store: store, Logger: logger, Daemon: bgpDaemon, MutationGate: opts.MutationGate}
 	vrrp := vrrpcontroller.Controller{Router: router, Store: store, Logger: logger}
 	ipAddressSet := IPAddressSetController{Router: router, Store: store, NftCommand: opts.NftCommand, RuntimeDir: defaults.RuntimeDir}
 	firewall := firewallcontroller.Controller{Router: router, Bus: r.Bus, Store: store, ForceApply: !continuous, NftablesPath: stringutil.FirstNonEmpty(opts.FirewallPath, "/run/routerd/firewall.nft"), NftCommand: opts.NftCommand}
@@ -1821,8 +1821,7 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 			if err != nil {
 				return err
 			}
-			bgp.Router = effective
-			return bgp.Reconcile(ctx)
+			return bgp.Reconcile(ctx, effective)
 		}},
 		framework.Controller{Name: "vrrp", Every: 5 * time.Second, Subs: vrrpStatusSubscriptions(router), PeriodicFunc: func(ctx context.Context) error {
 			effective, err := effectiveForReconcile()
@@ -4534,22 +4533,20 @@ func dnsmasqIPv4Reservation(spec api.DHCPv4ReservationSpec, tag string) string {
 	return strings.Join(parts, ",")
 }
 
-func dnsmasqStickyHostLines(router *api.Router, family, leaseTime string) []string {
+func readDNSMasqStickyLeases() ([]logstore.DHCPStickyLease, error) {
 	defaults, _ := platform.Current()
-	path := strings.TrimRight(defaults.StateDir, "/") + "/dhcp-sticky.db"
-	if _, err := os.Stat(path); err != nil {
-		return nil
+	path := filepath.Join(defaults.StateDir, "dhcp-sticky.db")
+	if _, err := os.Stat(path); os.IsNotExist(err) {
+		return nil, nil
+	} else if err != nil {
+		return nil, err
 	}
 	log, err := logstore.OpenDHCPStickyLogReadOnly(path)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	defer log.Close()
-	rows, err := log.List(context.Background(), logstore.DHCPStickyFilter{HeldOnly: true, Limit: 10000})
-	if err != nil {
-		return nil
-	}
-	return dnsmasqStickyHostLinesFromRows(router, rows, family, leaseTime)
+	return log.List(context.Background(), logstore.DHCPStickyFilter{HeldOnly: true, Limit: 10000})
 }
 
 func dnsmasqStickyHostLinesFromRows(router *api.Router, rows []logstore.DHCPStickyLease, family, leaseTime string) []string {
@@ -4635,8 +4632,12 @@ func writeDnsmasqHostsFile(router *api.Router, path string) (bool, error) {
 	var lines []string
 	lines = append(lines, dnsmasqReservationHostLines(router)...)
 	if routerHasDHCPStickyHold(router) {
-		lines = append(lines, dnsmasqHostFileLines(dnsmasqStickyHostLines(router, "ipv4", "12h"))...)
-		lines = append(lines, dnsmasqHostFileLines(dnsmasqStickyHostLines(router, "ipv6", "12h"))...)
+		rows, err := readDNSMasqStickyLeases()
+		if err != nil {
+			return false, fmt.Errorf("read DHCP sticky leases: %w", err)
+		}
+		lines = append(lines, dnsmasqHostFileLines(dnsmasqStickyHostLinesFromRows(router, rows, "ipv4", "12h"))...)
+		lines = append(lines, dnsmasqHostFileLines(dnsmasqStickyHostLinesFromRows(router, rows, "ipv6", "12h"))...)
 	}
 	sort.Strings(lines)
 	data := []byte(routerdGeneratedDNSMasqMarker + strings.Join(lines, "\n"))

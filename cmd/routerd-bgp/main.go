@@ -16,7 +16,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -29,6 +28,7 @@ import (
 	gobgpserver "github.com/osrg/gobgp/v4/pkg/server"
 
 	"github.com/imksoo/routerd/internal/stringutil"
+	"github.com/imksoo/routerd/pkg/bgp"
 	"github.com/imksoo/routerd/pkg/bgpdaemon"
 	"github.com/imksoo/routerd/pkg/platform"
 	"github.com/imksoo/routerd/pkg/version"
@@ -1181,7 +1181,7 @@ func pathFromAppliedPath(appliedPath bgpdaemon.AppliedPath) (*gobgpapi.Path, err
 	if appliedPath.Attrs.MED > 0 {
 		attrs = append(attrs, medAttribute(appliedPath.Attrs.MED))
 	}
-	communities, err := standardCommunities(appliedPath.Attrs.Communities)
+	communities, err := bgp.StandardCommunities(appliedPath.Attrs.Communities)
 	if err != nil {
 		return nil, err
 	}
@@ -1215,38 +1215,6 @@ func medAttribute(med uint32) *gobgpapi.Attribute {
 
 func communitiesAttribute(communities []uint32) *gobgpapi.Attribute {
 	return &gobgpapi.Attribute{Attr: &gobgpapi.Attribute_Communities{Communities: &gobgpapi.CommunitiesAttribute{Communities: communities}}}
-}
-
-func standardCommunities(values []string) ([]uint32, error) {
-	var out []uint32
-	for _, value := range values {
-		value = strings.TrimSpace(value)
-		if value == "" {
-			continue
-		}
-		if strings.Contains(value, ":") {
-			left, right, ok := strings.Cut(value, ":")
-			if !ok {
-				return nil, fmt.Errorf("invalid standard community %q", value)
-			}
-			hi, err := strconv.ParseUint(strings.TrimSpace(left), 10, 16)
-			if err != nil {
-				return nil, fmt.Errorf("invalid standard community %q: %w", value, err)
-			}
-			lo, err := strconv.ParseUint(strings.TrimSpace(right), 10, 16)
-			if err != nil {
-				return nil, fmt.Errorf("invalid standard community %q: %w", value, err)
-			}
-			out = append(out, uint32(hi)<<16|uint32(lo))
-			continue
-		}
-		community, err := strconv.ParseUint(value, 10, 32)
-		if err != nil {
-			return nil, fmt.Errorf("invalid standard community %q: %w", value, err)
-		}
-		out = append(out, uint32(community))
-	}
-	return out, nil
 }
 
 func familyForPrefix(prefix netip.Prefix) *gobgpapi.Family {

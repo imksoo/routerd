@@ -62,7 +62,12 @@ func TestOriginalObservationTimePersistsInActualJournalAndZeroHoldDoesNotReserve
 	}
 	at := time.Date(2026, 10, 1, 1, 2, 3, 456789, time.UTC)
 	e := dhcpeventqueue.Event{ObservedAt: at, Lease: dhcpeventqueue.LeaseEvent{Action: "removed", MAC: "02:00:00:00:00:42", IP: "192.0.2.42"}}
-	if err := processDHCPLeaseEventDisposition(context.Background(), e, stickyPath, 0, bus.NewWithStore(store), "", false); err != nil {
+	sticky, err := logstore.OpenDHCPStickyLogContext(context.Background(), stickyPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sticky.Close()
+	if err := processDHCPLeaseEventDisposition(context.Background(), e, sticky, 0, bus.NewWithStore(store), "", false); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.Close(); err != nil {
@@ -80,11 +85,6 @@ func TestOriginalObservationTimePersistsInActualJournalAndZeroHoldDoesNotReserve
 	if events[0].Attributes["observedAt"] != at.Format(time.RFC3339Nano) {
 		t.Fatalf("lost original timestamp: %+v", events[0])
 	}
-	sticky, err := logstore.OpenDHCPStickyLogContext(context.Background(), stickyPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer sticky.Close()
 	rows, err := sticky.List(context.Background(), logstore.DHCPStickyFilter{HeldOnly: true})
 	if err != nil || len(rows) != 0 {
 		t.Fatal("zero hold reserved address", rows, err)

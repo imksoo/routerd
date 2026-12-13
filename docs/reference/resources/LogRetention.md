@@ -10,7 +10,7 @@ Prunes operational-log SQLite records and optionally archives them first. It doe
 
 - Runs on the first reconciliation, then when at least 23 hours have elapsed since lastRunAt. Both omitted schedule and daily use this elapsed-time rule, not a midnight cron schedule. Dry-run does not open or prune external log databases.
 - The event journal independently enforces a 24-hour age bound, plus its own row/payload bounds. A longer retention here cannot extend the event journal beyond that bound.
-- When sinks are set, each row is sent before deletion. A sink error prevents successful deletion of that row. LogSink type otlp currently sends nothing, so it must not be treated as a working archive destination.
+- With sinks configured, pruning requires an enabled file or webhook destination that accepts info-level records. A row is removed only after successful output and only while its stored values still match the archived copy. Syslog, journald and OTLP cannot confirm acceptance for pruning.
 
 ## Configuration syntax
 

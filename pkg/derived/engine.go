@@ -58,6 +58,15 @@ func (c *Controller) Start(ctx context.Context) {
 	if c.Router == nil || c.Bus == nil || c.Store == nil {
 		return
 	}
+	var resources []api.Resource
+	for _, resource := range c.Router.Spec.Resources {
+		if resource.Kind == "DerivedEvent" {
+			resources = append(resources, resource)
+		}
+	}
+	if len(resources) == 0 {
+		return
+	}
 	ch, _ := c.Bus.Subscribe(ctx, bus.Subscription{Topics: []string{"routerd.**"}}, 64)
 	go func() {
 		defer func() {
@@ -69,7 +78,7 @@ func (c *Controller) Start(ctx context.Context) {
 		}()
 		ticker := time.NewTicker(5 * time.Second)
 		defer ticker.Stop()
-		c.reconcileLogged(ctx, false)
+		c.reconcileLogged(ctx, resources)
 		for {
 			select {
 			case event, ok := <-ch:
@@ -79,9 +88,9 @@ func (c *Controller) Start(ctx context.Context) {
 				if event.Daemon.Kind == "routerd-derived" {
 					continue
 				}
-				c.reconcileLogged(ctx, false)
+				c.reconcileLogged(ctx, resources)
 			case <-ticker.C:
-				c.reconcileLogged(ctx, false)
+				c.reconcileLogged(ctx, resources)
 			case <-ctx.Done():
 				return
 			}
@@ -89,25 +98,18 @@ func (c *Controller) Start(ctx context.Context) {
 	}()
 }
 
-func (c *Controller) reconcileLogged(ctx context.Context, emitInitial bool) {
-	if err := c.Reconcile(ctx, emitInitial); err != nil && c.Logger != nil {
-		c.Logger.Warn("derived event reconcile failed", "error", err)
+func (c *Controller) reconcileLogged(ctx context.Context, resources []api.Resource) {
+	for _, resource := range resources {
+		if err := c.reconcileResource(ctx, resource); err != nil {
+			if c.Logger != nil {
+				c.Logger.Warn("derived event reconcile failed", "error", err)
+			}
+			return
+		}
 	}
 }
 
-func (c *Controller) Reconcile(ctx context.Context, emitInitial bool) error {
-	for _, resource := range c.Router.Spec.Resources {
-		if resource.Kind != "DerivedEvent" {
-			continue
-		}
-		if err := c.reconcileResource(ctx, resource, emitInitial); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func (c *Controller) reconcileResource(ctx context.Context, resource api.Resource, forceInitial bool) error {
+func (c *Controller) reconcileResource(ctx context.Context, resource api.Resource) error {
 	spec, err := resource.DerivedEventSpec()
 	if err != nil {
 		return err
@@ -124,7 +126,7 @@ func (c *Controller) reconcileResource(ctx context.Context, resource api.Resourc
 		} else {
 			state.lastRetractedAt = c.now()
 		}
-		if spec.EmitInitial || forceInitial {
+		if spec.EmitInitial {
 			return c.publish(ctx, resource, spec, state, target)
 		}
 		return c.saveStatus(resource, state)

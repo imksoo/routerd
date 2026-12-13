@@ -331,3 +331,46 @@ func sortedUnique(values []string) []string {
 	sort.Strings(out)
 	return out
 }
+
+func StandardCommunities(values []string) ([]uint32, error) {
+	var out []uint32
+	for _, value := range values {
+		value = strings.TrimSpace(value)
+		if value == "" {
+			continue
+		}
+		switch value {
+		case "internet":
+			out = append(out, 0)
+			continue
+		case "no-export":
+			out = append(out, uint32(0xffff)<<16|0xff01)
+			continue
+		case "no-advertise":
+			out = append(out, uint32(0xffff)<<16|0xff02)
+			continue
+		}
+		if strings.Contains(value, ":") {
+			parts := strings.Split(value, ":")
+			if len(parts) != 2 {
+				return nil, fmt.Errorf("invalid community %q", value)
+			}
+			high, err := strconv.ParseUint(strings.TrimSpace(parts[0]), 10, 16)
+			if err != nil {
+				return nil, fmt.Errorf("invalid community %q: %w", value, err)
+			}
+			low, err := strconv.ParseUint(strings.TrimSpace(parts[1]), 10, 16)
+			if err != nil {
+				return nil, fmt.Errorf("invalid community %q: %w", value, err)
+			}
+			out = append(out, uint32(high)<<16|uint32(low))
+			continue
+		}
+		parsed, err := strconv.ParseUint(value, 10, 32)
+		if err != nil {
+			return nil, fmt.Errorf("invalid community %q: %w", value, err)
+		}
+		out = append(out, uint32(parsed))
+	}
+	return out, nil
+}

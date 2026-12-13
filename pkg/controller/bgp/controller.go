@@ -16,7 +16,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -171,13 +170,10 @@ const (
 	bfdResetBackoffMax  = 30 * time.Second
 )
 
-func (c *Controller) Reconcile(ctx context.Context) error {
+func (c *Controller) Reconcile(ctx context.Context, router *routerapi.Router) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.reconcileLocked(ctx)
-}
-
-func (c *Controller) reconcileLocked(ctx context.Context) error {
+	c.Router = router
 	if c.Router == nil || c.Store == nil {
 		return nil
 	}
@@ -335,29 +331,7 @@ func (c *Controller) reconcileLocked(ctx context.Context) error {
 			}
 		}
 	}
-	if c.FIB == nil {
-		c.FIB = defaultFIBSyncer()
-	}
-	fibResult, err := c.syncBGPFIBLocked(ctx, routes)
-	if err != nil {
-		return c.savePendingAll("GoBGPFIBSyncFailed", err)
-	}
-	state = applyFIBResult(state, routes, fibResult)
-	now := time.Now().UTC().Format(time.RFC3339Nano)
-	state.Peers = c.applyPeerHistory(state.Peers, now)
-	var events []bgpstate.Event
-	if c.observed {
-		events = bgpstate.Diff(c.lastState, state)
-	}
-	c.lastState = state
-	c.observed = true
-	if err := c.saveObservedStatuses(routerResource.Metadata.Name, routerSpec, state, routes, changed, fibResult, livenessMarkers); err != nil {
-		return err
-	}
-	for _, event := range events {
-		c.publishBGPEvent(ctx, event)
-	}
-	return nil
+	return c.saveFIBObservationLocked(ctx, routerResource.Metadata.Name, routerSpec, state, routes, changed, livenessMarkers, "GoBGPFIBSyncFailed")
 }
 
 func (c *Controller) stopServerLocked() {
@@ -405,7 +379,7 @@ func (c *Controller) watchEventLoop(ctx context.Context) {
 func (c *Controller) watchBestPathEvents(ctx context.Context) error {
 	c.mu.Lock()
 	server := c.Server
-	watchable := c.Router != nil && c.Store != nil && hasBGP(c.Router) && server != nil && c.started
+	watchable := server != nil && c.started
 	c.mu.Unlock()
 	if !watchable {
 		return nil
@@ -472,25 +446,25 @@ func (c *Controller) observeAndSyncFromWatchLocked(ctx context.Context) error {
 	if err != nil {
 		return c.savePendingAll("GoBGPWatchObserveFailed", err)
 	}
-	if c.FIB == nil {
-		c.FIB = defaultFIBSyncer()
-	}
+	return c.saveFIBObservationLocked(ctx, routerResource.Metadata.Name, routerSpec, state, routes, false, livenessMarkers, "GoBGPWatchFIBSyncFailed")
+}
+
+func (c *Controller) saveFIBObservationLocked(ctx context.Context, name string, spec routerapi.BGPRouterSpec, state bgpstate.State, routes []FIBRoute, changed bool, livenessMarkers map[string]string, failureReason string) error {
 	fibResult, err := c.syncBGPFIBLocked(ctx, routes)
 	if err != nil {
-		return c.savePendingAll("GoBGPWatchFIBSyncFailed", err)
+		return c.savePendingAll(failureReason, err)
 	}
 	state = applyFIBResult(state, routes, fibResult)
-	now := time.Now().UTC().Format(time.RFC3339Nano)
-	state.Peers = c.applyPeerHistory(state.Peers, now)
+	state.Peers = c.applyPeerHistory(state.Peers, time.Now().UTC().Format(time.RFC3339Nano))
+	if err := c.saveObservedStatuses(name, spec, state, routes, changed, fibResult, livenessMarkers); err != nil {
+		return err
+	}
 	var events []bgpstate.Event
 	if c.observed {
 		events = bgpstate.Diff(c.lastState, state)
 	}
 	c.lastState = state
 	c.observed = true
-	if err := c.saveObservedStatuses(routerResource.Metadata.Name, routerSpec, state, routes, false, fibResult, livenessMarkers); err != nil {
-		return err
-	}
 	for _, event := range events {
 		c.publishBGPEvent(ctx, event)
 	}
@@ -2496,7 +2470,7 @@ func appliedPathToGoBGPPath(appliedPath bgpdaemon.AppliedPath) (*gobgpapi.Path, 
 	if appliedPath.Attrs.MED > 0 {
 		attrs = append(attrs, medAttribute(appliedPath.Attrs.MED))
 	}
-	communities, err := standardCommunities(appliedPath.Attrs.Communities)
+	communities, err := bgpstate.StandardCommunities(appliedPath.Attrs.Communities)
 	if err != nil {
 		return nil, err
 	}
@@ -2530,49 +2504,6 @@ func medAttribute(med uint32) *gobgpapi.Attribute {
 
 func communitiesAttribute(communities []uint32) *gobgpapi.Attribute {
 	return &gobgpapi.Attribute{Attr: &gobgpapi.Attribute_Communities{Communities: &gobgpapi.CommunitiesAttribute{Communities: communities}}}
-}
-
-func standardCommunities(values []string) ([]uint32, error) {
-	var out []uint32
-	for _, value := range values {
-		value = strings.TrimSpace(value)
-		if value == "" {
-			continue
-		}
-		switch value {
-		case "internet":
-			out = append(out, 0)
-			continue
-		case "no-export":
-			out = append(out, uint32(0xffff)<<16|0xff01)
-			continue
-		case "no-advertise":
-			out = append(out, uint32(0xffff)<<16|0xff02)
-			continue
-		}
-		if strings.Contains(value, ":") {
-			parts := strings.Split(value, ":")
-			if len(parts) != 2 {
-				return nil, fmt.Errorf("invalid community %q", value)
-			}
-			high, err := strconv.ParseUint(parts[0], 10, 16)
-			if err != nil {
-				return nil, fmt.Errorf("invalid community %q: %w", value, err)
-			}
-			low, err := strconv.ParseUint(parts[1], 10, 16)
-			if err != nil {
-				return nil, fmt.Errorf("invalid community %q: %w", value, err)
-			}
-			out = append(out, uint32(high)<<16|uint32(low))
-			continue
-		}
-		parsed, err := strconv.ParseUint(value, 10, 32)
-		if err != nil {
-			return nil, fmt.Errorf("invalid community %q: %w", value, err)
-		}
-		out = append(out, uint32(parsed))
-	}
-	return out, nil
 }
 
 func (c *Controller) mobilityFIBVerdicts() []dynamicconfig.FIBVerdict {

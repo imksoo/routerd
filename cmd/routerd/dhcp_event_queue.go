@@ -44,6 +44,8 @@ func runDHCPEventQueue(ctx context.Context, path, stickyPath, defaultLeaseFile s
 			cancel()
 		}
 		if err == nil && q != nil {
+			// Keep the handle only for this turn so lease synchronization can replace the file.
+			var sticky *logstore.DHCPStickyLog
 			// Bound each turn; a permanently failing head is retained, never skipped.
 			for n := 0; n < 32 && ctx.Err() == nil; n++ {
 				processCtx, cancel := context.WithTimeout(ctx, dhcpeventqueue.OperationTimeout)
@@ -58,13 +60,21 @@ func runDHCPEventQueue(ctx context.Context, path, stickyPath, defaultLeaseFile s
 							return err
 						}
 					}
-					return processDHCPLeaseEventDisposition(ctx, event, stickyPath, dhcpStickyHoldDays(router, event.Lease.IP), eventBus, disposition, event.ObservedAt.Before(started))
+					if disposition == "" && sticky == nil {
+						var err error
+						sticky, err = logstore.OpenDHCPStickyLogContext(ctx, stickyPath)
+						if err != nil {
+							return err
+						}
+					}
+					return processDHCPLeaseEventDisposition(ctx, event, sticky, dhcpStickyHoldDays(router, event.Lease.IP), eventBus, disposition, event.ObservedAt.Before(started))
 				})
 				cancel()
 				if err != nil || !processed {
 					break
 				}
 			}
+			_ = sticky.Close()
 		}
 		if err != nil && ctx.Err() == nil && (lastWarning.IsZero() || time.Since(lastWarning) >= 30*time.Second) {
 			slog.Warn("DHCP event queue processing failed; pending events retained", "error", err)
@@ -78,7 +88,7 @@ func runDHCPEventQueue(ctx context.Context, path, stickyPath, defaultLeaseFile s
 	}
 }
 
-func processDHCPLeaseEventDisposition(ctx context.Context, pending dhcpeventqueue.Event, stickyPath string, holdDays int, eventBus *bus.Bus, disposition string, replayed bool) error {
+func processDHCPLeaseEventDisposition(ctx context.Context, pending dhcpeventqueue.Event, sticky *logstore.DHCPStickyLog, holdDays int, eventBus *bus.Bus, disposition string, replayed bool) error {
 	req := pending.Lease
 	topic, ok := daemonapi.DHCPLeaseEventType(req.Action)
 	if !ok || pending.ObservedAt.IsZero() {
@@ -89,11 +99,7 @@ func processDHCPLeaseEventDisposition(ctx context.Context, pending dhcpeventqueu
 	}
 	current := true
 	if disposition == "" { // Record ordering metadata even when reservations are disabled (holdDays=0).
-		sticky, err := logstore.OpenDHCPStickyLogContext(ctx, stickyPath)
-		if err != nil {
-			return err
-		}
-		defer sticky.Close()
+		var err error
 		current, err = sticky.RecordLeaseEventIfCurrent(ctx, req.Action, req.MAC, req.IP, req.Hostname, holdDays, pending.ObservedAt)
 		if err != nil {
 			return err

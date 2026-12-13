@@ -6,7 +6,6 @@ import (
 	"context"
 	"database/sql"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -91,9 +90,6 @@ func ApplyRetention(ctx context.Context, target RetentionTarget, incrementalVacu
 		}
 		return result, err
 	}
-	if err := os.MkdirAll(filepath.Dir(target.File), 0o755); err != nil {
-		return result, err
-	}
 	db, err := sql.Open("sqlite", target.File)
 	if err != nil {
 		return result, err
@@ -105,10 +101,10 @@ func ApplyRetention(ctx context.Context, target RetentionTarget, incrementalVacu
 	}
 	cutoff := time.Now().Add(-target.Retention).UTC()
 	deleted, err := deleteExpired(ctx, db, cutoff, RetentionTables(target.Signals), target.BeforeDelete)
+	result.Deleted = deleted
 	if err != nil {
 		return result, err
 	}
-	result.Deleted = deleted
 	if incrementalVacuum {
 		if err := vacuumAfterRetention(ctx, db); err != nil {
 			return result, err
@@ -146,48 +142,87 @@ func vacuumAfterRetention(ctx context.Context, db *sql.DB) error {
 }
 
 func deleteExpired(ctx context.Context, db *sql.DB, cutoff time.Time, tables []RetentionTable, beforeDelete func(RetentionRecord) error) (int64, error) {
-	total := int64(0)
+	var total int64
 	for _, table := range tables {
 		if !tableExists(ctx, db, table.Name) {
 			continue
 		}
-		var result sql.Result
+		cutoffValue := any(cutoff.UnixNano())
+		if table.Kind == "rfc3339" {
+			cutoffValue = cutoff.Format(time.RFC3339Nano)
+		}
+		query := " FROM " + table.Name + " WHERE " + table.Column + " < ?"
+		var deleted int64
 		var err error
 		if beforeDelete != nil {
-			if err := exportExpired(ctx, db, table, cutoff, beforeDelete); err != nil {
-				return total, err
+			deleted, err = archiveExpired(ctx, db, table, cutoffValue, beforeDelete)
+		} else {
+			var result sql.Result
+			result, err = db.ExecContext(ctx, "DELETE"+query, cutoffValue)
+			if err == nil {
+				deleted, err = result.RowsAffected()
 			}
 		}
-		switch table.Kind {
-		case "unix_ns":
-			result, err = db.ExecContext(ctx, `DELETE FROM `+table.Name+` WHERE `+table.Column+` < ?`, cutoff.UnixNano())
-		case "rfc3339":
-			result, err = db.ExecContext(ctx, `DELETE FROM `+table.Name+` WHERE `+table.Column+` < ?`, cutoff.Format(time.RFC3339Nano))
-		}
+		total += deleted
 		if err != nil {
 			return total, err
-		}
-		if affected, err := result.RowsAffected(); err == nil {
-			total += affected
 		}
 	}
 	return total, nil
 }
 
-func exportExpired(ctx context.Context, db *sql.DB, table RetentionTable, cutoff time.Time, emit func(RetentionRecord) error) error {
-	cutoffValue := any(cutoff.UnixNano())
-	if table.Kind == "rfc3339" {
-		cutoffValue = cutoff.Format(time.RFC3339Nano)
+func archiveExpired(ctx context.Context, db *sql.DB, table RetentionTable, cutoff any, emit func(RetentionRecord) error) (int64, error) {
+	var end sql.NullInt64
+	if err := db.QueryRowContext(ctx, "SELECT max(rowid) FROM "+table.Name).Scan(&end); err != nil || !end.Valid {
+		return 0, err
 	}
-	rows, err := db.QueryContext(ctx, `SELECT * FROM `+table.Name+` WHERE `+table.Column+` < ?`, cutoffValue)
+	var total int64
+	var lastRowID *int64
+	query := "SELECT rowid, * FROM " + table.Name + " NOT INDEXED WHERE " + table.Column + " < ? AND rowid <= ?"
+	for {
+		columns, batch, err := readArchiveBatch(ctx, db, query, cutoff, end.Int64, lastRowID)
+		if err != nil || len(batch) == 0 {
+			return total, err
+		}
+		for _, row := range batch {
+			record := make(map[string]any, len(columns))
+			for i, column := range columns {
+				value := row[i+1]
+				if bytes, ok := value.([]byte); ok {
+					value = string(bytes)
+				}
+				record[column] = value
+			}
+			if err := emit(RetentionRecord{Signal: table.Signal, Values: record}); err != nil {
+				return total, err
+			}
+		}
+		deleted, err := deleteArchivedBatch(ctx, db, table.Name, columns, batch)
+		if err != nil {
+			return total, err
+		}
+		total += deleted
+		id := batch[len(batch)-1][0].(int64)
+		lastRowID = &id
+	}
+}
+
+func readArchiveBatch(ctx context.Context, db *sql.DB, query string, cutoff any, end int64, lastRowID *int64) ([]string, [][]any, error) {
+	args := []any{cutoff, end}
+	if lastRowID != nil {
+		query += " AND rowid > ?"
+		args = append(args, *lastRowID)
+	}
+	rows, err := db.QueryContext(ctx, query+" ORDER BY rowid LIMIT 128", args...)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 	defer rows.Close()
 	columns, err := rows.Columns()
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
+	var batch [][]any
 	for rows.Next() {
 		values := make([]any, len(columns))
 		pointers := make([]any, len(columns))
@@ -195,21 +230,48 @@ func exportExpired(ctx context.Context, db *sql.DB, table RetentionTable, cutoff
 			pointers[i] = &values[i]
 		}
 		if err := rows.Scan(pointers...); err != nil {
-			return err
+			return nil, nil, err
 		}
-		record := make(map[string]any, len(columns))
-		for i, value := range values {
-			if bytes, ok := value.([]byte); ok {
-				record[columns[i]] = string(bytes)
-			} else {
-				record[columns[i]] = value
-			}
-		}
-		if err := emit(RetentionRecord{Signal: table.Signal, Values: record}); err != nil {
-			return err
-		}
+		batch = append(batch, values)
 	}
-	return rows.Err()
+	return columns[1:], batch, rows.Err()
+}
+
+// Do not hold a SQLite write lock during archive I/O. A row changed after
+// the read must stay in the database, even when its timestamp still qualifies.
+func deleteArchivedBatch(ctx context.Context, db *sql.DB, table string, columns []string, batch [][]any) (int64, error) {
+	var query strings.Builder
+	query.WriteString("DELETE FROM " + table + " WHERE rowid = ?")
+	for _, column := range columns {
+		query.WriteString(" AND \"" + strings.ReplaceAll(column, "\"", "\"\"") + "\" COLLATE BINARY IS ?")
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	stmt, err := tx.PrepareContext(ctx, query.String())
+	if err != nil {
+		return 0, err
+	}
+	defer stmt.Close()
+
+	var deleted int64
+	for _, row := range batch {
+		result, err := stmt.ExecContext(ctx, row...)
+		if err != nil {
+			return 0, err
+		}
+		n, err := result.RowsAffected()
+		if err != nil {
+			return 0, err
+		}
+		deleted += n
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return deleted, nil
 }
 
 func tableExists(ctx context.Context, db *sql.DB, name string) bool {
