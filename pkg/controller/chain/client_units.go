@@ -133,8 +133,8 @@ func (c SystemdUnitController) reconcileClientDaemonUnit(ctx context.Context, ki
 		return err
 	}
 	path := filepath.Join("/usr/local/etc/rc.d", service)
-	changed, err := writeFileIfChanged(path, data, 0755, c.DryRun)
-	if err != nil || c.DryRun {
+	changed, err := writeFileIfChanged(path, data, 0755)
+	if err != nil {
 		return err
 	}
 	if _, err := runOutputCommandContext(ctx, "sysrc", service+"_enable=NO"); err != nil {
@@ -188,7 +188,7 @@ func (c SystemdUnitController) cleanupClientDaemonUnits(ctx context.Context, des
 				if _, err := c.applySystemdUnit(ctx, name, path, name, api.SystemdUnitSpec{State: "absent"}); err != nil {
 					return err
 				}
-			} else if !c.DryRun {
+			} else {
 				if _, err := runOutputCommandContext(ctx, "service", name, "onestop"); err != nil {
 					return err
 				}

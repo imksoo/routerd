@@ -29,9 +29,6 @@ func (c IPv4RouteController) reconcileMobilityRoutes(ctx context.Context) error 
 }
 
 func (c IPv4RouteController) applyMobilityRoute(ctx context.Context, route dynamicconfig.MobilityIPv4RouteIntent) error {
-	if c.DryRun {
-		return nil
-	}
 	if !interfaceDevicePresent(ctx, route.Device) {
 		return fmt.Errorf("device %q is not ready", route.Device)
 	}
@@ -137,9 +134,6 @@ func (c IPv4StaticAddressController) reconcileMobilityStaticAddresses(ctx contex
 }
 
 func (c IPv4StaticAddressController) applyMobilityStaticAddress(ctx context.Context, address dynamicconfig.MobilityIPv4AddressIntent) error {
-	if c.DryRun {
-		return nil
-	}
 	if !interfaceDevicePresent(ctx, address.Interface) {
 		return fmt.Errorf("device %q is not ready", address.Interface)
 	}

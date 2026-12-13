@@ -39,7 +39,6 @@ type Controller struct {
 	Bus           *bus.Bus
 	Store         Store
 	DaemonSockets map[string]string
-	DryRun        bool
 	Logger        *slog.Logger
 }
 
@@ -70,7 +69,7 @@ func (c Controller) ReconcileAll(ctx context.Context) error {
 }
 
 func (c Controller) cleanupRemoved(ctx context.Context) error {
-	if c.DryRun || c.Store == nil {
+	if c.Store == nil {
 		return nil
 	}
 	lister, ok := c.Store.(routerstate.ObjectStatusLister)
@@ -140,9 +139,6 @@ func (c Controller) reconcile(ctx context.Context, name string) error {
 	socket := c.socketFor(name)
 	status, err := daemonStatus(ctx, socket)
 	if err != nil {
-		if c.DryRun {
-			return c.savePendingDaemonStatus(name, socket, err)
-		}
 		if c.Store != nil {
 			current := c.Store.ObjectStatus(api.NetAPIVersion, "DHCPv4Client", name)
 			expires, expiryErr := time.Parse(time.RFC3339Nano, mapString(current, "expiresAt"))
@@ -197,7 +193,7 @@ func (c Controller) reconcile(ctx context.Context, name string) error {
 			"renewAt":        observed["renewAt"],
 			"rebindAt":       observed["rebindAt"],
 			"expiresAt":      observed["expiresAt"],
-			"dryRun":         c.DryRun,
+			"dryRun":         false,
 		}
 		if leaseTime, err := strconv.ParseInt(observed["leaseTime"], 10, 64); err == nil {
 			next["leaseTime"] = leaseTime
@@ -238,27 +234,11 @@ func (c Controller) reconcile(ctx context.Context, name string) error {
 		event.Attributes = map[string]string{
 			"currentAddress": mapString(next, "currentAddress"),
 			"defaultGateway": mapString(next, "defaultGateway"),
-			"dryRun":         fmt.Sprintf("%t", c.DryRun),
+			"dryRun":         "false",
 		}
 		return c.Bus.Publish(ctx, event)
 	}
 	return fmt.Errorf("daemon status did not include DHCPv4Client/%s", name)
-}
-
-func (c Controller) savePendingDaemonStatus(name, socket string, cause error) error {
-	if c.Store == nil {
-		return nil
-	}
-	status := map[string]any{
-		"phase":     daemonapi.ResourcePhasePending,
-		"reason":    "DaemonUnavailable",
-		"socket":    socket,
-		"message":   fmt.Sprintf("waiting for DHCPv4 client socket %s", socket),
-		"error":     cause.Error(),
-		"dryRun":    true,
-		"updatedAt": time.Now().UTC().Format(time.RFC3339Nano),
-	}
-	return c.Store.SaveObjectStatus(api.NetAPIVersion, "DHCPv4Client", name, status)
 }
 
 func leaseEventChanged(current, next map[string]any) bool {
@@ -334,12 +314,6 @@ func (c Controller) applyLease(ctx context.Context, name string, current, next m
 		return fmt.Errorf("DHCPv4 lease %s is bound without prefixLength", name)
 	}
 	wantedAddress := fmt.Sprintf("%s/%d", address, prefixLength)
-	if c.DryRun {
-		next["appliedAddress"] = wantedAddress
-		next["ifname"] = ifname
-		next["applyMode"] = "dry-run"
-		return nil
-	}
 	previousGateway := mapString(current, "appliedDefaultGateway")
 	previousMetric := mapString(current, "appliedRouteMetric")
 	if previousGateway != "" && (!api.BoolDefault(spec.UseRoutes, true) || previousGateway != mapString(next, "defaultGateway") || mapString(current, "ifname") != ifname || previousMetric != strconv.Itoa(spec.RouteMetric)) {
@@ -393,7 +367,7 @@ func (c Controller) applyLease(ctx context.Context, name string, current, next m
 	if api.BoolDefault(spec.UseDNS, true) {
 		servers := stringSlice(next["dnsServers"])
 		if len(servers) > 0 {
-			if err := applyDNS(ctx, platform.CurrentOS(), ifname, "/etc/resolv.conf", name, servers, c.DryRun); err != nil {
+			if err := applyDNS(ctx, platform.CurrentOS(), ifname, "/etc/resolv.conf", name, servers); err != nil {
 				return err
 			}
 			next["appliedDNSServers"] = strings.Join(servers, ",")
@@ -487,9 +461,6 @@ func (c Controller) removeLeaseRoute(ctx context.Context, name string, current, 
 			}
 		}
 	}
-	if c.DryRun {
-		return nil
-	}
 	present, err := dhcpv4DefaultRoutePresent(ctx, platform.CurrentOS(), ifname, gateway, metric)
 	if err != nil {
 		return err
@@ -542,9 +513,6 @@ func (c Controller) removeLeaseAddress(ctx context.Context, current, next map[st
 			return nil
 		}
 	}
-	if c.DryRun {
-		return nil
-	}
 	present, err := dhcpv4LeaseAddressPresent(ctx, platform.CurrentOS(), ifname, address)
 	if err != nil {
 		return err
@@ -590,25 +558,22 @@ func stringSlice(value any) []string {
 
 func (c Controller) clearDHCPDNS(ctx context.Context, current, next map[string]any) error {
 	ifname := mapString(current, "ifname")
-	if ifname == "" || mapString(current, "appliedDNSServers") == "" || c.DryRun {
+	if ifname == "" || mapString(current, "appliedDNSServers") == "" {
 		return nil
 	}
 	if platform.CurrentOS() == platform.OSLinux && systemdResolvedResolvConf("/etc/resolv.conf") {
 		if _, err := runOutputCommandContext(ctx, "resolvectl", "revert", ifname); err != nil {
 			return fmt.Errorf("clear DHCP DNS for %s: %w", ifname, err)
 		}
-	} else if err := applyDNS(ctx, platform.CurrentOS(), ifname, "/etc/resolv.conf", "static", nil, false); err != nil {
+	} else if err := applyDNS(ctx, platform.CurrentOS(), ifname, "/etc/resolv.conf", "static", nil); err != nil {
 		return err
 	}
 	delete(next, "appliedDNSServers")
 	return nil
 }
 
-func applyDNS(ctx context.Context, osName platform.OS, ifname, resolvConfPath, resource string, servers []string, dryRun bool) error {
+func applyDNS(ctx context.Context, osName platform.OS, ifname, resolvConfPath, resource string, servers []string) error {
 	if osName == platform.OSLinux && systemdResolvedResolvConf(resolvConfPath) {
-		if dryRun {
-			return nil
-		}
 		if _, err := runOutputCommandContext(ctx, "resolvectl", append([]string{"dns", ifname}, servers...)...); err != nil {
 			return fmt.Errorf("set systemd-resolved DNS for %s: %w", ifname, err)
 		}
@@ -617,7 +582,7 @@ func applyDNS(ctx context.Context, osName platform.OS, ifname, resolvConfPath, r
 		}
 		return nil
 	}
-	return writeResolvConf(resolvConfPath, resource, servers, dryRun)
+	return writeResolvConf(resolvConfPath, resource, servers)
 }
 
 func systemdResolvedResolvConf(path string) bool {
@@ -632,7 +597,7 @@ func systemdResolvedResolvConf(path string) bool {
 	return strings.Contains(target, "systemd/resolve") || strings.Contains(target, "stub-resolv.conf")
 }
 
-func writeResolvConf(path, resource string, servers []string, dryRun bool) error {
+func writeResolvConf(path, resource string, servers []string) error {
 	var b strings.Builder
 	b.WriteString("# Managed by routerd. Do not edit by hand.\n")
 	b.WriteString("# Source: DHCPv4Client/")
@@ -648,9 +613,6 @@ func writeResolvConf(path, resource string, servers []string, dryRun bool) error
 		b.WriteByte('\n')
 	}
 	data := []byte(b.String())
-	if dryRun {
-		return nil
-	}
 	if current, err := os.ReadFile(path); err == nil && string(current) == string(data) {
 		return nil
 	}

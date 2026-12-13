@@ -22,13 +22,10 @@ import (
 )
 
 type IPAddressSetController struct {
-	Router         *api.Router
-	Store          Store
-	DryRunNAT      bool
-	DryRunRoute    bool
-	DryRunFirewall bool
-	NftCommand     string
-	RuntimeDir     string
+	Router     *api.Router
+	Store      Store
+	NftCommand string
+	RuntimeDir string
 }
 
 type ipAddressSetRecord struct {
@@ -55,7 +52,6 @@ resources:
 		}
 		setName := render.NftIPAddressSetName(resource.Metadata.Name)
 		targets := referenced[resource.Metadata.Name]
-		activeTargets := c.activeIPAddressSetTargets(targets)
 		if len(targets) == 0 {
 			if err := c.Store.SaveObjectStatus(api.NetAPIVersion, "IPAddressSet", resource.Metadata.Name, map[string]any{
 				"phase":      "Observed",
@@ -80,38 +76,36 @@ resources:
 			slices.Equal(configuredNames, cachedResult.Names) && current["refreshInterval"] == spec.RefreshInterval
 		existingTargets := map[string]ipAddressSetTarget{}
 		existingOutputs := map[string]string{}
-		if len(activeTargets) > 0 {
-			nft := firstNonEmpty(c.NftCommand, "nft")
-			var observationErrors []error
-			for _, target := range activeTargets {
-				exists, output, err := nftSetSnapshot(ctx, nft, target.TableFamily, target.Table, target.SetName)
-				if err != nil {
-					observationErrors = append(observationErrors, err)
-					continue
-				}
-				if exists {
-					existingTargets[target.key()] = target
-					existingOutputs[target.key()] = output
-				}
-			}
-			if len(observationErrors) > 0 {
-				observeErr := errors.Join(observationErrors...)
-				status := copyStatusMap(current)
-				status["phase"] = "Error"
-				status["reason"] = "ObserveFailed"
-				status["error"] = observeErr.Error()
-				status["referenced"] = true
-				status["setName"] = setName
-				status["dryRun"] = false
-				if err := c.Store.SaveObjectStatus(api.NetAPIVersion, "IPAddressSet", resource.Metadata.Name, status); err != nil {
-					reconcileErrors = append(reconcileErrors, err)
-				}
-				reconcileErrors = append(reconcileErrors, fmt.Errorf("%s: %w", resource.ID(), observeErr))
+		nft := firstNonEmpty(c.NftCommand, "nft")
+		var observationErrors []error
+		for _, target := range targets {
+			exists, output, err := nftSetSnapshot(ctx, nft, target.TableFamily, target.Table, target.SetName)
+			if err != nil {
+				observationErrors = append(observationErrors, err)
 				continue
 			}
+			if exists {
+				existingTargets[target.key()] = target
+				existingOutputs[target.key()] = output
+			}
 		}
-		if len(activeTargets) > 0 && len(existingTargets) > 0 && cached && current["phase"] == "Applied" {
-			if ipAddressSetTargetsCurrent(cachedResult, activeTargets, existingOutputs) {
+		if len(observationErrors) > 0 {
+			observeErr := errors.Join(observationErrors...)
+			status := copyStatusMap(current)
+			status["phase"] = "Error"
+			status["reason"] = "ObserveFailed"
+			status["error"] = observeErr.Error()
+			status["referenced"] = true
+			status["setName"] = setName
+			status["dryRun"] = false
+			if err := c.Store.SaveObjectStatus(api.NetAPIVersion, "IPAddressSet", resource.Metadata.Name, status); err != nil {
+				reconcileErrors = append(reconcileErrors, err)
+			}
+			reconcileErrors = append(reconcileErrors, fmt.Errorf("%s: %w", resource.ID(), observeErr))
+			continue
+		}
+		if len(existingTargets) > 0 && cached && current["phase"] == "Applied" {
+			if ipAddressSetTargetsCurrent(cachedResult, targets, existingOutputs) {
 				continue
 			}
 		}
@@ -126,7 +120,7 @@ resources:
 				"error":      err.Error(),
 				"referenced": true,
 				"setName":    setName,
-				"dryRun":     len(activeTargets) == 0,
+				"dryRun":     false,
 			}); saveErr != nil {
 				return errors.Join(append(reconcileErrors, saveErr)...)
 			}
@@ -140,66 +134,41 @@ resources:
 			resolvedAt = current["resolvedAt"]
 			minTTLSeconds = current["minTTLSeconds"]
 		}
-		if len(activeTargets) > 0 {
-			missingTargets := missingIPAddressSetTargets(result, activeTargets, existingTargets)
-			if len(missingTargets) > 0 {
-				if saveErr := c.Store.SaveObjectStatus(api.NetAPIVersion, "IPAddressSet", resource.Metadata.Name, map[string]any{
-					"phase":               "Pending",
-					"reason":              "SetMissing",
-					"message":             "nftables set is not present yet; renderer must create it before runtime refresh",
-					"referenced":          true,
-					"setName":             setName,
-					"addresses":           result.Addresses,
-					"configuredAddresses": configuredAddresses,
-					"refreshInterval":     spec.RefreshInterval,
-					"ipv4Addresses":       result.IPv4Addresses,
-					"ipv6Addresses":       result.IPv6Addresses,
-					"missingTargets":      missingTargets,
-					"names":               result.Names,
-					"resolveErrors":       result.Errors,
-					"nextRefreshAt":       nextRefresh.Format(time.RFC3339Nano),
-					"resolvedAt":          resolvedAt,
-					"minTTLSeconds":       minTTLSeconds,
-					"dryRun":              false,
-				}); saveErr != nil {
-					return errors.Join(append(reconcileErrors, saveErr)...)
-				}
-				continue
+		missingTargets := missingIPAddressSetTargets(result, targets, existingTargets)
+		if len(missingTargets) > 0 {
+			if saveErr := c.Store.SaveObjectStatus(api.NetAPIVersion, "IPAddressSet", resource.Metadata.Name, map[string]any{
+				"phase":               "Pending",
+				"reason":              "SetMissing",
+				"message":             "nftables set is not present yet; renderer must create it before runtime refresh",
+				"referenced":          true,
+				"setName":             setName,
+				"addresses":           result.Addresses,
+				"configuredAddresses": configuredAddresses,
+				"refreshInterval":     spec.RefreshInterval,
+				"ipv4Addresses":       result.IPv4Addresses,
+				"ipv6Addresses":       result.IPv6Addresses,
+				"missingTargets":      missingTargets,
+				"names":               result.Names,
+				"resolveErrors":       result.Errors,
+				"nextRefreshAt":       nextRefresh.Format(time.RFC3339Nano),
+				"resolvedAt":          resolvedAt,
+				"minTTLSeconds":       minTTLSeconds,
+				"dryRun":              false,
+			}); saveErr != nil {
+				return errors.Join(append(reconcileErrors, saveErr)...)
 			}
-			for _, target := range sortedIPAddressSetTargets(existingTargets) {
-				if err := c.applyNftSet(ctx, target.TableFamily, target.Table, target.SetName, result.addressesForFamily(target.AddressFamily), existingOutputs[target.key()]); err != nil {
-					reconcileErrors = append(reconcileErrors, fmt.Errorf("%s target %s: %w", resource.ID(), target.String(), err))
-					if saveErr := c.Store.SaveObjectStatus(api.NetAPIVersion, "IPAddressSet", resource.Metadata.Name, map[string]any{
-						"phase":               "Error",
-						"reason":              "ApplyFailed",
-						"error":               err.Error(),
-						"referenced":          true,
-						"setName":             setName,
-						"target":              target.String(),
-						"addresses":           result.Addresses,
-						"configuredAddresses": configuredAddresses,
-						"ipv4Addresses":       result.IPv4Addresses,
-						"ipv6Addresses":       result.IPv6Addresses,
-						"names":               result.Names,
-						"resolveErrors":       result.Errors,
-						"refreshInterval":     spec.RefreshInterval,
-						"nextRefreshAt":       nextRefresh.Format(time.RFC3339Nano),
-						"resolvedAt":          resolvedAt,
-						"minTTLSeconds":       minTTLSeconds,
-						"dryRun":              false,
-					}); saveErr != nil {
-						return errors.Join(append(reconcileErrors, saveErr)...)
-					}
-					continue resources
-				}
-			}
-			if len(existingTargets) == 0 {
+			continue
+		}
+		for _, target := range sortedIPAddressSetTargets(existingTargets) {
+			if err := c.applyNftSet(ctx, target.TableFamily, target.Table, target.SetName, result.addressesForFamily(target.AddressFamily), existingOutputs[target.key()]); err != nil {
+				reconcileErrors = append(reconcileErrors, fmt.Errorf("%s target %s: %w", resource.ID(), target.String(), err))
 				if saveErr := c.Store.SaveObjectStatus(api.NetAPIVersion, "IPAddressSet", resource.Metadata.Name, map[string]any{
 					"phase":               "Error",
 					"reason":              "ApplyFailed",
-					"error":               "no nftables address set is present",
+					"error":               err.Error(),
 					"referenced":          true,
 					"setName":             setName,
+					"target":              target.String(),
 					"addresses":           result.Addresses,
 					"configuredAddresses": configuredAddresses,
 					"ipv4Addresses":       result.IPv4Addresses,
@@ -214,9 +183,33 @@ resources:
 				}); saveErr != nil {
 					return errors.Join(append(reconcileErrors, saveErr)...)
 				}
-				continue
+				continue resources
 			}
 		}
+		if len(existingTargets) == 0 {
+			if saveErr := c.Store.SaveObjectStatus(api.NetAPIVersion, "IPAddressSet", resource.Metadata.Name, map[string]any{
+				"phase":               "Error",
+				"reason":              "ApplyFailed",
+				"error":               "no nftables address set is present",
+				"referenced":          true,
+				"setName":             setName,
+				"addresses":           result.Addresses,
+				"configuredAddresses": configuredAddresses,
+				"ipv4Addresses":       result.IPv4Addresses,
+				"ipv6Addresses":       result.IPv6Addresses,
+				"names":               result.Names,
+				"resolveErrors":       result.Errors,
+				"refreshInterval":     spec.RefreshInterval,
+				"nextRefreshAt":       nextRefresh.Format(time.RFC3339Nano),
+				"resolvedAt":          resolvedAt,
+				"minTTLSeconds":       minTTLSeconds,
+				"dryRun":              false,
+			}); saveErr != nil {
+				return errors.Join(append(reconcileErrors, saveErr)...)
+			}
+			continue
+		}
+		appliedTargets := appliedIPAddressSetTargets(existingTargets)
 		status := map[string]any{
 			"phase":               "Applied",
 			"referenced":          true,
@@ -225,16 +218,15 @@ resources:
 			"configuredAddresses": configuredAddresses,
 			"ipv4Addresses":       result.IPv4Addresses,
 			"ipv6Addresses":       result.IPv6Addresses,
-			"targets":             appliedIPAddressSetTargets(existingTargets, targets, len(activeTargets) == 0),
-			"dryRunTargets":       dryRunIPAddressSetTargets(targets, c),
+			"targets":             appliedTargets,
 			"names":               result.Names,
 			"minTTLSeconds":       minTTLSeconds,
 			"nextRefreshAt":       nextRefresh.Format(time.RFC3339Nano),
 			"refreshInterval":     spec.RefreshInterval,
 			"resolveErrors":       result.Errors,
 			"resolvedAt":          resolvedAt,
-			"dryRun":              len(activeTargets) == 0,
-			"runtimeController":   len(activeTargets) > 0,
+			"dryRun":              false,
+			"runtimeController":   true,
 		}
 		if err := c.Store.SaveObjectStatus(api.NetAPIVersion, "IPAddressSet", resource.Metadata.Name, status); err != nil {
 			return err
@@ -465,7 +457,6 @@ type ipAddressSetTarget struct {
 	AddressFamily string
 	Table         string
 	SetName       string
-	Controller    string
 }
 
 func (t ipAddressSetTarget) key() string {
@@ -490,55 +481,13 @@ func missingIPAddressSetTargets(result ipAddressSetResolveResult, targets []ipAd
 	return missing
 }
 
-func appliedIPAddressSetTargets(existing map[string]ipAddressSetTarget, desired []ipAddressSetTarget, dryRun bool) []string {
-	if dryRun {
-		out := make([]string, 0, len(desired))
-		for _, target := range desired {
-			out = append(out, target.String())
-		}
-		sort.Strings(out)
-		return out
-	}
+func appliedIPAddressSetTargets(existing map[string]ipAddressSetTarget) []string {
 	targets := sortedIPAddressSetTargets(existing)
 	out := make([]string, 0, len(targets))
 	for _, target := range targets {
 		out = append(out, target.String())
 	}
 	return out
-}
-
-func dryRunIPAddressSetTargets(targets []ipAddressSetTarget, c IPAddressSetController) []string {
-	var out []string
-	for _, target := range targets {
-		if c.targetDryRun(target) {
-			out = append(out, target.String())
-		}
-	}
-	sort.Strings(out)
-	return out
-}
-
-func (c IPAddressSetController) activeIPAddressSetTargets(targets []ipAddressSetTarget) []ipAddressSetTarget {
-	var out []ipAddressSetTarget
-	for _, target := range targets {
-		if !c.targetDryRun(target) {
-			out = append(out, target)
-		}
-	}
-	return out
-}
-
-func (c IPAddressSetController) targetDryRun(target ipAddressSetTarget) bool {
-	switch target.Controller {
-	case "nat":
-		return c.DryRunNAT
-	case "route":
-		return c.DryRunRoute
-	case "firewall":
-		return c.DryRunFirewall
-	default:
-		return false
-	}
 }
 
 func cachedIPAddressSetResult(status map[string]any) (ipAddressSetResolveResult, bool) {
@@ -646,8 +595,8 @@ func referencedIPAddressSetTargets(router *api.Router) map[string][]ipAddressSet
 			}
 			for _, rule := range spec.Rules {
 				add(rule.DestinationSetRef,
-					ipAddressSetTarget{TableFamily: "ip", AddressFamily: "ip", Table: "routerd_nat", Controller: "nat"},
-					ipAddressSetTarget{TableFamily: "ip6", AddressFamily: "ip6", Table: "routerd_nat", Controller: "nat"},
+					ipAddressSetTarget{TableFamily: "ip", AddressFamily: "ip", Table: "routerd_nat"},
+					ipAddressSetTarget{TableFamily: "ip6", AddressFamily: "ip6", Table: "routerd_nat"},
 				)
 			}
 		case "NAT44Rule":
@@ -659,7 +608,7 @@ func referencedIPAddressSetTargets(router *api.Router) map[string][]ipAddressSet
 				continue
 			}
 			for _, ref := range append(append([]string{}, spec.DestinationSetRefs...), spec.ExcludeDestinationSetRefs...) {
-				add(ref, ipAddressSetTarget{TableFamily: "ip", AddressFamily: "ip", Table: "routerd_nat", Controller: "nat"})
+				add(ref, ipAddressSetTarget{TableFamily: "ip", AddressFamily: "ip", Table: "routerd_nat"})
 			}
 		case "NAT44FlowDNATPinhole":
 			if resource.APIVersion != api.NetAPIVersion {
@@ -669,9 +618,9 @@ func referencedIPAddressSetTargets(router *api.Router) map[string][]ipAddressSet
 			if err != nil {
 				continue
 			}
-			add(spec.Outbound.SourceSetRef, ipAddressSetTarget{TableFamily: "ip", AddressFamily: "ip", Table: "routerd_nat", Controller: "nat"})
+			add(spec.Outbound.SourceSetRef, ipAddressSetTarget{TableFamily: "ip", AddressFamily: "ip", Table: "routerd_nat"})
 			for _, ref := range spec.Outbound.DestinationSetRefs {
-				add(ref, ipAddressSetTarget{TableFamily: "ip", AddressFamily: "ip", Table: "routerd_nat", Controller: "nat"})
+				add(ref, ipAddressSetTarget{TableFamily: "ip", AddressFamily: "ip", Table: "routerd_nat"})
 			}
 		case "EgressRoutePolicy":
 			if resource.APIVersion != api.NetAPIVersion {
@@ -682,7 +631,7 @@ func referencedIPAddressSetTargets(router *api.Router) map[string][]ipAddressSet
 				continue
 			}
 			for _, ref := range append(append([]string{}, spec.DestinationSetRefs...), spec.ExcludeDestinationSetRefs...) {
-				add(ref, ipAddressSetTarget{TableFamily: "ip", AddressFamily: "ip", Table: "routerd_policy", Controller: "route"})
+				add(ref, ipAddressSetTarget{TableFamily: "ip", AddressFamily: "ip", Table: "routerd_policy"})
 			}
 		case "FirewallRule":
 			if resource.APIVersion != api.FirewallAPIVersion {
@@ -701,8 +650,8 @@ func referencedIPAddressSetTargets(router *api.Router) map[string][]ipAddressSet
 					continue
 				}
 				add(ref,
-					ipAddressSetTarget{TableFamily: "inet", AddressFamily: "ip", Table: "routerd_filter", SetName: render.NftFirewallIPAddressSetName(name, "ip"), Controller: "firewall"},
-					ipAddressSetTarget{TableFamily: "inet", AddressFamily: "ip6", Table: "routerd_filter", SetName: render.NftFirewallIPAddressSetName(name, "ip6"), Controller: "firewall"},
+					ipAddressSetTarget{TableFamily: "inet", AddressFamily: "ip", Table: "routerd_filter", SetName: render.NftFirewallIPAddressSetName(name, "ip")},
+					ipAddressSetTarget{TableFamily: "inet", AddressFamily: "ip6", Table: "routerd_filter", SetName: render.NftFirewallIPAddressSetName(name, "ip6")},
 				)
 			}
 		case "FirewallFlowPinhole":
@@ -725,7 +674,7 @@ func referencedIPAddressSetTargets(router *api.Router) map[string][]ipAddressSet
 				if name == "" {
 					continue
 				}
-				add(ref, ipAddressSetTarget{TableFamily: "inet", AddressFamily: "ip", Table: "routerd_filter", SetName: render.NftFirewallIPAddressSetName(name, "ip"), Controller: "firewall"})
+				add(ref, ipAddressSetTarget{TableFamily: "inet", AddressFamily: "ip", Table: "routerd_filter", SetName: render.NftFirewallIPAddressSetName(name, "ip")})
 			}
 		}
 	}

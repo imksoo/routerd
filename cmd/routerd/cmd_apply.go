@@ -28,7 +28,6 @@ import (
 	"github.com/imksoo/routerd/pkg/config"
 	controllerchain "github.com/imksoo/routerd/pkg/controller/chain"
 	"github.com/imksoo/routerd/pkg/eventlog"
-	"github.com/imksoo/routerd/pkg/ha"
 	"github.com/imksoo/routerd/pkg/hostdeps"
 	"github.com/imksoo/routerd/pkg/inventory"
 	"github.com/imksoo/routerd/pkg/lifecycle"
@@ -496,41 +495,6 @@ func runApplyChainOnceAttempt(ctx context.Context, router *api.Router, opts appl
 		outcome.Stage = "complete"
 		return nil
 	}
-	outcome.Stage = "ha-admission"
-	decision, clusterName, err := acquireApplyClusterLease(ctx, effectiveRouter, stateStore)
-	if err != nil {
-		return err
-	}
-	if decision.Enabled && decision.Lease != nil {
-		defer decision.Lease.Close()
-	}
-	if decision.Enabled && !decision.Leader {
-		result.Phase = "Standby"
-		result.Warnings = append(result.Warnings, fmt.Sprintf("RouterdCluster/%s lease is held by %s; apply skipped on standby", clusterName, decision.Holder))
-		if err := outcome.commit(opts, configYAML); err != nil {
-			return fmt.Errorf("commit canonical config %s: %w", opts.ConfigPath, err)
-		}
-		generationPhase := result.Phase
-		if outcome.Canonical == canonicalReplaced {
-			if err := cleanupStaleObjectStatuses(router, stateStore); err != nil {
-				return err
-			}
-			generationPhase = "Committed"
-		}
-		outcome.Stage = "finish-generation"
-		if err := outcome.finish(stateStore, generationPhase, result.Warnings); err != nil {
-			return err
-		}
-		outcome.Stage = "output"
-		if err := writeResult(stdout, opts.StatusFile, result); err != nil {
-			return err
-		}
-		if logger != nil {
-			logger.Emit(eventlog.LevelInfo, "apply", "routerd apply skipped on standby", map[string]string{"cluster": clusterName, "holder": decision.Holder})
-		}
-		outcome.Stage = "complete"
-		return nil
-	}
 	recordWarningEvents(router, stateStore, result.Warnings)
 	recordKnownNGCombinationEvents(router, stateStore, optionWarnings)
 
@@ -538,11 +502,10 @@ func runApplyChainOnceAttempt(ctx context.Context, router *api.Router, opts appl
 	eventBus.SetLogger(slog.Default())
 	controllerOpts := applyChainControllerOptions(opts)
 	runner := &controllerchain.Runner{
-		Router:     router,
-		Bus:        eventBus,
-		Store:      stateStore,
-		Opts:       controllerOpts,
-		HADecision: &decision,
+		Router: router,
+		Bus:    eventBus,
+		Store:  stateStore,
+		Opts:   controllerOpts,
 	}
 	outcome.Stage = "reconcile"
 	if err := runner.ReconcileOnce(ctx); err != nil {
@@ -601,7 +564,7 @@ func runApplyChainOnceAttempt(ctx context.Context, router *api.Router, opts appl
 }
 
 func applyChainControllerOptions(opts applyOptions) controllerchain.Options {
-	controllerOpts := controllerchain.Options{
+	return controllerchain.Options{
 		DnsmasqCommand:       "dnsmasq",
 		DnsmasqConfig:        defaultString(opts.DnsmasqConfigPath, defaultDnsmasqConfigPath),
 		DnsmasqPID:           filepath.Join(platformDefaults.RuntimeDir, "dnsmasq.pid"),
@@ -615,7 +578,6 @@ func applyChainControllerOptions(opts applyOptions) controllerchain.Options {
 		BGPStatePath:         opts.BGPStatePath,
 		MutationGate:         opts.MutationGate,
 	}
-	return controllerOpts
 }
 
 func openApplyChainStateStore(path string, dryRun bool) (*routerstate.SQLiteStore, func(), error) {
@@ -677,55 +639,4 @@ func inventoryStatusMap(status inventory.Status) map[string]any {
 	out := map[string]any{}
 	_ = json.Unmarshal(data, &out)
 	return out
-}
-
-func acquireApplyClusterLease(ctx context.Context, router *api.Router, store any) (ha.Decision, string, error) {
-	resource, spec, ok, err := applyClusterResource(router)
-	if err != nil || !ok {
-		return ha.Decision{Leader: true}, "", err
-	}
-	ttl := 30 * time.Second
-	if strings.TrimSpace(spec.LeaseTTL) != "" {
-		ttl, _ = time.ParseDuration(spec.LeaseTTL)
-	}
-	decision, err := ha.Acquire(ctx, ha.Config{
-		Name:      resource.Metadata.Name,
-		Identity:  spec.Identity,
-		Peers:     spec.Peers,
-		LeasePath: spec.LeasePath,
-		TTL:       ttl,
-	})
-	if err != nil {
-		return decision, resource.Metadata.Name, err
-	}
-	if statusStore, ok := store.(routerstate.ObjectStatusStore); ok {
-		phase := "Standby"
-		if decision.Leader {
-			phase = "Leader"
-		}
-		_ = statusStore.SaveObjectStatus(api.SystemAPIVersion, "RouterdCluster", resource.Metadata.Name, map[string]any{
-			"phase":      phase,
-			"identity":   decision.Identity,
-			"holder":     decision.Holder,
-			"leasePath":  decision.LeasePath,
-			"expiresAt":  decision.ExpiresAt.Format(time.RFC3339Nano),
-			"reason":     decision.Reason,
-			"observedAt": time.Now().UTC().Format(time.RFC3339Nano),
-		})
-	}
-	return decision, resource.Metadata.Name, nil
-}
-
-func applyClusterResource(router *api.Router) (api.Resource, api.RouterdClusterSpec, bool, error) {
-	if router == nil {
-		return api.Resource{}, api.RouterdClusterSpec{}, false, nil
-	}
-	for _, resource := range router.Spec.Resources {
-		if resource.APIVersion != api.SystemAPIVersion || resource.Kind != "RouterdCluster" {
-			continue
-		}
-		spec, err := resource.RouterdClusterSpec()
-		return resource, spec, true, err
-	}
-	return api.Resource{}, api.RouterdClusterSpec{}, false, nil
 }

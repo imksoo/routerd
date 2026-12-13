@@ -49,14 +49,13 @@ type FileSyncController struct {
 	Logger *slog.Logger
 	Router *api.Router
 	Store  Store
-	DryRun bool
 }
 
 func (c FileSyncController) Reconcile(ctx context.Context) error {
 	for _, resource := range c.fileSyncResources() {
 		job, err := c.fileSyncJobFromResource(resource)
 		if err != nil {
-			if saveErr := c.save(resource.APIVersion, resource.Kind, resource.Metadata.Name, map[string]any{"phase": "Error", "reason": "InvalidSpec", "error": err.Error(), "dryRun": c.DryRun}); saveErr != nil {
+			if saveErr := c.save(resource.APIVersion, resource.Kind, resource.Metadata.Name, map[string]any{"phase": "Error", "reason": "InvalidSpec", "error": err.Error(), "dryRun": false}); saveErr != nil {
 				return saveErr
 			}
 			continue
@@ -88,28 +87,15 @@ func (c FileSyncController) reconcileJob(ctx context.Context, job fileSyncJob) e
 	}
 	sources, pending, err := fileSyncSourceStatuses(job.Sources)
 	if err != nil {
-		return c.save(job.APIVersion, job.Kind, job.Name, map[string]any{"phase": "Error", "reason": "SourceStatFailed", "error": err.Error(), "dryRun": c.DryRun})
+		return c.save(job.APIVersion, job.Kind, job.Name, map[string]any{"phase": "Error", "reason": "SourceStatFailed", "error": err.Error(), "dryRun": false})
 	}
 	if pending != "" {
-		return c.save(job.APIVersion, job.Kind, job.Name, map[string]any{"phase": "Pending", "reason": "SourceMissing", "source": pending, "sources": sources, "dryRun": c.DryRun})
+		return c.save(job.APIVersion, job.Kind, job.Name, map[string]any{"phase": "Pending", "reason": "SourceMissing", "source": pending, "sources": sources, "dryRun": false})
 	}
 	if len(sources) == 0 {
-		return c.save(job.APIVersion, job.Kind, job.Name, map[string]any{"phase": "Pending", "reason": "NoSources", "dryRun": c.DryRun})
+		return c.save(job.APIVersion, job.Kind, job.Name, map[string]any{"phase": "Pending", "reason": "NoSources", "dryRun": false})
 	}
 	targetStatuses := fileSyncTargetStatuses(job.Targets)
-	if c.DryRun {
-		return c.save(job.APIVersion, job.Kind, job.Name, map[string]any{
-			"phase":       "Rendered",
-			"reason":      "DryRun",
-			"command":     firstNonEmpty(job.Command, "rsync"),
-			"sources":     sources,
-			"targets":     targetStatuses,
-			"syncedAt":    now.Format(time.RFC3339Nano),
-			"sourceCount": len(sources),
-			"targetCount": len(job.Targets),
-			"dryRun":      true,
-		})
-	}
 	run := runOutputCommandContext
 	command := firstNonEmpty(job.Command, "rsync")
 	for _, source := range job.Sources {

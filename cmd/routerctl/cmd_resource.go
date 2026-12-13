@@ -524,8 +524,6 @@ func canonicalShowKind(kind string) string {
 		"host":                            "Hostname",
 		"observabilitypipeline":           "ObservabilityPipeline",
 		"obspipeline":                     "ObservabilityPipeline",
-		"routerdcluster":                  "RouterdCluster",
-		"cluster":                         "RouterdCluster",
 		"managementaccess":                "ManagementAccess",
 		"mgmtaccess":                      "ManagementAccess",
 		"kernelmodule":                    "KernelModule",

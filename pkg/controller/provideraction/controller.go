@@ -30,7 +30,6 @@ type Controller struct {
 	Router *api.Router
 	Bus    *bus.Bus
 	Store  Store
-	DryRun bool
 	Logger *slog.Logger
 }
 
@@ -54,10 +53,6 @@ func (c Controller) Reconcile(ctx context.Context) error {
 	}
 	if _, err := engine.ImportFromDynamicParts(); err != nil {
 		return err
-	}
-	if c.DryRun {
-		c.log("provideraction: auto execution dry-run disabled")
-		return nil
 	}
 	enabled, reason := enginepkg.AutoExecutionEnabled(policy)
 	if !enabled {

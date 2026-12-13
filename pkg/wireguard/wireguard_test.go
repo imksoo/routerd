@@ -3,7 +3,6 @@
 package wireguard
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -87,17 +86,6 @@ func TestEnsurePrivateKeyFileRejectsEmptyExistingKey(t *testing.T) {
 	}
 	if err := EnsurePrivateKeyFile(path); err == nil || !strings.Contains(err.Error(), "empty key file") {
 		t.Fatalf("EnsurePrivateKeyFile error = %v, want empty key file", err)
-	}
-}
-
-func TestApplyDryRunDoesNotGeneratePrivateKeyFile(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "secrets", "wg0.key")
-	controller := Controller{DryRun: true}
-	if _, err := controller.Apply(context.Background(), InterfaceConfig{Name: "wg0", PrivateKeyFile: path}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
-		t.Fatalf("dry-run created private key file: %v", err)
 	}
 }
 

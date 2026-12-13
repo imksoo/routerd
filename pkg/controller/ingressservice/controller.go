@@ -30,7 +30,6 @@ type Store interface {
 type Controller struct {
 	Router   *api.Router
 	Store    Store
-	DryRun   bool
 	Resolver *net.Resolver
 }
 
@@ -100,7 +99,7 @@ func (c *Controller) reconcileResource(ctx context.Context, name string, spec ap
 		status.Reason = reason
 		if drain, ok := c.currentDrain(name, status.Name); ok {
 			status.applyDrained(previous[status.Name], drain, now)
-		} else if checkOK && !c.DryRun {
+		} else if checkOK {
 			switch defaultString(spec.HealthCheck.Protocol, "tcp") {
 			case "tcp":
 				if err := c.check(ctx, resolved, backend.Port, timeout); err != nil {
@@ -143,7 +142,7 @@ func (c *Controller) reconcileResource(ctx context.Context, name string, spec ap
 		"backends":           backends,
 		"selection":          defaultString(spec.Policy.Selection, "failover"),
 		"effectiveSelection": effectiveSelection,
-		"dryRun":             c.DryRun,
+		"dryRun":             false,
 		"observedAt":         now,
 	}
 	if sameActiveBackend(previousStatus["activeBackend"], active) {

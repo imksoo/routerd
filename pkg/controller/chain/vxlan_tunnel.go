@@ -4,8 +4,6 @@ package chain
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,30 +11,19 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/imksoo/routerd/pkg/api"
 	"github.com/imksoo/routerd/pkg/apply"
 	"github.com/imksoo/routerd/pkg/platform"
-	"github.com/imksoo/routerd/pkg/resourcequery"
-	routerstate "github.com/imksoo/routerd/pkg/state"
 	"github.com/imksoo/routerd/pkg/vxlan"
 )
 
 type VXLANTunnelController struct {
-	// Router is the effective router for this reconciliation generation.
-	Router *api.Router
-	// DeclaredRouter retains resources filtered from Router by spec.when. It is
-	// required to perform fail-closed teardown on BACKUP and unknown HA roles.
+	Router         *api.Router
 	DeclaredRouter *api.Router
 	Store          Store
-	DryRun         bool
-	StartedAt      time.Time
-	Mu             *sync.Mutex
 }
-
-var errVXLANGateRevisionChanged = errors.New("VXLAN gate dependency revision changed")
 
 type floodFDBEntry struct {
 	Destination string
@@ -49,313 +36,40 @@ func (entry floodFDBEntry) exact() bool {
 }
 
 func (c VXLANTunnelController) Reconcile(ctx context.Context) error {
-	if c.Mu != nil {
-		c.Mu.Lock()
-		defer c.Mu.Unlock()
-	}
-	if c.Store == nil {
+	if c.Store == nil || c.Router == nil || platform.CurrentOS() != platform.OSLinux {
 		return nil
 	}
-	if platform.CurrentOS() != platform.OSLinux {
-		return nil
+	retained, err := apply.ConfiguredVXLANInterfaces(c.DeclaredRouter, c.Router)
+	if err != nil {
+		return err
 	}
-	declared := c.DeclaredRouter
-	if declared == nil {
-		declared = c.Router
+	out, err := c.command(ctx, "ip", "-j", "link", "show", "type", "vxlan")
+	if err != nil {
+		return fmt.Errorf("list VXLAN links: %w: %s", err, strings.TrimSpace(string(out)))
 	}
-	if declared == nil {
-		return nil
+	var links []struct {
+		Name string `json:"ifname"`
 	}
-	if !c.DryRun {
-		retained, err := apply.ConfiguredVXLANInterfaces(declared, c.Router)
-		if err != nil {
-			return err
-		}
-		out, err := c.command(ctx, "ip", "-j", "link", "show", "type", "vxlan")
-		if err != nil {
-			return fmt.Errorf("list VXLAN links: %w: %s", err, strings.TrimSpace(string(out)))
-		}
-		var links []struct {
-			Name string `json:"ifname"`
-		}
-		if err := json.Unmarshal(out, &links); err != nil {
-			return fmt.Errorf("decode VXLAN links: %w", err)
-		}
-		for _, link := range links {
-			if link.Name != "" && !retained[link.Name] {
-				if out, err := c.command(ctx, "ip", "link", "delete", "dev", link.Name, "type", "vxlan"); err != nil {
-					return fmt.Errorf("delete VXLAN %s: %w: %s", link.Name, err, strings.TrimSpace(string(out)))
-				}
+	if err := json.Unmarshal(out, &links); err != nil {
+		return fmt.Errorf("decode VXLAN links: %w", err)
+	}
+	for _, link := range links {
+		if link.Name != "" && !retained[link.Name] {
+			if out, err := c.command(ctx, "ip", "link", "delete", "dev", link.Name, "type", "vxlan"); err != nil {
+				return fmt.Errorf("delete VXLAN %s: %w: %s", link.Name, err, strings.TrimSpace(string(out)))
 			}
 		}
 	}
-	effective := vxlansByName(c.Router)
-	aliases := bridgeInterfaceAliases(declared)
-	seen := map[string]bool{}
-	for _, resource := range declared.Spec.Resources {
+	aliases := bridgeInterfaceAliases(c.Router)
+	for _, resource := range c.Router.Spec.Resources {
 		if resource.Kind != "VXLANTunnel" {
 			continue
 		}
-		seen[resource.Metadata.Name] = true
-		gate := c.gateState(resource)
-		active, retained := effective[resource.Metadata.Name]
-		if !retained || gate != vxlanGateEnabled {
-			reason := gate
-			if gate == vxlanGateEnabled {
-				reason = vxlanGateSuppressed
-			}
-			if err := c.teardownOne(ctx, resource, reason); err != nil {
-				return err
-			}
-			continue
-		}
-		if err := c.reconcileResource(ctx, active, aliases); err != nil {
-			return err
-		}
-	}
-
-	// Dynamic effective resources are not necessarily present in the startup
-	// router. Reconcile them too, but retain the same unknown-is-disabled gate.
-	for name, resource := range effective {
-		if seen[name] {
-			continue
-		}
-		if gate := c.gateState(resource); gate != vxlanGateEnabled {
-			if err := c.teardownOne(ctx, resource, gate); err != nil {
-				return err
-			}
-			continue
-		}
-		if err := c.reconcileResource(ctx, resource, bridgeInterfaceAliases(c.Router)); err != nil {
+		if err := c.reconcileResource(ctx, resource, aliases); err != nil {
 			return err
 		}
 	}
 	return nil
-}
-
-type vxlanGateState string
-
-const (
-	vxlanGateEnabled    vxlanGateState = "Enabled"
-	vxlanGateFalse      vxlanGateState = "WhenFalse"
-	vxlanGateUnknown    vxlanGateState = "WhenUnknown"
-	vxlanGateSuppressed vxlanGateState = "Suppressed"
-)
-
-func (c VXLANTunnelController) gateState(resource api.Resource) vxlanGateState {
-	when := resourcequery.ResourceWhen(resource)
-	if !resourcequery.ResourceWhenPresent(when) {
-		return vxlanGateEnabled
-	}
-	state := c.Store
-	if state == nil {
-		return vxlanGateUnknown
-	}
-	if vxlanWhenAcceptsUnknown(when) {
-		return vxlanGateUnknown
-	}
-	if resourcequery.ResourceWhenMatches(when, state) {
-		if !c.whenFreshThisBoot(when, state) {
-			return vxlanGateUnknown
-		}
-		return vxlanGateEnabled
-	}
-	if resourcequery.ResourceWhenIndeterminate(when, state) {
-		return vxlanGateUnknown
-	}
-	return vxlanGateFalse
-}
-
-func vxlanWhenAcceptsUnknown(when api.ResourceWhenSpec) bool {
-	for _, match := range when.State {
-		if strings.EqualFold(match.Status, string(routerstate.StatusUnknown)) || strings.EqualFold(match.Equals, "unknown") {
-			return true
-		}
-		for _, value := range match.In {
-			if strings.EqualFold(value, "unknown") {
-				return true
-			}
-		}
-	}
-	for _, child := range append(append([]api.ResourceWhenSpec(nil), when.All...), when.Any...) {
-		if vxlanWhenAcceptsUnknown(child) {
-			return true
-		}
-	}
-	return false
-}
-
-func (c VXLANTunnelController) whenFreshThisBoot(when api.ResourceWhenSpec, state Store) bool {
-	if c.StartedAt.IsZero() {
-		return true
-	}
-	for name, match := range when.State {
-		if !stateReferenceFresh(name, match, state, c.StartedAt) {
-			return false
-		}
-	}
-	for _, child := range append(append([]api.ResourceWhenSpec(nil), when.All...), when.Any...) {
-		if !c.whenFreshThisBoot(child, state) {
-			return false
-		}
-	}
-	return true
-}
-
-func stateReferenceFresh(ref string, match api.StateMatchSpec, state Store, startedAt time.Time) bool {
-	maxAge := 30 * time.Second
-	if match.MaxAge != "" {
-		parsed, err := time.ParseDuration(match.MaxAge)
-		if err != nil || parsed <= 0 {
-			return false
-		}
-		maxAge = parsed
-	}
-	now := state.Now().UTC()
-	trimmed := strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(ref, "${"), "}"))
-	if left, _, ok := strings.Cut(trimmed, ".status."); ok {
-		kind, name, valid := resourcequery.SplitResource(left)
-		if !valid {
-			return false
-		}
-		status := state.ObjectStatus(resourcequery.APIVersionForKind(kind), kind, name)
-		for _, key := range []string{"observedAt", "updatedAt", "lastTransitionAt"} {
-			if observed, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(fmt.Sprint(status[key]))); err == nil {
-				return !observed.Before(startedAt) && now.Sub(observed) <= maxAge
-			}
-		}
-		return false
-	}
-	value := state.Get(ref)
-	return !value.UpdatedAt.IsZero() && !value.UpdatedAt.Before(startedAt) && now.Sub(value.UpdatedAt) <= maxAge
-}
-
-func (c VXLANTunnelController) NextExpiryAfter() time.Duration {
-	state := c.Store
-	if state == nil || c.DeclaredRouter == nil {
-		return 0
-	}
-	now := state.Now().UTC()
-	var earliest time.Time
-	for _, resource := range c.DeclaredRouter.Spec.Resources {
-		if resource.Kind != "VXLANTunnel" {
-			continue
-		}
-		walkWhen(resourcequery.ResourceWhen(resource), func(ref string, match api.StateMatchSpec) {
-			updated, ok := stateReferenceUpdatedAt(ref, state)
-			if !ok {
-				return
-			}
-			maxAge := 30 * time.Second
-			if match.MaxAge != "" {
-				if parsed, err := time.ParseDuration(match.MaxAge); err == nil && parsed > 0 {
-					maxAge = parsed
-				} else {
-					return
-				}
-			}
-			deadline := updated.Add(maxAge)
-			if earliest.IsZero() || deadline.Before(earliest) {
-				earliest = deadline
-			}
-		})
-	}
-	if earliest.IsZero() {
-		return 0
-	}
-	if !earliest.After(now) {
-		// The reconciliation that just preceded this scheduling decision has
-		// already observed and failed closed on the expired value. Returning the
-		// normal interval prevents a permanently stale producer from resetting
-		// the framework ticker to 1ms forever.
-		return 0
-	}
-	return earliest.Sub(now)
-}
-
-func walkWhen(when api.ResourceWhenSpec, visit func(string, api.StateMatchSpec)) {
-	for ref, match := range when.State {
-		visit(ref, match)
-	}
-	for _, child := range when.All {
-		walkWhen(child, visit)
-	}
-	for _, child := range when.Any {
-		walkWhen(child, visit)
-	}
-}
-
-func stateReferenceUpdatedAt(ref string, state Store) (time.Time, bool) {
-	trimmed := strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(ref, "${"), "}"))
-	if left, _, ok := strings.Cut(trimmed, ".status."); ok {
-		kind, name, valid := resourcequery.SplitResource(left)
-		if !valid {
-			return time.Time{}, false
-		}
-		status := state.ObjectStatus(resourcequery.APIVersionForKind(kind), kind, name)
-		for _, key := range []string{"observedAt", "updatedAt", "lastTransitionAt"} {
-			if observed, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(fmt.Sprint(status[key]))); err == nil {
-				return observed.UTC(), true
-			}
-		}
-		return time.Time{}, false
-	}
-	value := state.Get(ref)
-	return value.UpdatedAt.UTC(), !value.UpdatedAt.IsZero()
-}
-
-// dependencyRevision is a deterministic version tuple over exactly the
-// producer values referenced by spec.when. It provides a conservative CAS:
-// any producer change between gate evaluation and a kernel commit invalidates
-// the commit, including changes that leave the boolean predicate unchanged.
-func (c VXLANTunnelController) dependencyRevision(resource api.Resource) (string, bool) {
-	state := c.Store
-	if state == nil {
-		return "", false
-	}
-	entries := map[string]any{}
-	walkWhen(resourcequery.ResourceWhen(resource), func(ref string, _ api.StateMatchSpec) {
-		trimmed := strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(ref, "${"), "}"))
-		if left, _, found := strings.Cut(trimmed, ".status."); found {
-			kind, name, valid := resourcequery.SplitResource(left)
-			if valid {
-				entries[ref] = state.ObjectStatus(resourcequery.APIVersionForKind(kind), kind, name)
-			}
-			return
-		}
-		entries[ref] = state.Get(ref)
-	})
-	data, err := json.Marshal(entries)
-	if err != nil {
-		return "", false
-	}
-	sum := sha256.Sum256(data)
-	return hex.EncodeToString(sum[:]), true
-}
-
-func (c VXLANTunnelController) gateRevision(resource api.Resource) (string, bool) {
-	if c.gateState(resource) != vxlanGateEnabled {
-		return "", false
-	}
-	return c.dependencyRevision(resource)
-}
-
-func (c VXLANTunnelController) revisionStillCurrent(resource api.Resource, revision string) bool {
-	current, ok := c.gateRevision(resource)
-	return ok && current == revision
-}
-
-func vxlansByName(router *api.Router) map[string]api.Resource {
-	out := map[string]api.Resource{}
-	if router == nil {
-		return out
-	}
-	for _, resource := range router.Spec.Resources {
-		if resource.Kind == "VXLANTunnel" {
-			out[resource.Metadata.Name] = resource
-		}
-	}
-	return out
 }
 
 func (c VXLANTunnelController) reconcileResource(ctx context.Context, resource api.Resource, aliases map[string]string) error {
@@ -381,26 +95,7 @@ func (c VXLANTunnelController) reconcileResource(ctx context.Context, resource a
 	if spec.Bridge != "" && cfg.Bridge == "" {
 		cfg.Bridge = spec.Bridge
 	}
-	return c.reconcileOne(ctx, resource, cfg)
-}
-
-func (c VXLANTunnelController) reconcileOne(ctx context.Context, resource api.Resource, cfg vxlan.Config) error {
 	status := c.baseStatus(cfg)
-	status["gateState"] = string(vxlanGateEnabled)
-	if c.DryRun {
-		status["phase"] = "Planned"
-		return c.Store.SaveObjectStatus(api.NetAPIVersion, "VXLANTunnel", resource.Metadata.Name, status)
-	}
-	guarded := resourcequery.ResourceWhenPresent(resourcequery.ResourceWhen(resource))
-	gateRevision := ""
-	if guarded {
-		var ok bool
-		gateRevision, ok = c.gateRevision(resource)
-		if !ok {
-			return c.teardownOne(ctx, resource, vxlanGateUnknown)
-		}
-	}
-
 	observed, showErr := c.command(ctx, "ip", "-details", "link", "show", "dev", cfg.IfName)
 	if showErr != nil && !linkObservationMissing(observed, showErr) {
 		status["phase"], status["reason"], status["forwarding"], status["error"] = "Error", "LinkObserveFailed", "unknown", showErr.Error()
@@ -437,22 +132,13 @@ func (c VXLANTunnelController) reconcileOne(ctx context.Context, resource api.Re
 			}
 		}
 	}
-	if c.gateState(resource) != vxlanGateEnabled || (guarded && !c.revisionStillCurrent(resource, gateRevision)) {
-		return c.teardownOne(ctx, resource, vxlanGateUnknown)
-	}
-	if err := c.reconcileFloodFDB(ctx, resource, cfg, gateRevision, guarded); err != nil {
-		if errors.Is(err, errVXLANGateRevisionChanged) {
-			return c.teardownOne(ctx, resource, vxlanGateUnknown)
-		}
+	if err := c.reconcileFloodFDB(ctx, cfg); err != nil {
 		return err
-	}
-	if c.gateState(resource) != vxlanGateEnabled || (guarded && !c.revisionStillCurrent(resource, gateRevision)) {
-		return c.teardownOne(ctx, resource, vxlanGateUnknown)
 	}
 	if _, err := c.command(ctx, "ip", "link", "set", "dev", cfg.IfName, "up"); err != nil {
 		return err
 	}
-	observed, err := c.command(ctx, "ip", "-details", "link", "show", "dev", cfg.IfName)
+	observed, err = c.command(ctx, "ip", "-details", "link", "show", "dev", cfg.IfName)
 	if err != nil || !vxlanDetailsMatch(string(observed), cfg) {
 		status["phase"] = "Drifted"
 		status["reason"] = "ReadbackMismatch"
@@ -462,11 +148,6 @@ func (c VXLANTunnelController) reconcileOne(ctx context.Context, resource api.Re
 		}
 		return c.Store.SaveObjectStatus(api.NetAPIVersion, "VXLANTunnel", resource.Metadata.Name, status)
 	}
-	if c.gateState(resource) != vxlanGateEnabled || (guarded && !c.revisionStillCurrent(resource, gateRevision)) {
-		// Synchronous post-commit fence. Even if a producer changes in the
-		// final syscall window, forwarding is closed before returning.
-		return c.teardownOne(ctx, resource, vxlanGateUnknown)
-	}
 	status["phase"] = "Healthy"
 	status["forwarding"] = true
 	status["lastEnabledAt"] = time.Now().UTC().Format(time.RFC3339Nano)
@@ -474,11 +155,7 @@ func (c VXLANTunnelController) reconcileOne(ctx context.Context, resource api.Re
 }
 
 func (c VXLANTunnelController) createVXLANDown(ctx context.Context, cfg vxlan.Config) error {
-	for _, command := range vxlan.Commands(cfg) {
-		joined := strings.Join(command, " ")
-		if strings.Contains(joined, " link set dev "+cfg.IfName+" up") || (len(command) > 1 && command[0] == "bridge" && command[1] == "fdb") {
-			continue
-		}
+	for _, command := range vxlan.CreateCommands(cfg) {
 		if _, err := c.command(ctx, command[0], command[1:]...); err != nil {
 			return err
 		}
@@ -486,7 +163,7 @@ func (c VXLANTunnelController) createVXLANDown(ctx context.Context, cfg vxlan.Co
 	return nil
 }
 
-func (c VXLANTunnelController) reconcileFloodFDB(ctx context.Context, resource api.Resource, cfg vxlan.Config, revision string, guarded bool) error {
+func (c VXLANTunnelController) reconcileFloodFDB(ctx context.Context, cfg vxlan.Config) error {
 	out, err := c.command(ctx, "bridge", "fdb", "show", "dev", cfg.IfName)
 	if err != nil {
 		return fmt.Errorf("read flood FDB on %s: %w", cfg.IfName, err)
@@ -511,14 +188,8 @@ func (c VXLANTunnelController) reconcileFloodFDB(ctx context.Context, resource a
 	}
 	sort.Strings(peersToDelete)
 	for _, peer := range peersToDelete {
-		if guarded && !c.revisionStillCurrent(resource, revision) {
-			return fmt.Errorf("%w before FDB delete", errVXLANGateRevisionChanged)
-		}
 		if _, err := c.command(ctx, "bridge", "fdb", "del", "00:00:00:00:00:00", "dev", cfg.IfName, "dst", peer); err != nil {
 			return fmt.Errorf("delete stale flood FDB %s from %s: %w", peer, cfg.IfName, err)
-		}
-		if guarded && !c.revisionStillCurrent(resource, revision) {
-			return fmt.Errorf("%w after FDB delete", errVXLANGateRevisionChanged)
 		}
 	}
 	for _, peer := range cfg.Peers {
@@ -526,14 +197,8 @@ func (c VXLANTunnelController) reconcileFloodFDB(ctx context.Context, resource a
 		if len(entries) == 1 && entries[0].exact() {
 			continue
 		}
-		if guarded && !c.revisionStillCurrent(resource, revision) {
-			return fmt.Errorf("%w before FDB append", errVXLANGateRevisionChanged)
-		}
 		if _, err := c.command(ctx, "bridge", "fdb", "append", "00:00:00:00:00:00", "dev", cfg.IfName, "dst", peer); err != nil {
 			return err
-		}
-		if guarded && !c.revisionStillCurrent(resource, revision) {
-			return fmt.Errorf("%w after FDB append", errVXLANGateRevisionChanged)
 		}
 	}
 	return nil
@@ -563,51 +228,6 @@ func allZeroFDBEntries(output string) []floodFDBEntry {
 	return out
 }
 
-func (c VXLANTunnelController) teardownOne(ctx context.Context, resource api.Resource, gate vxlanGateState) error {
-	spec, err := resource.VXLANTunnelSpec()
-	if err != nil {
-		return err
-	}
-	ifname := firstNonEmpty(spec.IfName, resource.Metadata.Name)
-	status := c.baseStatus(vxlan.Config{Name: resource.Metadata.Name, IfName: ifname, VNI: spec.VNI, LocalAddress: spec.LocalAddress, Peers: spec.Peers, UnderlayInterface: spec.UnderlayInterface, MTU: spec.MTU, Bridge: spec.Bridge, OuterDF: spec.OuterDF})
-	status["gateState"] = string(gate)
-	status["forwarding"] = false
-	if c.DryRun {
-		status["phase"] = "Planned"
-		status["reason"] = "WouldDisable"
-		return c.Store.SaveObjectStatus(api.NetAPIVersion, "VXLANTunnel", resource.Metadata.Name, status)
-	}
-
-	observed, showErr := c.command(ctx, "ip", "-details", "link", "show", "dev", ifname)
-	if showErr != nil && !linkObservationMissing(observed, showErr) {
-		return c.saveTeardownError(resource, status, "LinkObserveFailed", showErr)
-	}
-	if showErr == nil {
-		if err := requireVirtualLink(ifname); err != nil {
-			return c.saveTeardownError(resource, status, "LinkTypeMismatch", err)
-		}
-		// Stop forwarding before deleting the interface.
-		if _, err := c.command(ctx, "ip", "link", "set", "dev", ifname, "down"); err != nil {
-			return c.saveTeardownError(resource, status, "LinkDownFailed", err)
-		}
-		if _, err := c.command(ctx, "ip", "link", "delete", "dev", ifname); err != nil {
-			return c.saveTeardownError(resource, status, "LinkDeleteFailed", err)
-		}
-		status["deleted"] = true
-	}
-	finalObserved, finalErr := c.command(ctx, "ip", "-details", "link", "show", "dev", ifname)
-	if finalErr == nil {
-		return c.saveTeardownError(resource, status, "LinkReappeared", fmt.Errorf("VXLAN link %s exists after teardown", ifname))
-	}
-	if !linkObservationMissing(finalObserved, finalErr) {
-		return c.saveTeardownError(resource, status, "LinkVerifyFailed", finalErr)
-	}
-	status["phase"] = "Disabled"
-	status["reason"] = string(gate)
-	status["lastDisabledAt"] = time.Now().UTC().Format(time.RFC3339Nano)
-	return c.Store.SaveObjectStatus(api.NetAPIVersion, "VXLANTunnel", resource.Metadata.Name, status)
-}
-
 // Physical interfaces and loopback cannot be replaced by a VXLAN link.
 func requireVirtualLink(ifname string) error {
 	path, err := filepath.EvalSymlinks(filepath.Join("/sys/class/net", ifname))
@@ -631,14 +251,6 @@ func linkObservationMissing(output []byte, err error) bool {
 		}
 	}
 	return false
-}
-
-func (c VXLANTunnelController) saveTeardownError(resource api.Resource, status map[string]any, reason string, err error) error {
-	status["phase"] = "Error"
-	status["reason"] = reason
-	status["error"] = err.Error()
-	_ = c.Store.SaveObjectStatus(api.NetAPIVersion, "VXLANTunnel", resource.Metadata.Name, status)
-	return fmt.Errorf("VXLANTunnel/%s fail-closed teardown: %w", resource.Metadata.Name, err)
 }
 
 func (c VXLANTunnelController) baseStatus(cfg vxlan.Config) map[string]any {

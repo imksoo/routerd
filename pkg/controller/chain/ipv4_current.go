@@ -22,9 +22,6 @@ type currentIPv4Link struct {
 
 // reconcileCurrentIPv4Addresses compares current configured and dynamic addresses with the kernel.
 func (c IPv4StaticAddressController) reconcileCurrentIPv4Addresses(ctx context.Context) error {
-	if c.DryRun {
-		return nil
-	}
 	interfaces, err := net.Interfaces()
 	if err != nil {
 		return fmt.Errorf("observe interfaces: %w", err)

@@ -402,12 +402,6 @@ Configures a time server and its upstream servers using chrony or FreeBSD ntpd.
 
 Ensures selected OS packages are installed. The controller selects the first package set whose os exactly matches the running host.
 
-### RouterdCluster
-
-[RouterdCluster](resources/RouterdCluster.md)
-
-Coordinates which routerd process may perform mutations through a file lease and OS file locking. It is not VRRP election or peer network discovery.
-
 ### Sysctl
 
 [Sysctl](resources/Sysctl.md)

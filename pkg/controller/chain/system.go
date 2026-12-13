@@ -32,8 +32,8 @@ type NetworkAdoptionController struct {
 	Bus    interface {
 		Publish(context.Context, daemonapi.DaemonEvent) error
 	}
-	Store              Store
-	DryRun             bool
+	Store Store
+
 	networkdDropinBase string
 	resolvedDropinDir  string
 }
@@ -87,32 +87,28 @@ func (c NetworkAdoptionController) Reconcile(ctx context.Context) error {
 				"ifname": ifname,
 				"paths":  paths,
 				"error":  err.Error(),
-				"dryRun": c.DryRun,
+				"dryRun": false,
 			}); saveErr != nil {
 				adoptionErrors = append(adoptionErrors, saveErr)
 			}
 			adoptionErrors = append(adoptionErrors, fmt.Errorf("NetworkAdoption/%s: %w", resource.Metadata.Name, err))
 			continue
 		}
-		if changed && !c.DryRun && firstNonEmpty(spec.State, "present") != "absent" && lanInterfaces[ifname] && spec.SystemdNetworkd.DisableIPv6RA {
+		if changed && firstNonEmpty(spec.State, "present") != "absent" && lanInterfaces[ifname] && spec.SystemdNetworkd.DisableIPv6RA {
 			if err := flushLANIPv6RADefaultRoute(ctx, ifname); err != nil {
 				return err
 			}
 		}
-		phase := "Applied"
-		if c.DryRun && changed {
-			phase = "Rendered"
-		}
 		if err := c.Store.SaveObjectStatus(api.SystemAPIVersion, "NetworkAdoption", resource.Metadata.Name, map[string]any{
-			"phase":   phase,
+			"phase":   "Applied",
 			"ifname":  ifname,
 			"paths":   paths,
 			"changed": changed,
-			"dryRun":  c.DryRun,
+			"dryRun":  false,
 		}); err != nil {
 			return err
 		}
-		if changed && !c.DryRun && c.Bus != nil {
+		if changed && c.Bus != nil {
 			event := daemonapi.NewEvent(daemonapi.DaemonRef{Name: "routerd", Kind: "routerd", Instance: "controller"}, "routerd.system.network_adoption.applied", daemonapi.SeverityInfo)
 			event.Resource = &daemonapi.ResourceRef{APIVersion: api.SystemAPIVersion, Kind: "NetworkAdoption", Name: resource.Metadata.Name}
 			event.Attributes = map[string]string{"ifname": ifname, "paths": strings.Join(paths, ",")}
@@ -153,7 +149,7 @@ func (c NetworkAdoptionController) cleanupStaleNetworkdAdoptionDropins(ctx conte
 		}
 	}
 	if len(stale) == 0 {
-		if pending != "" && !c.DryRun {
+		if pending != "" {
 			return c.Store.SaveObjectStatus(api.SystemAPIVersion, "NetworkAdoptionCleanup", cleanupStatus, map[string]any{"pending": ""})
 		}
 		return nil
@@ -184,30 +180,25 @@ func (c NetworkAdoptionController) cleanupStaleNetworkdAdoptionDropins(ctx conte
 		}
 	}
 	if len(stale) == 0 {
-		if pending != "" && !c.DryRun {
+		if pending != "" {
 			return c.Store.SaveObjectStatus(api.SystemAPIVersion, "NetworkAdoptionCleanup", cleanupStatus, map[string]any{"pending": ""})
 		}
 		return nil
 	}
-	if !c.DryRun {
-		dirs := make([]string, 0, len(stale))
-		for dir := range stale {
-			dirs = append(dirs, dir)
-		}
-		sort.Strings(dirs)
-		if err := c.Store.SaveObjectStatus(api.SystemAPIVersion, "NetworkAdoptionCleanup", cleanupStatus, map[string]any{"pending": strings.Join(dirs, "\n")}); err != nil {
-			return fmt.Errorf("save pending networkd adoption cleanup: %w", err)
-		}
+	dirs := make([]string, 0, len(stale))
+	for dir := range stale {
+		dirs = append(dirs, dir)
+	}
+	sort.Strings(dirs)
+	if err := c.Store.SaveObjectStatus(api.SystemAPIVersion, "NetworkAdoptionCleanup", cleanupStatus, map[string]any{"pending": strings.Join(dirs, "\n")}); err != nil {
+		return fmt.Errorf("save pending networkd adoption cleanup: %w", err)
 	}
 	for _, path := range paths {
 		if stale[filepath.Base(filepath.Dir(path))] {
-			if _, err := removeFileIfExists(path, c.DryRun); err != nil {
+			if _, err := removeFileIfExists(path); err != nil {
 				return err
 			}
 		}
-	}
-	if c.DryRun {
-		return nil
 	}
 	if _, err := runOutputCommandContext(ctx, "networkctl", "reload"); err != nil {
 		return fmt.Errorf("reload networkd after adoption cleanup: %w", err)
@@ -238,9 +229,6 @@ func (c NetworkAdoptionController) cleanupStaleResolvedAdoptionDropins(ctx conte
 	var paths []string
 	if present {
 		paths = append(paths, path)
-	}
-	if c.DryRun {
-		return paths, present, nil
 	}
 	const cleanupStatus = "resolved-adoption-cleanup"
 	pending, _ := c.Store.ObjectStatus(api.SystemAPIVersion, "NetworkAdoptionCleanup", cleanupStatus)["pending"].(bool)
@@ -329,7 +317,7 @@ func (c NetworkAdoptionController) applyNetworkAdoption(ctx context.Context, nam
 			path := filepath.Join(c.networkdDropinBase, filepath.Base(networkFile)+".d", "90-routerd-adoption.conf")
 			paths = append(paths, path)
 			if state == "absent" {
-				removed, err := removeFileIfExists(path, c.DryRun)
+				removed, err := removeFileIfExists(path)
 				if err != nil {
 					return paths, changed, err
 				}
@@ -353,7 +341,7 @@ func (c NetworkAdoptionController) applyNetworkAdoption(ctx context.Context, nam
 					return paths, changed, err
 				}
 				data := networkdAdoptionDropin(networkdSpec, networkdSpec.DisableDHCPv6, acceptRA)
-				fileChanged, err := writeFileIfChanged(path, data, 0644, c.DryRun)
+				fileChanged, err := writeFileIfChanged(path, data, 0644)
 				if err != nil {
 					return paths, changed, err
 				}
@@ -366,14 +354,14 @@ func (c NetworkAdoptionController) applyNetworkAdoption(ctx context.Context, nam
 		path := filepath.Join(c.resolvedDropinDir, "90-routerd-adoption.conf")
 		paths = append(paths, path)
 		if state == "absent" {
-			removed, err := removeFileIfExists(path, c.DryRun)
+			removed, err := removeFileIfExists(path)
 			if err != nil {
 				return paths, changed, err
 			}
 			resolvedChanged = removed
 		} else {
 			data := resolvedAdoptionDropin(spec.SystemdResolved)
-			fileChanged, err := writeFileIfChanged(path, data, 0644, c.DryRun)
+			fileChanged, err := writeFileIfChanged(path, data, 0644)
 			if err != nil {
 				return paths, changed, err
 			}
@@ -381,7 +369,7 @@ func (c NetworkAdoptionController) applyNetworkAdoption(ctx context.Context, nam
 		}
 		changed = changed || resolvedChanged
 	}
-	if c.DryRun || !api.BoolDefault(spec.Reload, true) {
+	if !api.BoolDefault(spec.Reload, true) {
 		return paths, changed, nil
 	}
 	retry := c.Store.ObjectStatus(api.SystemAPIVersion, "NetworkAdoption", name)["phase"] == "Error"
@@ -433,8 +421,8 @@ type SystemdUnitController struct {
 	Bus            interface {
 		Publish(context.Context, daemonapi.DaemonEvent) error
 	}
-	Store                Store
-	DryRun               bool
+	Store Store
+
 	systemdSystemDir     string
 	arpObservers         []mobilityARPObserverDaemonSpec
 	BGPSocketPath        string
@@ -507,7 +495,7 @@ func (c SystemdUnitController) Reconcile(ctx context.Context) error {
 					"unitName":  unitName,
 					"path":      path,
 					"error":     err.Error(),
-					"dryRun":    c.DryRun,
+					"dryRun":    false,
 					"updatedAt": time.Now().UTC().Format(time.RFC3339Nano),
 				}); saveErr != nil {
 					return saveErr
@@ -515,9 +503,6 @@ func (c SystemdUnitController) Reconcile(ctx context.Context) error {
 				return err
 			}
 			phase := "Applied"
-			if c.DryRun && changed {
-				phase = "Rendered"
-			}
 			if firstNonEmpty(spec.State, "present") == "absent" {
 				phase = "Removed"
 			}
@@ -526,14 +511,14 @@ func (c SystemdUnitController) Reconcile(ctx context.Context) error {
 				"unitName":          unitName,
 				"path":              path,
 				"changed":           changed,
-				"dryRun":            c.DryRun,
+				"dryRun":            false,
 				"advertiseExitNode": spec.AdvertiseExitNode,
 				"advertiseRoutes":   strings.Join(spec.AdvertiseRoutes, ","),
 				"acceptDNS":         boolPointerStatus(spec.AcceptDNS),
 				"acceptRoutes":      boolPointerStatus(spec.AcceptRoutes),
 				"updatedAt":         time.Now().UTC().Format(time.RFC3339Nano),
 			}
-			if firstNonEmpty(spec.State, "present") != "absent" && !c.DryRun {
+			if firstNonEmpty(spec.State, "present") != "absent" {
 				runtimeStatus, err := observeTailscaleRuntime(ctx, spec)
 				if err != nil {
 					status["runtimeObserved"] = false
@@ -562,7 +547,7 @@ func (c SystemdUnitController) Reconcile(ctx context.Context) error {
 			if err := c.Store.SaveObjectStatus(api.NetAPIVersion, "TailscaleNode", resource.Metadata.Name, status); err != nil {
 				return err
 			}
-			if changed && !c.DryRun && c.Bus != nil {
+			if changed && c.Bus != nil {
 				event := daemonapi.NewEvent(daemonapi.DaemonRef{Name: "routerd", Kind: "routerd", Instance: "controller"}, "routerd.tailscale.node.applied", daemonapi.SeverityInfo)
 				event.Resource = &daemonapi.ResourceRef{APIVersion: api.NetAPIVersion, Kind: "TailscaleNode", Name: resource.Metadata.Name}
 				event.Attributes = map[string]string{"unitName": unitName, "advertiseRoutes": strings.Join(spec.AdvertiseRoutes, ","), "advertiseExitNode": fmt.Sprint(spec.AdvertiseExitNode)}
@@ -592,7 +577,7 @@ func (c SystemdUnitController) Reconcile(ctx context.Context) error {
 					"unitName": unitName,
 					"path":     path,
 					"error":    err.Error(),
-					"dryRun":   c.DryRun,
+					"dryRun":   false,
 				}); saveErr != nil {
 					return saveErr
 				}
@@ -600,9 +585,7 @@ func (c SystemdUnitController) Reconcile(ctx context.Context) error {
 			}
 			phase := "Applied"
 			reason := ""
-			if c.DryRun && changed {
-				phase = "Rendered"
-			} else if activationQueued {
+			if activationQueued {
 				phase = "Activating"
 				reason = "RestartQueued"
 			}
@@ -613,7 +596,7 @@ func (c SystemdUnitController) Reconcile(ctx context.Context) error {
 					"reason":    "Disabled",
 					"daemon":    healthcheck.DaemonKind,
 					"unitName":  unitName,
-					"dryRun":    c.DryRun,
+					"dryRun":    false,
 					"updatedAt": time.Now().UTC().Format(time.RFC3339Nano),
 				}); err != nil {
 					return err
@@ -624,7 +607,7 @@ func (c SystemdUnitController) Reconcile(ctx context.Context) error {
 				"unitName": unitName,
 				"path":     path,
 				"changed":  changed,
-				"dryRun":   c.DryRun,
+				"dryRun":   false,
 			}
 			if reason != "" {
 				status["reason"] = reason
@@ -632,7 +615,7 @@ func (c SystemdUnitController) Reconcile(ctx context.Context) error {
 			if err := c.Store.SaveObjectStatus(api.SystemAPIVersion, "ServiceUnit", unitName, status); err != nil {
 				return err
 			}
-			if changed && !c.DryRun && c.Bus != nil {
+			if changed && c.Bus != nil {
 				event := daemonapi.NewEvent(daemonapi.DaemonRef{Name: "routerd", Kind: "routerd", Instance: "controller"}, "routerd.system.service_unit.applied", daemonapi.SeverityInfo)
 				event.Resource = &daemonapi.ResourceRef{APIVersion: api.SystemAPIVersion, Kind: "ServiceUnit", Name: unitName}
 				event.Attributes = map[string]string{"unitName": unitName, "path": path, "source": "HealthCheck/" + resource.Metadata.Name}
@@ -713,7 +696,7 @@ func (c SystemdUnitController) reconcileConntrackdSyncUnits(ctx context.Context)
 			return fmt.Errorf("protect conntrackd sync for %s: %w", resource.ID(), err)
 		}
 		configPath := filepath.Join("/etc/conntrackd", "routerd-"+resource.Metadata.Name+".conf")
-		configChanged, err := writeFileIfChanged(configPath, data, 0644, c.DryRun)
+		configChanged, err := writeFileIfChanged(configPath, data, 0644)
 		if err != nil {
 			return err
 		}
@@ -724,13 +707,9 @@ func (c SystemdUnitController) reconcileConntrackdSyncUnits(ctx context.Context)
 		if err != nil {
 			return err
 		}
-		phase := "Running"
-		if c.DryRun {
-			phase = "Rendered"
-		}
 		if err := c.Store.SaveObjectStatus(api.NetAPIVersion, "NAT44SessionSync", resource.Metadata.Name, map[string]any{
-			"phase": phase, "mode": "conntrackd", "unitName": unitName, "configPath": configPath,
-			"configChanged": configChanged, "unitChanged": unitChanged, "dryRun": c.DryRun,
+			"phase": "Running", "mode": "conntrackd", "unitName": unitName, "configPath": configPath,
+			"configChanged": configChanged, "unitChanged": unitChanged, "dryRun": false,
 			"updatedAt": time.Now().UTC().Format(time.RFC3339Nano),
 		}); err != nil {
 			return err
@@ -780,7 +759,7 @@ func (c SystemdUnitController) reconcileDisabledPPPoESessions() error {
 			"reason":    "Disabled",
 			"interface": spec.Interface,
 			"ifname":    firstNonEmpty(spec.IfName, "ppp-"+resource.Metadata.Name),
-			"dryRun":    c.DryRun,
+			"dryRun":    false,
 			"updatedAt": time.Now().UTC().Format(time.RFC3339Nano),
 		}); err != nil {
 			return err
@@ -913,9 +892,6 @@ func (c SystemdUnitController) reconcileEventFederationUnits(ctx context.Context
 // the helper. This keeps ordinary/status-only reconciliations from restarting
 // it repeatedly, while a failed restart leaves the marker stale for retry.
 func (c SystemdUnitController) applyEventFederationConfig(ctx context.Context, stateDir, group, unitName string, wasActive bool) error {
-	if c.DryRun {
-		return nil
-	}
 	configPath := filepath.Join(stateDir, "eventd", group, "config.json")
 	digest, found, err := eventFederationConfigDigest(configPath)
 	if err != nil {
@@ -953,7 +929,7 @@ func (c SystemdUnitController) applyEventFederationConfig(ctx context.Context, s
 		return nil
 	}
 
-	if _, err := writeFileIfChanged(markerPath, []byte(digest+"\n"), 0o644, false); err != nil {
+	if _, err := writeFileIfChanged(markerPath, []byte(digest+"\n"), 0o644); err != nil {
 		return fmt.Errorf("record applied event federation config %s: %w", markerPath, err)
 	}
 	return nil
@@ -990,28 +966,24 @@ func (c SystemdUnitController) reconcileSyntheticSystemdHelperUnit(ctx context.C
 			"path":     path,
 			"source":   source,
 			"error":    err.Error(),
-			"dryRun":   c.DryRun,
+			"dryRun":   false,
 		}); saveErr != nil {
 			return saveErr
 		}
 		return err
 	}
-	phase := "Applied"
-	if c.DryRun && changed {
-		phase = "Rendered"
-	}
 	status := map[string]any{
-		"phase":    phase,
+		"phase":    "Applied",
 		"unitName": unitName,
 		"path":     path,
 		"source":   source,
 		"changed":  changed,
-		"dryRun":   c.DryRun,
+		"dryRun":   false,
 	}
 	if err := c.Store.SaveObjectStatus(api.SystemAPIVersion, "ServiceUnit", unitName, status); err != nil {
 		return err
 	}
-	if changed && !c.DryRun && c.Bus != nil {
+	if changed && c.Bus != nil {
 		event := daemonapi.NewEvent(daemonapi.DaemonRef{Name: "routerd", Kind: "routerd", Instance: "controller"}, "routerd.system.service_unit.applied", daemonapi.SeverityInfo)
 		event.Resource = &daemonapi.ResourceRef{APIVersion: api.SystemAPIVersion, Kind: "ServiceUnit", Name: unitName}
 		event.Attributes = map[string]string{"unitName": unitName, "path": path, "source": source}
@@ -1031,23 +1003,19 @@ func (c SystemdUnitController) reconcileLongLivedSystemdHelperUnit(ctx context.C
 			"path":     path,
 			"source":   source,
 			"error":    err.Error(),
-			"dryRun":   c.DryRun,
+			"dryRun":   false,
 		}); saveErr != nil {
 			return saveErr
 		}
 		return err
 	}
-	phase := "Applied"
-	if c.DryRun && changed {
-		phase = "Rendered"
-	}
 	status := map[string]any{
-		"phase":              phase,
+		"phase":              "Applied",
 		"unitName":           unitName,
 		"path":               path,
 		"source":             source,
 		"changed":            changed,
-		"dryRun":             c.DryRun,
+		"dryRun":             false,
 		"restartOnReconcile": false,
 	}
 	return c.Store.SaveObjectStatus(api.SystemAPIVersion, "ServiceUnit", unitName, status)
@@ -1068,7 +1036,7 @@ func (c SystemdUnitController) cleanupLongLivedSystemdHelperUnit(ctx context.Con
 			"path":      path,
 			"source":    source,
 			"error":     err.Error(),
-			"dryRun":    c.DryRun,
+			"dryRun":    false,
 			"updatedAt": time.Now().UTC().Format(time.RFC3339Nano),
 		}); saveErr != nil {
 			return saveErr
@@ -1082,7 +1050,7 @@ func (c SystemdUnitController) cleanupLongLivedSystemdHelperUnit(ctx context.Con
 			"path":      path,
 			"source":    source,
 			"changed":   true,
-			"dryRun":    c.DryRun,
+			"dryRun":    false,
 			"updatedAt": time.Now().UTC().Format(time.RFC3339Nano),
 		})
 	}
@@ -1183,25 +1151,21 @@ func (c SystemdUnitController) cleanupWhenFalseSystemdUnit(ctx context.Context, 
 			"path":     path,
 			"source":   ref.Source,
 			"error":    err.Error(),
-			"dryRun":   c.DryRun,
+			"dryRun":   false,
 		}
 		if saveErr := c.Store.SaveObjectStatus(api.SystemAPIVersion, "ServiceUnit", ref.UnitName, status); saveErr != nil {
 			return saveErr
 		}
 		return fmt.Errorf("cleanup when-false unit %s: %w", ref.UnitName, err)
 	}
-	unitPhase := "Removed"
-	if c.DryRun && changed {
-		unitPhase = "Rendered"
-	}
 	if err := c.Store.SaveObjectStatus(api.SystemAPIVersion, "ServiceUnit", ref.UnitName, map[string]any{
-		"phase":    unitPhase,
+		"phase":    "Removed",
 		"reason":   "WhenFalse",
 		"unitName": ref.UnitName,
 		"path":     path,
 		"source":   ref.Source,
 		"changed":  changed,
-		"dryRun":   c.DryRun,
+		"dryRun":   false,
 	}); err != nil {
 		return err
 	}
@@ -1210,14 +1174,14 @@ func (c SystemdUnitController) cleanupWhenFalseSystemdUnit(ctx context.Context, 
 			"phase":     "Pending",
 			"reason":    "WhenFalse",
 			"unitName":  ref.UnitName,
-			"dryRun":    c.DryRun,
+			"dryRun":    false,
 			"updatedAt": now,
 		}
 		if err := c.Store.SaveObjectStatus(ref.APIVersion, ref.Kind, ref.Name, resourceStatus); err != nil {
 			return err
 		}
 	}
-	if changed && !c.DryRun && c.Bus != nil {
+	if changed && c.Bus != nil {
 		event := daemonapi.NewEvent(daemonapi.DaemonRef{Name: "routerd", Kind: "routerd", Instance: "controller"}, "routerd.system.service_unit.removed", daemonapi.SeverityInfo)
 		event.Resource = &daemonapi.ResourceRef{APIVersion: api.SystemAPIVersion, Kind: "ServiceUnit", Name: ref.UnitName}
 		event.Reason = "WhenFalse"
@@ -1368,11 +1332,11 @@ func (c SystemdUnitController) applyHealthCheckSystemdUnit(ctx context.Context, 
 		Environment: telemetryEnv,
 	})
 	data := render.SystemdUnit(unitName, unit)
-	changed, err := writeFileIfChanged(path, data, 0644, c.DryRun)
+	changed, err := writeFileIfChanged(path, data, 0644)
 	if err != nil {
 		return changed, false, err
 	}
-	if !c.DryRun && !changed {
+	if !changed {
 		out, err := runOutputCommandContext(ctx, "systemctl", "show", "--property=NeedDaemonReload", "--value", unitName)
 		if err != nil {
 			return false, false, fmt.Errorf("check unit %s reload state: %w", unitName, err)
@@ -1380,9 +1344,6 @@ func (c SystemdUnitController) applyHealthCheckSystemdUnit(ctx context.Context, 
 		changed = strings.TrimSpace(string(out)) == "yes"
 	}
 	if healthCheckDisabled(spec) {
-		if c.DryRun {
-			return changed, false, nil
-		}
 		if changed {
 			if _, err := runOutputCommandContext(ctx, "systemctl", "daemon-reload"); err != nil {
 				return changed, false, err
@@ -1394,9 +1355,6 @@ func (c SystemdUnitController) applyHealthCheckSystemdUnit(ctx context.Context, 
 			}
 			_, _ = runOutputCommandContext(ctx, "systemctl", "reset-failed", unitName)
 		}
-		return changed, false, nil
-	}
-	if c.DryRun {
 		return changed, false, nil
 	}
 	if changed {
@@ -1441,9 +1399,6 @@ func (c SystemdUnitController) applyHealthCheckSystemdUnit(ctx context.Context, 
 }
 
 func (c SystemdUnitController) cleanupStaleHealthCheckUnits(ctx context.Context) error {
-	if c.DryRun {
-		return nil
-	}
 	desired := map[string]bool{}
 	for _, resource := range c.Router.Spec.Resources {
 		if resource.Kind != "HealthCheck" {
@@ -1482,9 +1437,6 @@ func (c SystemdUnitController) cleanupStaleHealthCheckUnits(ctx context.Context)
 }
 
 func (c SystemdUnitController) cleanupStaleDNSResolverUnits(ctx context.Context) error {
-	if c.DryRun {
-		return nil
-	}
 	desired := map[string]bool{}
 	for _, resource := range c.Router.Spec.Resources {
 		if resource.Kind != "DNSResolver" {
@@ -1544,9 +1496,6 @@ func (c SystemdUnitController) cleanupStaleDNSResolverUnits(ctx context.Context)
 }
 
 func (c SystemdUnitController) cleanupStaleEventFederationUnits(ctx context.Context) error {
-	if c.DryRun {
-		return nil
-	}
 	desired := map[string]bool{}
 	for _, resource := range c.Router.Spec.Resources {
 		if resource.Kind != "EventGroup" {
@@ -1618,9 +1567,6 @@ func (c SystemdUnitController) applySystemdUnit(ctx context.Context, name, path,
 	state := firstNonEmpty(spec.State, "present")
 	var changed bool
 	if state == "absent" {
-		if c.DryRun {
-			return removeFileIfExists(path, true)
-		}
 		unitState, err := runOutputCommandContext(ctx, "systemctl", "show", "--property=ActiveState", "--property=UnitFileState", unitName)
 		if err != nil {
 			return false, fmt.Errorf("check unit %s state: %w", unitName, err)
@@ -1644,7 +1590,7 @@ func (c SystemdUnitController) applySystemdUnit(ctx context.Context, name, path,
 			}
 			changed = true
 		}
-		removed, err := removeFileIfExists(path, false)
+		removed, err := removeFileIfExists(path)
 		if err != nil {
 			return changed, err
 		}
@@ -1661,14 +1607,11 @@ func (c SystemdUnitController) applySystemdUnit(ctx context.Context, name, path,
 		return changed, nil
 	}
 	data := render.SystemdUnit(name, spec)
-	fileChanged, err := writeFileIfChanged(path, data, 0644, c.DryRun)
+	fileChanged, err := writeFileIfChanged(path, data, 0644)
 	if err != nil {
 		return changed, err
 	}
 	changed = changed || fileChanged
-	if c.DryRun {
-		return changed, nil
-	}
 	if !fileChanged {
 		out, err := runOutputCommandContext(ctx, "systemctl", "show", "--property=NeedDaemonReload", "--value", unitName)
 		if err != nil {
@@ -1715,12 +1658,9 @@ func (c SystemdUnitController) applySystemdUnit(ctx context.Context, name, path,
 
 func (c SystemdUnitController) applyLongLivedSystemdUnit(ctx context.Context, path, unitName string, spec api.SystemdUnitSpec) (bool, error) {
 	data := render.SystemdUnit(unitName, spec)
-	fileChanged, err := writeFileIfChanged(path, data, 0644, c.DryRun)
+	fileChanged, err := writeFileIfChanged(path, data, 0644)
 	if err != nil {
 		return false, err
-	}
-	if c.DryRun {
-		return fileChanged, nil
 	}
 	if !fileChanged {
 		out, err := runOutputCommandContext(ctx, "systemctl", "show", "--property=NeedDaemonReload", "--value", unitName)
@@ -1909,7 +1849,7 @@ func systemdBool(value bool) string {
 	return "no"
 }
 
-func writeFileIfChanged(path string, data []byte, mode os.FileMode, dryRun bool) (bool, error) {
+func fileChanged(path string, data []byte) (bool, error) {
 	current, err := os.ReadFile(path)
 	if err == nil && bytes.Equal(current, data) {
 		return false, nil
@@ -1917,8 +1857,12 @@ func writeFileIfChanged(path string, data []byte, mode os.FileMode, dryRun bool)
 	if err != nil && !os.IsNotExist(err) {
 		return false, err
 	}
-	if dryRun {
-		return true, nil
+	return true, nil
+}
+
+func writeFileIfChanged(path string, data []byte, mode os.FileMode) (bool, error) {
+	if changed, err := fileChanged(path, data); err != nil || !changed {
+		return false, err
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 		return false, err
@@ -1929,17 +1873,11 @@ func writeFileIfChanged(path string, data []byte, mode os.FileMode, dryRun bool)
 	return true, nil
 }
 
-func removeFileIfExists(path string, dryRun bool) (bool, error) {
-	if _, err := os.Stat(path); err != nil {
+func removeFileIfExists(path string) (bool, error) {
+	if err := os.Remove(path); err != nil {
 		if os.IsNotExist(err) {
 			return false, nil
 		}
-		return false, err
-	}
-	if dryRun {
-		return true, nil
-	}
-	if err := os.Remove(path); err != nil {
 		return false, err
 	}
 	return true, nil

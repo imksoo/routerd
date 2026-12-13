@@ -28,8 +28,7 @@ type KernelModuleController struct {
 	Bus    interface {
 		Publish(context.Context, daemonapi.DaemonEvent) error
 	}
-	Store  Store
-	DryRun bool
+	Store Store
 }
 
 func (c KernelModuleController) Reconcile(ctx context.Context) error {
@@ -68,7 +67,7 @@ func (c KernelModuleController) Reconcile(ctx context.Context) error {
 					"reason":  "ApplyFailed",
 					"modules": compactStringList(append([]string(nil), spec.Modules...)),
 					"error":   err.Error(),
-					"dryRun":  c.DryRun,
+					"dryRun":  false,
 				})
 				return err
 			}
@@ -76,9 +75,6 @@ func (c KernelModuleController) Reconcile(ctx context.Context) error {
 		phase := "Applied"
 		if len(skipped) > 0 {
 			phase = "Degraded"
-		}
-		if c.DryRun && changed {
-			phase = "Rendered"
 		}
 		if err := c.Store.SaveObjectStatus(api.SystemAPIVersion, "KernelModule", resource.Metadata.Name, map[string]any{
 			"phase":      phase,
@@ -88,11 +84,11 @@ func (c KernelModuleController) Reconcile(ctx context.Context) error {
 			"changed":    changed,
 			"runtime":    api.BoolDefault(spec.Runtime, true),
 			"persistent": spec.Persistent,
-			"dryRun":     c.DryRun,
+			"dryRun":     false,
 		}); err != nil {
 			return err
 		}
-		if changed && !c.DryRun && c.Bus != nil {
+		if changed && c.Bus != nil {
 			event := daemonapi.NewEvent(daemonapi.DaemonRef{Name: "routerd", Kind: "routerd", Instance: "controller"}, "routerd.system.kernel_module.applied", daemonapi.SeverityInfo)
 			event.Resource = &daemonapi.ResourceRef{APIVersion: api.SystemAPIVersion, Kind: "KernelModule", Name: resource.Metadata.Name}
 			event.Attributes = map[string]string{"modules": strings.Join(spec.Modules, ",")}
@@ -142,10 +138,6 @@ func (c KernelModuleController) applyKernelModules(ctx context.Context, name str
 		for _, module := range modules {
 			if loadedModules[module] {
 				loaded = append(loaded, module)
-				continue
-			}
-			if c.DryRun {
-				changed = true
 				continue
 			}
 			commandName := "modprobe"
@@ -236,9 +228,6 @@ func (c KernelModuleController) writeKernelModulePersistence(path string, data [
 	} else if !os.IsNotExist(err) {
 		return false, err
 	}
-	if c.DryRun {
-		return true, nil
-	}
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 		return false, err
 	}
@@ -292,10 +281,6 @@ func (c KernelModuleController) removeStaleKernelModuleFiles(active map[string]b
 			return changed, err
 		}
 		if !info.Mode().IsRegular() {
-			continue
-		}
-		if c.DryRun {
-			changed = true
 			continue
 		}
 		if err := os.Remove(path); err != nil {

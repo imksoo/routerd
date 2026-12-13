@@ -29,7 +29,6 @@ type WireGuardController struct {
 	Router *api.Router
 	Bus    *bus.Bus
 	Store  Store
-	DryRun bool
 }
 
 type wireGuardPeersFromStatus struct {
@@ -978,7 +977,7 @@ func (c WireGuardController) cleanupStaleResources(ctx context.Context) error {
 			configured[res.Kind+"/"+res.Metadata.Name] = true
 		}
 	}
-	if !c.DryRun && platform.CurrentOS() == platform.OSLinux {
+	if platform.CurrentOS() == platform.OSLinux {
 		out, err := c.runWireGuardHostCommand(ctx, "ip", "-j", "link", "show", "type", "wireguard")
 		if err != nil {
 			return fmt.Errorf("list WireGuard links: %w: %s", err, strings.TrimSpace(string(out)))
@@ -1003,9 +1002,6 @@ func (c WireGuardController) cleanupStaleResources(ctx context.Context) error {
 	}
 	for _, item := range statuses {
 		if item.APIVersion != api.NetAPIVersion || (item.Kind != "WireGuardInterface" && item.Kind != "WireGuardPeer") || configured[item.Kind+"/"+item.Name] {
-			continue
-		}
-		if c.DryRun {
 			continue
 		}
 		if item.Kind == "WireGuardInterface" && platform.CurrentOS() != platform.OSLinux {
@@ -1048,7 +1044,7 @@ func (c WireGuardController) reconcileInterface(ctx context.Context, resource ap
 		"mtu":        cfg.MTU,
 		"fwmark":     cfg.FwMark,
 		"peerCount":  len(cfg.Peers),
-		"dryRun":     c.DryRun,
+		"dryRun":     false,
 	}
 	spec, err := resource.WireGuardInterfaceSpec()
 	if err != nil {
@@ -1070,7 +1066,7 @@ func (c WireGuardController) reconcileInterface(ctx context.Context, resource ap
 		c.savePeerPendingStatuses(resource.Metadata.Name, cfg.Peers, "PeersFromPending")
 		return nil
 	}
-	configHash := wireGuardConfigHash(cfg, c.DryRun)
+	configHash := wireGuardConfigHash(cfg)
 	if configHash != "" {
 		status["configHash"] = configHash
 	}
@@ -1082,13 +1078,12 @@ func (c WireGuardController) reconcileInterface(ctx context.Context, resource ap
 		c.savePeerPendingStatuses(resource.Metadata.Name, cfg.Peers, "InterfacePending")
 		return nil
 	}
-	controller := wireguard.Controller{DryRun: c.DryRun}
 	observed, statusErr := c.interfaceStatus(ctx, cfg.Name)
 	applied := false
 	current := c.Store.ObjectStatus(api.NetAPIVersion, "WireGuardInterface", resource.Metadata.Name)
-	if !c.DryRun && statusErr == nil && configHash != "" && fmt.Sprint(current["configHash"]) == configHash && c.interfaceMatchesDesired(ctx, cfg, observed) {
+	if statusErr == nil && configHash != "" && fmt.Sprint(current["configHash"]) == configHash && c.interfaceMatchesDesired(ctx, cfg, observed) {
 		status["reason"] = "AlreadyConfigured"
-	} else if _, err := controller.Apply(ctx, cfg); err != nil {
+	} else if _, err := wireguard.Apply(ctx, cfg); err != nil {
 		status["phase"] = "Error"
 		status["reason"] = "ApplyFailed"
 		status["error"] = err.Error()
@@ -1110,8 +1105,6 @@ func (c WireGuardController) reconcileInterface(ctx context.Context, resource ap
 		if platform.CurrentOS() != platform.OSLinux {
 			firewallStatus["phase"] = "NotApplicable"
 			firewallStatus["reason"] = "HostFirewallManagedOnLinuxOnly"
-		} else if c.DryRun {
-			firewallStatus["phase"] = "Planned"
 		} else if err := c.ensureWireGuardInputAccept(ctx, cfg.ListenPort); err != nil {
 			firewallStatus["phase"] = "Error"
 			firewallStatus["lastError"] = err.Error()
@@ -1130,9 +1123,6 @@ func (c WireGuardController) reconcileInterface(ctx context.Context, resource ap
 		status["hostFirewall"] = firewallStatus
 	}
 	status["phase"] = "Up"
-	if c.DryRun {
-		status["phase"] = "Planned"
-	}
 	if statusErr == nil {
 		if observed.PublicKey != "" {
 			status["publicKey"] = observed.PublicKey
@@ -1145,11 +1135,9 @@ func (c WireGuardController) reconcileInterface(ctx context.Context, resource ap
 		}
 		status["peerCount"] = len(observed.Peers)
 		c.savePeerObservedStatuses(resource.Metadata.Name, cfg.Peers, observed.Peers)
-	} else if !c.DryRun {
+	} else {
 		status["statusError"] = statusErr.Error()
 		c.savePeerPendingStatuses(resource.Metadata.Name, cfg.Peers, "StatusUnavailable")
-	} else {
-		c.savePeerPendingStatuses(resource.Metadata.Name, cfg.Peers, "DryRun")
 	}
 	if _, ok := status["publicKey"]; !ok {
 		if publicKey := wireGuardPublicKeyFromConfig(cfg); publicKey != "" {
@@ -1165,7 +1153,7 @@ func (c WireGuardController) reconcileInterface(ctx context.Context, resource ap
 		event.Attributes = map[string]string{
 			"interface": cfg.Name,
 			"peers":     fmt.Sprintf("%d", len(cfg.Peers)),
-			"dryRun":    fmt.Sprintf("%t", c.DryRun),
+			"dryRun":    "false",
 		}
 		return c.Bus.Publish(ctx, event)
 	}
@@ -1258,7 +1246,7 @@ func (c WireGuardController) saveUnconfiguredPeerStatuses(iface string) error {
 			"reason":    "PeerSpecEmpty",
 			"interface": iface,
 			"ifname":    interfaceIfName(c.Router, iface),
-			"dryRun":    c.DryRun,
+			"dryRun":    false,
 		}); err != nil {
 			return err
 		}
@@ -1266,21 +1254,10 @@ func (c WireGuardController) saveUnconfiguredPeerStatuses(iface string) error {
 	return nil
 }
 
-func wireGuardConfigHash(cfg wireguard.InterfaceConfig, dryRun bool) string {
+func wireGuardConfigHash(cfg wireguard.InterfaceConfig) string {
 	resolved, err := wireguard.ResolveKeyFiles(cfg)
 	if err != nil {
-		if !dryRun {
-			return ""
-		}
-		resolved = cfg
-		if resolved.PrivateKey == "" && resolved.PrivateKeyFile != "" {
-			resolved.PrivateKey = "REDACTED_FROM_FILE"
-		}
-		for i := range resolved.Peers {
-			if resolved.Peers[i].PresharedKey == "" && resolved.Peers[i].PresharedKeyFile != "" {
-				resolved.Peers[i].PresharedKey = "REDACTED_FROM_FILE"
-			}
-		}
+		return ""
 	}
 	conf, err := wireguard.RenderSetConf(resolved)
 	if err != nil {
@@ -1405,7 +1382,7 @@ func (c WireGuardController) savePeerPendingStatuses(iface string, peers []wireg
 			"publicKey":  peer.PublicKey,
 			"allowedIPs": append([]string(nil), peer.AllowedIPs...),
 			"endpoint":   peer.Endpoint,
-			"dryRun":     c.DryRun,
+			"dryRun":     false,
 		})
 	}
 }
@@ -1425,7 +1402,7 @@ func (c WireGuardController) savePeerObservedStatuses(iface string, desired []wi
 			"allowedIPs":          append([]string(nil), peer.AllowedIPs...),
 			"endpoint":            peer.Endpoint,
 			"persistentKeepalive": peer.PersistentKeepalive,
-			"dryRun":              c.DryRun,
+			"dryRun":              false,
 		}
 		if got, ok := byKey[peer.PublicKey]; ok {
 			if got.LatestEndpoint != "" {

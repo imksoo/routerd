@@ -125,7 +125,6 @@ type DSLiteTunnelController struct {
 	DeclaredRouter *api.Router
 	Bus            *bus.Bus
 	Store          Store
-	DryRun         bool
 	ResolverPort   int
 }
 
@@ -158,7 +157,7 @@ func (c DSLiteTunnelController) reconcile(ctx context.Context) error {
 			}
 		}
 	}
-	if !c.DryRun && platform.CurrentOS() == platform.OSLinux {
+	if platform.CurrentOS() == platform.OSLinux {
 		retained, err := apply.ConfiguredVXLANInterfaces(declared, c.Router)
 		if err != nil {
 			return err
@@ -210,7 +209,7 @@ func (c DSLiteTunnelController) reconcile(ctx context.Context) error {
 		ifname := firstNonEmpty(spec.TunnelName, resource.Metadata.Name)
 		_, referenced := desired[ifname]
 		_, inUse := enabled[ifname]
-		if !c.DryRun && !referenced && !inUse {
+		if !referenced && !inUse {
 			if err := deleteDSLiteTunnel(ctx, ifname); err != nil {
 				failures = append(failures, fmt.Sprintf("remove %s: %v", resource.Metadata.Name, err))
 				if saveErr := c.Store.SaveObjectStatus(api.NetAPIVersion, "DSLiteTunnel", resource.Metadata.Name, map[string]any{"phase": "Error", "reason": "TunnelRemoveFailed", "interface": ifname, "error": err.Error()}); saveErr != nil {
@@ -219,7 +218,7 @@ func (c DSLiteTunnelController) reconcile(ctx context.Context) error {
 				continue
 			}
 		}
-		if err := c.Store.SaveObjectStatus(api.NetAPIVersion, "DSLiteTunnel", resource.Metadata.Name, map[string]any{"phase": PhaseDisabled, "reason": "WhenFalse", "interface": ifname, "dryRun": c.DryRun}); err != nil {
+		if err := c.Store.SaveObjectStatus(api.NetAPIVersion, "DSLiteTunnel", resource.Metadata.Name, map[string]any{"phase": PhaseDisabled, "reason": "WhenFalse", "interface": ifname, "dryRun": false}); err != nil {
 			return err
 		}
 	}
@@ -234,7 +233,7 @@ func (c DSLiteTunnelController) reconcile(ctx context.Context) error {
 		if !api.BoolDefault(spec.Enabled, true) {
 			ifname := firstNonEmpty(spec.TunnelName, resource.Metadata.Name)
 			_, inUse := enabled[ifname]
-			if !c.DryRun && !inUse {
+			if !inUse {
 				if err := deleteDSLiteTunnel(ctx, ifname); err != nil {
 					failures = append(failures, fmt.Sprintf("remove %s: %v", resource.Metadata.Name, err))
 					if saveErr := c.Store.SaveObjectStatus(api.NetAPIVersion, "DSLiteTunnel", resource.Metadata.Name, map[string]any{"phase": "Error", "reason": "TunnelRemoveFailed", "interface": ifname, "error": err.Error()}); saveErr != nil {
@@ -243,7 +242,7 @@ func (c DSLiteTunnelController) reconcile(ctx context.Context) error {
 					continue
 				}
 			}
-			if err := c.Store.SaveObjectStatus(api.NetAPIVersion, "DSLiteTunnel", resource.Metadata.Name, map[string]any{"phase": PhaseDisabled, "reason": "Disabled", "interface": ifname, "dryRun": c.DryRun}); err != nil {
+			if err := c.Store.SaveObjectStatus(api.NetAPIVersion, "DSLiteTunnel", resource.Metadata.Name, map[string]any{"phase": PhaseDisabled, "reason": "Disabled", "interface": ifname, "dryRun": false}); err != nil {
 				return err
 			}
 			continue
@@ -278,49 +277,47 @@ func (c DSLiteTunnelController) reconcile(ctx context.Context) error {
 		}
 		innerLocal, innerLocalPending, err := dsliteInnerLocalIPv4(c.Router, c.Store, spec)
 		if innerLocalPending != "" {
-			_ = c.Store.SaveObjectStatus(api.NetAPIVersion, "DSLiteTunnel", resource.Metadata.Name, map[string]any{"phase": "Pending", "reason": innerLocalPending, "aftrName": aftrName, "aftrIPv6": remote, "dryRun": c.DryRun})
+			_ = c.Store.SaveObjectStatus(api.NetAPIVersion, "DSLiteTunnel", resource.Metadata.Name, map[string]any{"phase": "Pending", "reason": innerLocalPending, "aftrName": aftrName, "aftrIPv6": remote, "dryRun": false})
 			continue
 		}
 		if err != nil {
-			_ = c.Store.SaveObjectStatus(api.NetAPIVersion, "DSLiteTunnel", resource.Metadata.Name, map[string]any{"phase": "Error", "reason": "InnerLocalIPv4Invalid", "error": err.Error(), "dryRun": c.DryRun})
+			_ = c.Store.SaveObjectStatus(api.NetAPIVersion, "DSLiteTunnel", resource.Metadata.Name, map[string]any{"phase": "Error", "reason": "InnerLocalIPv4Invalid", "error": err.Error(), "dryRun": false})
 			continue
 		}
-		status := map[string]any{"phase": "Up", "interface": ifname, "tunnelName": ifname, "device": ifname, "localIPv6": local, "innerLocalIPv4": innerLocal, "innerRemoteIPv4": dsliteInnerRemoteIPv4, "localInterface": localIfName, "aftrName": aftrName, "aftrIPv6": remote, "mtu": mtu, "dryRun": c.DryRun}
+		status := map[string]any{"phase": "Up", "interface": ifname, "tunnelName": ifname, "device": ifname, "localIPv6": local, "innerLocalIPv4": innerLocal, "innerRemoteIPv4": dsliteInnerRemoteIPv4, "localInterface": localIfName, "aftrName": aftrName, "aftrIPv6": remote, "mtu": mtu, "dryRun": false}
 		changed := statusChanged(c.Store.ObjectStatus(api.NetAPIVersion, "DSLiteTunnel", resource.Metadata.Name), status)
-		if !c.DryRun {
-			if localIfName != "" {
-				delegatedSource := firstNonEmpty(spec.LocalAddressSource, "interface") == "delegatedAddress"
-				if err := ensureIPv6LocalEndpoint(ctx, localIfName, local, delegatedSource); err != nil {
-					failures = append(failures, fmt.Sprintf("%s: %v", resource.Metadata.Name, err))
-					_ = c.Store.SaveObjectStatus(api.NetAPIVersion, "DSLiteTunnel", resource.Metadata.Name, map[string]any{"phase": "Error", "reason": "LocalEndpointApplyFailed", "interface": ifname, "localIPv6": local, "aftrIPv6": remote, "error": err.Error(), "dryRun": c.DryRun})
-					continue
-				}
-				if delegatedSource && !waitForIPv6AddressReady(ctx, localIfName, local+"/128", 3*time.Second) {
-					// A delegated /128 staged on a DOWN VMAC becomes tentative when
-					// the new MASTER raises that link.  Do not create an UP tunnel or
-					// start its health check until the outer source is usable.
-					_ = c.Store.SaveObjectStatus(api.NetAPIVersion, "DSLiteTunnel", resource.Metadata.Name, map[string]any{"phase": "Pending", "reason": "LocalIPv6NotReady", "interface": ifname, "localIPv6": local, "aftrIPv6": remote, "dryRun": c.DryRun})
-					continue
-				}
-			}
-			resolvedIfName, err := ensureDSLiteTunnel(ctx, c.Router, spec, ifname, remote, local, innerLocal)
-			if err != nil {
+		if localIfName != "" {
+			delegatedSource := firstNonEmpty(spec.LocalAddressSource, "interface") == "delegatedAddress"
+			if err := ensureIPv6LocalEndpoint(ctx, localIfName, local, delegatedSource); err != nil {
 				failures = append(failures, fmt.Sprintf("%s: %v", resource.Metadata.Name, err))
-				_ = c.Store.SaveObjectStatus(api.NetAPIVersion, "DSLiteTunnel", resource.Metadata.Name, map[string]any{"phase": "Error", "reason": "TunnelApplyFailed", "interface": ifname, "localIPv6": local, "aftrIPv6": remote, "error": err.Error(), "dryRun": c.DryRun})
+				_ = c.Store.SaveObjectStatus(api.NetAPIVersion, "DSLiteTunnel", resource.Metadata.Name, map[string]any{"phase": "Error", "reason": "LocalEndpointApplyFailed", "interface": ifname, "localIPv6": local, "aftrIPv6": remote, "error": err.Error(), "dryRun": false})
 				continue
 			}
-			actualIfName = firstNonEmpty(resolvedIfName, ifname)
-			if actualIfName != ifname {
-				status["interface"] = actualIfName
-				status["device"] = actualIfName
-				status["aliasOf"] = actualIfName
-				status["desiredTunnelName"] = ifname
-			}
-			if err := setDSLiteTunnelLinkUp(ctx, actualIfName, mtu); err != nil {
-				failures = append(failures, fmt.Sprintf("%s: %v", resource.Metadata.Name, err))
-				_ = c.Store.SaveObjectStatus(api.NetAPIVersion, "DSLiteTunnel", resource.Metadata.Name, map[string]any{"phase": "Error", "reason": "LinkApplyFailed", "interface": ifname, "localIPv6": local, "aftrIPv6": remote, "error": err.Error(), "dryRun": c.DryRun})
+			if delegatedSource && !waitForIPv6AddressReady(ctx, localIfName, local+"/128", 3*time.Second) {
+				// A delegated /128 staged on a DOWN VMAC becomes tentative when
+				// the new MASTER raises that link.  Do not create an UP tunnel or
+				// start its health check until the outer source is usable.
+				_ = c.Store.SaveObjectStatus(api.NetAPIVersion, "DSLiteTunnel", resource.Metadata.Name, map[string]any{"phase": "Pending", "reason": "LocalIPv6NotReady", "interface": ifname, "localIPv6": local, "aftrIPv6": remote, "dryRun": false})
 				continue
 			}
+		}
+		resolvedIfName, err := ensureDSLiteTunnel(ctx, c.Router, spec, ifname, remote, local, innerLocal)
+		if err != nil {
+			failures = append(failures, fmt.Sprintf("%s: %v", resource.Metadata.Name, err))
+			_ = c.Store.SaveObjectStatus(api.NetAPIVersion, "DSLiteTunnel", resource.Metadata.Name, map[string]any{"phase": "Error", "reason": "TunnelApplyFailed", "interface": ifname, "localIPv6": local, "aftrIPv6": remote, "error": err.Error(), "dryRun": false})
+			continue
+		}
+		actualIfName = firstNonEmpty(resolvedIfName, ifname)
+		if actualIfName != ifname {
+			status["interface"] = actualIfName
+			status["device"] = actualIfName
+			status["aliasOf"] = actualIfName
+			status["desiredTunnelName"] = ifname
+		}
+		if err := setDSLiteTunnelLinkUp(ctx, actualIfName, mtu); err != nil {
+			failures = append(failures, fmt.Sprintf("%s: %v", resource.Metadata.Name, err))
+			_ = c.Store.SaveObjectStatus(api.NetAPIVersion, "DSLiteTunnel", resource.Metadata.Name, map[string]any{"phase": "Error", "reason": "LinkApplyFailed", "interface": ifname, "localIPv6": local, "aftrIPv6": remote, "error": err.Error(), "dryRun": false})
+			continue
 		}
 		if err := c.Store.SaveObjectStatus(api.NetAPIVersion, "DSLiteTunnel", resource.Metadata.Name, status); err != nil {
 			return err
@@ -328,7 +325,7 @@ func (c DSLiteTunnelController) reconcile(ctx context.Context) error {
 		if changed && c.Bus != nil {
 			event := daemonapi.NewEvent(daemonapi.DaemonRef{Name: "routerd", Kind: "routerd", Instance: "controller"}, "routerd.tunnel.ds-lite.up", daemonapi.SeverityInfo)
 			event.Resource = &daemonapi.ResourceRef{APIVersion: api.NetAPIVersion, Kind: "DSLiteTunnel", Name: resource.Metadata.Name}
-			event.Attributes = map[string]string{"interface": ifname, "aftrIPv6": remote, "innerLocalIPv4": innerLocal, "dryRun": fmt.Sprintf("%t", c.DryRun)}
+			event.Attributes = map[string]string{"interface": ifname, "aftrIPv6": remote, "innerLocalIPv4": innerLocal, "dryRun": "false"}
 			if err := c.Bus.Publish(ctx, event); err != nil {
 				return err
 			}
@@ -398,7 +395,6 @@ type IPv4RouteController struct {
 	Bus               *bus.Bus
 	Store             Store
 	MobilityDataplane dynamicconfig.MobilityDataplanePlan
-	DryRun            bool
 }
 
 func (c IPv4RouteController) reconcile(ctx context.Context) error {
@@ -438,79 +434,77 @@ func (c IPv4RouteController) reconcile(ctx context.Context) error {
 				_ = c.Store.SaveObjectStatus(api.NetAPIVersion, "IPv4Route", resource.Metadata.Name, map[string]any{"phase": "Pending", "reason": "DeviceMissing"})
 				continue
 			}
-			if !c.DryRun && !interfaceDevicePresent(ctx, device) {
-				_ = c.Store.SaveObjectStatus(api.NetAPIVersion, "IPv4Route", resource.Metadata.Name, map[string]any{"phase": "Pending", "reason": "DeviceNotReady", "destination": destination, "device": device, "gateway": gateway, "preferredSource": preferredSource, "metric": spec.Metric, "dryRun": c.DryRun})
+			if !interfaceDevicePresent(ctx, device) {
+				_ = c.Store.SaveObjectStatus(api.NetAPIVersion, "IPv4Route", resource.Metadata.Name, map[string]any{"phase": "Pending", "reason": "DeviceNotReady", "destination": destination, "device": device, "gateway": gateway, "preferredSource": preferredSource, "metric": spec.Metric, "dryRun": false})
 				continue
 			}
 		}
-		status := map[string]any{"phase": "Installed", "type": routeType, "destination": destination, "device": device, "gateway": gateway, "preferredSource": preferredSource, "metric": spec.Metric, "dryRun": c.DryRun}
+		status := map[string]any{"phase": "Installed", "type": routeType, "destination": destination, "device": device, "gateway": gateway, "preferredSource": preferredSource, "metric": spec.Metric, "dryRun": false}
 		previous := c.Store.ObjectStatus(api.NetAPIVersion, "IPv4Route", resource.Metadata.Name)
 		changed := routeInstallStatusChanged(previous, status)
-		if !c.DryRun {
-			localSource := true
-			if preferredSource != "" && routeType != "blackhole" {
-				var err error
-				localSource, err = ipv4PreferredSourceIsLocal(ctx, preferredSource)
-				if err != nil {
-					failures = append(failures, fmt.Sprintf("%s: observe preferred source: %v", resource.Metadata.Name, err))
-					status["phase"] = "Error"
-					status["reason"] = "PreferredSourceObserveFailed"
-					status["error"] = err.Error()
-					if err := c.Store.SaveObjectStatus(api.NetAPIVersion, "IPv4Route", resource.Metadata.Name, status); err != nil {
-						return err
-					}
-					continue
-				}
-			}
-			if !localSource {
-				pending := copyStatusMap(previous)
-				pending["phase"] = "Pending"
-				pending["reason"] = "PreferredSourceNotLocal"
-				if err := c.Store.SaveObjectStatus(api.NetAPIVersion, "IPv4Route", resource.Metadata.Name, pending); err != nil {
-					return err
-				}
-				continue
-			} else if preferredSource != "" {
-				status["effectivePreferredSource"] = preferredSource
-			}
-			if platform.CurrentOS() != platform.OSFreeBSD && ipv4RouteInstalled(ctx, routeType, destination, device, gateway, preferredSource, spec.Metric) {
-				status["changed"] = changed
+		localSource := true
+		if preferredSource != "" && routeType != "blackhole" {
+			var err error
+			localSource, err = ipv4PreferredSourceIsLocal(ctx, preferredSource)
+			if err != nil {
+				failures = append(failures, fmt.Sprintf("%s: observe preferred source: %v", resource.Metadata.Name, err))
+				status["phase"] = "Error"
+				status["reason"] = "PreferredSourceObserveFailed"
+				status["error"] = err.Error()
 				if err := c.Store.SaveObjectStatus(api.NetAPIVersion, "IPv4Route", resource.Metadata.Name, status); err != nil {
 					return err
 				}
 				continue
 			}
-			args := []string{"route", "replace", destination, "dev", device}
-			if routeType == "blackhole" {
-				args = []string{"route", "replace", "blackhole", destination}
-			} else if gateway != "" {
-				args = []string{"route", "replace", destination, "via", gateway, "dev", device}
+		}
+		if !localSource {
+			pending := copyStatusMap(previous)
+			pending["phase"] = "Pending"
+			pending["reason"] = "PreferredSourceNotLocal"
+			if err := c.Store.SaveObjectStatus(api.NetAPIVersion, "IPv4Route", resource.Metadata.Name, pending); err != nil {
+				return err
 			}
-			if preferredSource != "" && routeType != "blackhole" {
-				args = append(args, "src", preferredSource)
+			continue
+		} else if preferredSource != "" {
+			status["effectivePreferredSource"] = preferredSource
+		}
+		if platform.CurrentOS() != platform.OSFreeBSD && ipv4RouteInstalled(ctx, routeType, destination, device, gateway, preferredSource, spec.Metric) {
+			status["changed"] = changed
+			if err := c.Store.SaveObjectStatus(api.NetAPIVersion, "IPv4Route", resource.Metadata.Name, status); err != nil {
+				return err
 			}
-			if spec.Metric > 0 {
-				args = append(args, "metric", fmt.Sprintf("%d", spec.Metric))
+			continue
+		}
+		args := []string{"route", "replace", destination, "dev", device}
+		if routeType == "blackhole" {
+			args = []string{"route", "replace", "blackhole", destination}
+		} else if gateway != "" {
+			args = []string{"route", "replace", destination, "via", gateway, "dev", device}
+		}
+		if preferredSource != "" && routeType != "blackhole" {
+			args = append(args, "src", preferredSource)
+		}
+		if spec.Metric > 0 {
+			args = append(args, "metric", fmt.Sprintf("%d", spec.Metric))
+		}
+		name := "ip"
+		if platform.CurrentOS() == platform.OSFreeBSD {
+			name, args = freeBSDIPv4RouteApplyCommand(routeType, destination, device, gateway, preferredSource)
+		}
+		out, err := runOutputCommandContext(ctx, name, args...)
+		if err != nil && platform.CurrentOS() == platform.OSFreeBSD && freeBSDRouteNeedsAdd(out) {
+			args = freeBSDIPv4RouteAddArgs(args)
+			out, err = runOutputCommandContext(ctx, name, args...)
+		}
+		if err != nil {
+			message := strings.TrimSpace(string(out))
+			status := map[string]any{"phase": "Error", "reason": "ApplyFailed", "destination": destination, "device": device, "gateway": gateway, "preferredSource": preferredSource, "metric": spec.Metric, "dryRun": false, "error": err.Error(), "command": name + " " + strings.Join(args, " ")}
+			if message != "" {
+				status["message"] = message
 			}
-			name := "ip"
-			if platform.CurrentOS() == platform.OSFreeBSD {
-				name, args = freeBSDIPv4RouteApplyCommand(routeType, destination, device, gateway, preferredSource)
-			}
-			out, err := runOutputCommandContext(ctx, name, args...)
-			if err != nil && platform.CurrentOS() == platform.OSFreeBSD && freeBSDRouteNeedsAdd(out) {
-				args = freeBSDIPv4RouteAddArgs(args)
-				out, err = runOutputCommandContext(ctx, name, args...)
-			}
-			if err != nil {
-				message := strings.TrimSpace(string(out))
-				status := map[string]any{"phase": "Error", "reason": "ApplyFailed", "destination": destination, "device": device, "gateway": gateway, "preferredSource": preferredSource, "metric": spec.Metric, "dryRun": c.DryRun, "error": err.Error(), "command": name + " " + strings.Join(args, " ")}
-				if message != "" {
-					status["message"] = message
-				}
-				_ = c.Store.SaveObjectStatus(api.NetAPIVersion, "IPv4Route", resource.Metadata.Name, status)
-				failures = append(failures, fmt.Sprintf("%s: %s: %v", resource.Metadata.Name, status["command"], err))
-				continue
-			}
+			_ = c.Store.SaveObjectStatus(api.NetAPIVersion, "IPv4Route", resource.Metadata.Name, status)
+			failures = append(failures, fmt.Sprintf("%s: %s: %v", resource.Metadata.Name, status["command"], err))
+			continue
 		}
 		status["changed"] = changed
 		if err := c.Store.SaveObjectStatus(api.NetAPIVersion, "IPv4Route", resource.Metadata.Name, status); err != nil {
@@ -519,7 +513,7 @@ func (c IPv4RouteController) reconcile(ctx context.Context) error {
 		if changed && c.Bus != nil {
 			event := daemonapi.NewEvent(daemonapi.DaemonRef{Name: "routerd", Kind: "routerd", Instance: "controller"}, "routerd.ipv4.route.installed", daemonapi.SeverityInfo)
 			event.Resource = &daemonapi.ResourceRef{APIVersion: api.NetAPIVersion, Kind: "IPv4Route", Name: resource.Metadata.Name}
-			event.Attributes = map[string]string{"type": routeType, "destination": destination, "device": device, "gateway": gateway, "preferredSource": preferredSource, "dryRun": fmt.Sprintf("%t", c.DryRun)}
+			event.Attributes = map[string]string{"type": routeType, "destination": destination, "device": device, "gateway": gateway, "preferredSource": preferredSource, "dryRun": "false"}
 			if err := c.Bus.Publish(ctx, event); err != nil {
 				return err
 			}
@@ -728,7 +722,6 @@ type DHCPv6ServerController struct {
 	Router     *api.Router
 	Bus        *bus.Bus
 	Store      Store
-	DryRun     bool
 	Command    string
 	ConfigPath string
 	PIDFile    string
@@ -739,11 +732,9 @@ func (c DHCPv6ServerController) reconcile(ctx context.Context) error {
 	configPath := firstNonEmpty(c.ConfigPath, "/run/routerd/dnsmasq-phase1.conf")
 	pidFile := firstNonEmpty(c.PIDFile, "/run/routerd/dnsmasq-phase1.pid")
 	if !routerNeedsDnsmasq(c.Router) && !routerNeedsDnsmasq(effectiveRouter) {
-		if c.DryRun {
-			return nil
-		}
 		return removeDnsmasq(ctx, configPath, pidFile)
 	}
+	changed := false
 	hostsSnapshot, err := snapshotDnsmasqHostsFile(dnsmasqHostsFile(configPath))
 	if err != nil {
 		return err
@@ -752,28 +743,22 @@ func (c DHCPv6ServerController) reconcile(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	changed, reloadOnly, err := writeDnsmasqConfig(effectiveRouter, c.Store, configPath, pidFile, leaseFile)
+	var reloadOnly bool
+	changed, reloadOnly, err = writeDnsmasqConfig(effectiveRouter, c.Store, configPath, pidFile, leaseFile)
 	if err != nil {
 		return err
 	}
-	if c.DryRun {
-		command := firstNonEmpty(c.Command, "dnsmasq")
-		if err := testDnsmasqConfig(ctx, command, configPath); err != nil {
-			return err
-		}
-	} else {
-		leaseChanged, err := pruneDHCPv4ProfileMismatchedLeases(effectiveRouter)
-		if err != nil {
-			return err
-		}
-		changed = changed || leaseChanged
-		if err := ensureDnsmasq(ctx, c.Command, configPath, pidFile, changed); err != nil {
-			return restoreDnsmasqHostsForRetry(configPath, reloadOnly, hostsSnapshot, err)
-		}
-		if reloadOnly && !changed {
-			if err := reloadDnsmasq(ctx, pidFile); err != nil {
-				return restoreDnsmasqHostsForRetry(configPath, true, hostsSnapshot, err)
-			}
+	leaseChanged, err := pruneDHCPv4ProfileMismatchedLeases(effectiveRouter)
+	if err != nil {
+		return err
+	}
+	changed = changed || leaseChanged
+	if err := ensureDnsmasq(ctx, c.Command, configPath, pidFile, changed); err != nil {
+		return restoreDnsmasqHostsForRetry(configPath, reloadOnly, hostsSnapshot, err)
+	}
+	if reloadOnly && !changed {
+		if err := reloadDnsmasq(ctx, pidFile); err != nil {
+			return restoreDnsmasqHostsForRetry(configPath, true, hostsSnapshot, err)
 		}
 	}
 	if err := c.saveDHCPv4ServerStatuses(effectiveRouter, configPath, pidFile); err != nil {
@@ -791,7 +776,7 @@ func (c DHCPv6ServerController) reconcile(ctx context.Context) error {
 			return err
 		}
 		if !c.resourceWhenMatches(resource) {
-			_ = c.Store.SaveObjectStatus(api.NetAPIVersion, "DHCPv6Server", resource.Metadata.Name, map[string]any{"phase": "Pending", "reason": "WhenFalse", "interface": spec.Interface, "mode": firstNonEmpty(spec.Mode, "stateless"), "configPath": configPath, "pidFile": pidFile, "dryRun": c.DryRun})
+			_ = c.Store.SaveObjectStatus(api.NetAPIVersion, "DHCPv6Server", resource.Metadata.Name, map[string]any{"phase": "Pending", "reason": "WhenFalse", "interface": spec.Interface, "mode": firstNonEmpty(spec.Mode, "stateless"), "configPath": configPath, "pidFile": pidFile, "dryRun": false})
 			continue
 		}
 		if !resourcequery.DependenciesReady(c.Store, spec.DependsOn) {
@@ -799,25 +784,21 @@ func (c DHCPv6ServerController) reconcile(ctx context.Context) error {
 			continue
 		}
 		if pending := dhcpv6ServerPending(effectiveRouter, c.Store, spec); pending != "" {
-			if err := c.Store.SaveObjectStatus(api.NetAPIVersion, "DHCPv6Server", resource.Metadata.Name, map[string]any{"phase": "Pending", "reason": pending, "interface": spec.Interface, "mode": firstNonEmpty(spec.Mode, "stateless"), "configPath": configPath, "pidFile": pidFile, "dryRun": c.DryRun}); err != nil {
+			if err := c.Store.SaveObjectStatus(api.NetAPIVersion, "DHCPv6Server", resource.Metadata.Name, map[string]any{"phase": "Pending", "reason": pending, "interface": spec.Interface, "mode": firstNonEmpty(spec.Mode, "stateless"), "configPath": configPath, "pidFile": pidFile, "dryRun": false}); err != nil {
 				return err
 			}
 			continue
 		}
 		dnsServerSources, _ := expandServerSources(c.Store, spec.DNSServerFrom, "DNSServerFrom")
 		dnsServers := append(expandServers(c.Store, spec.DNSServers), dnsServerSources...)
-		phase := "Applied"
-		if c.DryRun {
-			phase = "Rendered"
-		}
-		status := map[string]any{"phase": phase, "interface": spec.Interface, "mode": firstNonEmpty(spec.Mode, "stateless"), "dnsServers": dnsServers, "configPath": configPath, "pidFile": pidFile, "dryRun": c.DryRun}
+		status := map[string]any{"phase": "Applied", "interface": spec.Interface, "mode": firstNonEmpty(spec.Mode, "stateless"), "dnsServers": dnsServers, "configPath": configPath, "pidFile": pidFile, "dryRun": false}
 		if err := c.Store.SaveObjectStatus(api.NetAPIVersion, "DHCPv6Server", resource.Metadata.Name, status); err != nil {
 			return err
 		}
 		if changed && c.Bus != nil {
 			event := daemonapi.NewEvent(daemonapi.DaemonRef{Name: "routerd", Kind: "routerd", Instance: "controller"}, "routerd.lan.service.dhcpv6.applied", daemonapi.SeverityInfo)
 			event.Resource = &daemonapi.ResourceRef{APIVersion: api.NetAPIVersion, Kind: "DHCPv6Server", Name: resource.Metadata.Name}
-			event.Attributes = map[string]string{"interface": spec.Interface, "dryRun": fmt.Sprintf("%t", c.DryRun)}
+			event.Attributes = map[string]string{"interface": spec.Interface, "dryRun": "false"}
 			if err := c.Bus.Publish(ctx, event); err != nil {
 				return err
 			}
@@ -857,14 +838,14 @@ func (c DHCPv6ServerController) saveDHCPv4ServerStatuses(renderRouter *api.Route
 			return err
 		}
 		if !c.resourceWhenMatches(resource) {
-			status := map[string]any{"phase": "Pending", "reason": "WhenFalse", "interface": spec.Interface, "configPath": configPath, "pidFile": pidFile, "dryRun": c.DryRun}
+			status := map[string]any{"phase": "Pending", "reason": "WhenFalse", "interface": spec.Interface, "configPath": configPath, "pidFile": pidFile, "dryRun": false}
 			if err := c.Store.SaveObjectStatus(api.NetAPIVersion, "DHCPv4Server", resource.Metadata.Name, status); err != nil {
 				return err
 			}
 			continue
 		}
 		if pending := dhcpv4ServerPending(renderRouter, c.Store, spec); pending != "" {
-			status := map[string]any{"phase": "Pending", "reason": pending, "interface": spec.Interface, "configPath": configPath, "pidFile": pidFile, "dryRun": c.DryRun}
+			status := map[string]any{"phase": "Pending", "reason": pending, "interface": spec.Interface, "configPath": configPath, "pidFile": pidFile, "dryRun": false}
 			if err := c.Store.SaveObjectStatus(api.NetAPIVersion, "DHCPv4Server", resource.Metadata.Name, status); err != nil {
 				return err
 			}
@@ -872,11 +853,7 @@ func (c DHCPv6ServerController) saveDHCPv4ServerStatuses(renderRouter *api.Route
 		}
 		dnsServerSources, _ := expandIPv4DHCPServerSources(c.Store, spec.DNSServerFrom, "DNSServerFrom")
 		dnsServers := append(expandIPv4DHCPServers(spec.DNSServers), dnsServerSources...)
-		phase := "Applied"
-		if c.DryRun {
-			phase = "Rendered"
-		}
-		status := map[string]any{"phase": phase, "interface": spec.Interface, "dnsServers": dnsServers, "configPath": configPath, "pidFile": pidFile, "dryRun": c.DryRun}
+		status := map[string]any{"phase": "Applied", "interface": spec.Interface, "dnsServers": dnsServers, "configPath": configPath, "pidFile": pidFile, "dryRun": false}
 		if err := c.Store.SaveObjectStatus(api.NetAPIVersion, "DHCPv4Server", resource.Metadata.Name, status); err != nil {
 			return err
 		}
@@ -901,7 +878,7 @@ func (c DHCPv6ServerController) saveDHCPv4ReservationStatuses(renderRouter *api.
 			"configPath": configPath,
 			"pidFile":    pidFile,
 			"renderer":   "dnsmasq",
-			"dryRun":     c.DryRun,
+			"dryRun":     false,
 		}
 		if !c.resourceWhenMatches(resource) {
 			status["phase"] = "Pending"
@@ -921,11 +898,7 @@ func (c DHCPv6ServerController) saveDHCPv4ReservationStatuses(renderRouter *api.
 			}
 			continue
 		}
-		phase := "Applied"
-		if c.DryRun {
-			phase = "Rendered"
-		}
-		status["phase"] = phase
+		status["phase"] = "Applied"
 		status["servers"] = servers
 		if err := c.Store.SaveObjectStatus(api.NetAPIVersion, "DHCPv4Reservation", resource.Metadata.Name, status); err != nil {
 			return err
@@ -968,7 +941,7 @@ func (c DHCPv6ServerController) reconcileRouterAdvertisements(ctx context.Contex
 			return err
 		}
 		if !c.resourceWhenMatches(resource) {
-			status := map[string]any{"phase": "Pending", "reason": "WhenFalse", "interface": spec.Interface, "configPath": configPath, "pidFile": pidFile, "renderer": "dnsmasq", "dryRun": c.DryRun}
+			status := map[string]any{"phase": "Pending", "reason": "WhenFalse", "interface": spec.Interface, "configPath": configPath, "pidFile": pidFile, "renderer": "dnsmasq", "dryRun": false}
 			status = preserveStatusFields(status, c.Store.ObjectStatus(api.NetAPIVersion, "IPv6RouterAdvertisement", resource.Metadata.Name), "unitName")
 			_ = c.Store.SaveObjectStatus(api.NetAPIVersion, "IPv6RouterAdvertisement", resource.Metadata.Name, status)
 			continue
@@ -980,24 +953,18 @@ func (c DHCPv6ServerController) reconcileRouterAdvertisements(ctx context.Contex
 		rdnssFrom, _ := expandServerSources(c.Store, spec.RDNSSFrom, "RDNSSFrom")
 		rdnss := append(expandServers(c.Store, spec.RDNSS), rdnssFrom...)
 		prefix := firstNonEmpty(prefixFromStatusOrAddress(c.Store, resourcequery.Value(c.Store, spec.PrefixFrom)), prefixFromStatusOrAddress(c.Store, spec.Prefix), prefixFromStatusOrAddress(c.Store, spec.PrefixSource))
-		phase := "Applied"
-		if c.DryRun {
-			phase = "Rendered"
-		}
 		status := map[string]any{
-			"phase":      phase,
+			"phase":      "Applied",
 			"interface":  spec.Interface,
 			"prefix":     prefix,
 			"rdnss":      rdnss,
 			"configPath": configPath,
 			"pidFile":    pidFile,
 			"renderer":   "dnsmasq",
-			"dryRun":     c.DryRun,
+			"dryRun":     false,
 		}
-		if !c.DryRun {
-			if err := c.advertisePreviousDelegatedPrefixes(ctx, spec); err != nil {
-				return fmt.Errorf("%s advertise previous delegated prefixes: %w", resource.ID(), err)
-			}
+		if err := c.advertisePreviousDelegatedPrefixes(ctx, spec); err != nil {
+			return fmt.Errorf("%s advertise previous delegated prefixes: %w", resource.ID(), err)
 		}
 		status = preserveStatusFields(status, c.Store.ObjectStatus(api.NetAPIVersion, "IPv6RouterAdvertisement", resource.Metadata.Name), "unitName")
 		if err := c.Store.SaveObjectStatus(api.NetAPIVersion, "IPv6RouterAdvertisement", resource.Metadata.Name, status); err != nil {
@@ -1006,7 +973,7 @@ func (c DHCPv6ServerController) reconcileRouterAdvertisements(ctx context.Contex
 		if changed && c.Bus != nil {
 			event := daemonapi.NewEvent(daemonapi.DaemonRef{Name: "routerd", Kind: "routerd", Instance: "controller"}, "routerd.ra.applied", daemonapi.SeverityInfo)
 			event.Resource = &daemonapi.ResourceRef{APIVersion: api.NetAPIVersion, Kind: "IPv6RouterAdvertisement", Name: resource.Metadata.Name}
-			event.Attributes = map[string]string{"interface": spec.Interface, "prefix": prefix, "renderer": "dnsmasq", "dryRun": fmt.Sprintf("%t", c.DryRun)}
+			event.Attributes = map[string]string{"interface": spec.Interface, "prefix": prefix, "renderer": "dnsmasq", "dryRun": "false"}
 			if err := c.Bus.Publish(ctx, event); err != nil {
 				return err
 			}

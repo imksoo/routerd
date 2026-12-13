@@ -16,13 +16,6 @@ import (
 	routerotel "github.com/imksoo/routerd/pkg/otel"
 )
 
-type Controller interface {
-	Name() string
-	Subscriptions() []bus.Subscription
-	Reconcile(context.Context, daemonapi.DaemonEvent) error
-	PeriodicReconcile(context.Context) (bool, error)
-}
-
 type EventBus interface {
 	Subscribe(context.Context, bus.Subscription, int) (<-chan daemonapi.DaemonEvent, func())
 }
@@ -42,66 +35,43 @@ type ResourceObserver interface {
 type Runner struct {
 	Bus          EventBus
 	MutationGate *sync.RWMutex
-	Exclusive    bool
 	Logger       *slog.Logger
 	Interval     time.Duration
 	Observer     Observer
-	// SkipBootstrap is used when the caller synchronously bootstrapped a
-	// generation before handing it to the long-running event loop.
-	SkipBootstrap bool
 }
 
-type FuncController struct {
-	ControllerName string
-	Subs           []bus.Subscription
-	Every          time.Duration
-	ReconcileFunc  func(context.Context, daemonapi.DaemonEvent) error
-	PeriodicFunc   func(context.Context) (bool, error)
+type Controller struct {
+	Name          string
+	Subs          []bus.Subscription
+	Every         time.Duration
+	ReconcileFunc func(context.Context, daemonapi.DaemonEvent) error
+	PeriodicFunc  func(context.Context) error
 	// NextAfter returns an optional one-shot safety deadline. It is consulted
 	// after every event/periodic reconciliation and never lengthens Every.
 	NextAfter func() time.Duration
 }
 
-func (c FuncController) NextReconcileAfter() time.Duration {
-	if c.NextAfter == nil {
-		return 0
-	}
-	return c.NextAfter()
-}
-
-func (c FuncController) Name() string {
-	if c.ControllerName == "" {
-		return "controller"
-	}
-	return c.ControllerName
-}
-
-func (c FuncController) Subscriptions() []bus.Subscription {
-	return c.Subs
-}
-
-func (c FuncController) Reconcile(ctx context.Context, event daemonapi.DaemonEvent) error {
+func (c Controller) Reconcile(ctx context.Context, event daemonapi.DaemonEvent) error {
 	if c.ReconcileFunc != nil {
 		return c.ReconcileFunc(ctx, event)
 	}
 	if c.PeriodicFunc != nil {
-		_, err := c.PeriodicFunc(ctx)
-		return err
+		return c.PeriodicFunc(ctx)
 	}
 	return nil
 }
 
-func (c FuncController) PeriodicReconcile(ctx context.Context) (bool, error) {
+func (c Controller) PeriodicReconcile(ctx context.Context) error {
 	if c.PeriodicFunc != nil {
 		return c.PeriodicFunc(ctx)
 	}
 	if c.ReconcileFunc != nil {
-		err := c.ReconcileFunc(ctx, daemonapi.NewEvent(daemonapi.DaemonRef{Name: "routerd", Kind: "routerd", Instance: "event-loop"}, "routerd.controller.periodic", daemonapi.SeverityDebug))
-		return false, err
+		return c.ReconcileFunc(ctx, daemonapi.NewEvent(daemonapi.DaemonRef{Name: "routerd", Kind: "routerd", Instance: "event-loop"}, "routerd.controller.periodic", daemonapi.SeverityDebug))
 	}
-	return false, nil
+	return nil
 }
 
+// Run handles events and timers after Bootstrap has reconciled this generation.
 func (r Runner) Run(ctx context.Context, controllers ...Controller) error {
 	if r.Bus == nil {
 		return fmt.Errorf("bus is required")
@@ -119,8 +89,7 @@ func (r Runner) Run(ctx context.Context, controllers ...Controller) error {
 	var wg sync.WaitGroup
 	var cancels []func()
 	for _, controller := range controllers {
-		controller := controller
-		subs := controller.Subscriptions()
+		subs := controller.Subs
 		if len(subs) == 0 {
 			subs = []bus.Subscription{{Topics: []string{"routerd.resource.status.changed", "routerd.controller.bootstrap"}}}
 		}
@@ -151,7 +120,7 @@ func (r Runner) Run(ctx context.Context, controllers ...Controller) error {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			runController(ctx, logger, locker, r.MutationGate, r.Observer, controllerInterval(controller, interval), controller, events, r.SkipBootstrap)
+			runController(ctx, logger, locker, r.MutationGate, r.Observer, controllerInterval(controller, interval), controller, events)
 		}()
 	}
 	<-ctx.Done()
@@ -172,9 +141,12 @@ func (r Runner) Bootstrap(ctx context.Context, controllers ...Controller) error 
 	locker := lock.NewResourceLocker()
 	event := daemonapi.NewEvent(daemonapi.DaemonRef{Name: "routerd", Kind: "routerd", Instance: "event-loop"}, "routerd.controller.bootstrap", daemonapi.SeverityInfo)
 	for _, controller := range controllers {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		interval := controllerInterval(controller, r.Interval)
 		runWithMutationGate(ctx, r.MutationGate, func() {
-			runLocked(ctx, logger, locker, r.Observer, controller.Name()+":bootstrap", controller.Name(), "bootstrap", "", "", interval, func(runCtx context.Context) error {
+			runLocked(ctx, logger, locker, r.Observer, controller.Name+":bootstrap", controller.Name, "bootstrap", "", "", interval, func(runCtx context.Context) error {
 				return controller.Reconcile(runCtx, event)
 			})
 		})
@@ -183,7 +155,7 @@ func (r Runner) Bootstrap(ctx context.Context, controllers ...Controller) error 
 }
 
 func (r Runner) RunOnce(ctx context.Context, controllers ...Controller) error {
-	if r.MutationGate != nil && r.Exclusive {
+	if r.MutationGate != nil {
 		r.MutationGate.Lock()
 		defer r.MutationGate.Unlock()
 	}
@@ -201,12 +173,9 @@ func (r Runner) RunOnce(ctx context.Context, controllers ...Controller) error {
 	for _, controller := range controllers {
 		interval := controllerInterval(controller, interval)
 		if r.Observer != nil {
-			r.Observer.ControllerStarted(controller.Name(), interval)
+			r.Observer.ControllerStarted(controller.Name, interval)
 		}
-		err := runLocked(ctx, logger, locker, r.Observer, controller.Name()+":once", controller.Name(), "once", "", "", interval, func(runCtx context.Context) error {
-			_, err := controller.PeriodicReconcile(runCtx)
-			return err
-		})
+		err := runLocked(ctx, logger, locker, r.Observer, controller.Name+":once", controller.Name, "once", "", "", interval, controller.PeriodicReconcile)
 		if err != nil {
 			errs = append(errs, err)
 		}
@@ -218,21 +187,13 @@ func (r Runner) RunOnce(ctx context.Context, controllers ...Controller) error {
 	return errors.Join(errs...)
 }
 
-func runController(ctx context.Context, logger *slog.Logger, locker *lock.ResourceLocker, gate *sync.RWMutex, observer Observer, interval time.Duration, controller Controller, events <-chan daemonapi.DaemonEvent, skipBootstrap bool) {
+func runController(ctx context.Context, logger *slog.Logger, locker *lock.ResourceLocker, gate *sync.RWMutex, observer Observer, interval time.Duration, controller Controller, events <-chan daemonapi.DaemonEvent) {
 	intervals := adaptiveReconcileIntervalsForMax(interval)
 	level := 0
 	ticker := time.NewTicker(nextControllerInterval(controller, intervals[level]))
 	defer ticker.Stop()
 	if observer != nil {
-		observer.ControllerStarted(controller.Name(), intervals[level])
-	}
-	if !skipBootstrap {
-		bootstrap := daemonapi.NewEvent(daemonapi.DaemonRef{Name: "routerd", Kind: "routerd", Instance: "event-loop"}, "routerd.controller.bootstrap", daemonapi.SeverityInfo)
-		runWithMutationGate(ctx, gate, func() {
-			runLocked(ctx, logger, locker, observer, controller.Name()+":bootstrap", controller.Name(), "bootstrap", "", "", intervals[level], func(runCtx context.Context) error {
-				return controller.Reconcile(runCtx, bootstrap)
-			})
-		})
+		observer.ControllerStarted(controller.Name, intervals[level])
 	}
 	for {
 		select {
@@ -243,24 +204,19 @@ func runController(ctx context.Context, logger *slog.Logger, locker *lock.Resour
 			key := eventResourceKey(event)
 			kind, name := eventResourceKindName(event)
 			runWithMutationGate(ctx, gate, func() {
-				runLocked(ctx, logger, locker, observer, key, controller.Name(), event.Type, kind, name, intervals[level], func(runCtx context.Context) error {
+				runLocked(ctx, logger, locker, observer, key, controller.Name, event.Type, kind, name, intervals[level], func(runCtx context.Context) error {
 					return controller.Reconcile(runCtx, event)
 				})
 			})
 			level = 0
 			ticker.Reset(nextControllerInterval(controller, intervals[level]))
 		case <-ticker.C:
-			didWork := false
 			nextLevel := level
 			runWithMutationGate(ctx, gate, func() {
-				_ = runLockedObservedInterval(ctx, logger, locker, observer, controller.Name()+":periodic", controller.Name(), "periodic", "", "", intervals[level], func(runErr error) time.Duration {
-					nextLevel = nextAdaptiveReconcileLevel(level, didWork, runErr, len(intervals)-1)
+				_ = runLockedObservedInterval(ctx, logger, locker, observer, controller.Name+":periodic", controller.Name, "periodic", "", "", intervals[level], func(runErr error) time.Duration {
+					nextLevel = nextAdaptiveReconcileLevel(level, runErr, len(intervals)-1)
 					return intervals[nextLevel]
-				}, func(runCtx context.Context) error {
-					worked, err := controller.PeriodicReconcile(runCtx)
-					didWork = worked
-					return err
-				})
+				}, controller.PeriodicReconcile)
 			})
 			level = nextLevel
 			ticker.Reset(nextControllerInterval(controller, intervals[level]))
@@ -270,14 +226,11 @@ func runController(ctx context.Context, logger *slog.Logger, locker *lock.Resour
 	}
 }
 
-type deadlineController interface{ NextReconcileAfter() time.Duration }
-
 func nextControllerInterval(controller Controller, fallback time.Duration) time.Duration {
-	deadline, ok := controller.(deadlineController)
-	if !ok {
+	if controller.NextAfter == nil {
 		return fallback
 	}
-	next := deadline.NextReconcileAfter()
+	next := controller.NextAfter()
 	if next <= 0 || next >= fallback {
 		return fallback
 	}
@@ -326,8 +279,8 @@ func adaptiveReconcileIntervalsForMax(maxInterval time.Duration) []time.Duration
 	return intervals
 }
 
-func nextAdaptiveReconcileLevel(current int, didWork bool, err error, maxLevel int) int {
-	if didWork || err != nil {
+func nextAdaptiveReconcileLevel(current int, err error, maxLevel int) int {
+	if err != nil {
 		return 0
 	}
 	if current < maxLevel {
@@ -337,13 +290,8 @@ func nextAdaptiveReconcileLevel(current int, didWork bool, err error, maxLevel i
 }
 
 func controllerInterval(controller Controller, fallback time.Duration) time.Duration {
-	if typed, ok := controller.(interface{ Interval() time.Duration }); ok {
-		if interval := typed.Interval(); interval > 0 {
-			return interval
-		}
-	}
-	if typed, ok := controller.(FuncController); ok && typed.Every > 0 {
-		return typed.Every
+	if controller.Every > 0 {
+		return controller.Every
 	}
 	return fallback
 }
@@ -380,6 +328,9 @@ func runLockedObservedInterval(ctx context.Context, logger *slog.Logger, locker 
 		return err
 	}
 	defer unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	defer func() {
 		if recover() != nil {
 			// An observer or framework callback failed after reconcile. Preserve

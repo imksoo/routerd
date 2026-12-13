@@ -88,14 +88,6 @@ type ObservabilityKafkaSinkSpec struct {
 	Topic   string   `yaml:"topic,omitempty" json:"topic,omitempty"`
 }
 
-type RouterdClusterSpec struct {
-	Peers     []string         `yaml:"peers" json:"peers"`
-	LeaseTTL  string           `yaml:"leaseTTL,omitempty" json:"leaseTTL,omitempty"`
-	LeasePath string           `yaml:"leasePath,omitempty" json:"leasePath,omitempty"`
-	Identity  string           `yaml:"identity,omitempty" json:"identity,omitempty"`
-	When      ResourceWhenSpec `yaml:"when,omitempty" json:"when,omitempty"`
-}
-
 type LogRetentionSpec struct {
 	Retention string   `yaml:"retention" json:"retention"`
 	Signals   []string `yaml:"signals,omitempty" json:"signals,omitempty" jsonschema:"enum=events,enum=accessLogs,enum=pluginRuns,enum=dnsQueries,enum=trafficFlows,enum=firewallEvents,enum=dhcpFingerprints"`
@@ -509,13 +501,26 @@ type VXLANTunnelSpec struct {
 	MTU               int      `yaml:"mtu,omitempty" json:"mtu,omitempty" jsonschema:"minimum=0"`
 	Bridge            string   `yaml:"bridge,omitempty" json:"bridge,omitempty"`
 	OuterDF           string   `yaml:"outerDF,omitempty" json:"outerDF,omitempty" jsonschema:"enum=,enum=inherit,enum=set,enum=unset"`
-	// When gates the forwarding VXLAN. Unlike general-purpose resources, the
-	// operational controller treats an unresolved predicate as disabled so a
-	// stale or missing HA role can never leave the stretched L2 active.
-	When ResourceWhenSpec `yaml:"when,omitempty" json:"when,omitempty"`
 	// TCPMSSClamp enables routerd-owned bridge-family MSS clamping on paths
 	// between this VXLAN and the member ports of Bridge.
 	TCPMSSClamp bool `yaml:"tcpMSSClamp,omitempty" json:"tcpMSSClamp,omitempty"`
+}
+
+// Reject an old forwarding condition before it can become an unconditional tunnel.
+func (s *VXLANTunnelSpec) UnmarshalYAML(node *yaml.Node) error {
+	type Fields VXLANTunnelSpec
+	var spec struct {
+		Fields `yaml:",inline"`
+		When   yaml.Node `yaml:"when"`
+	}
+	if err := node.Decode(&spec); err != nil {
+		return err
+	}
+	if spec.When.Kind != 0 {
+		return fmt.Errorf("VXLANTunnel spec.when is not supported")
+	}
+	*s = VXLANTunnelSpec(spec.Fields)
+	return nil
 }
 
 type PPPoESessionSpec struct {
@@ -2976,10 +2981,6 @@ func (r Resource) TelemetrySpec() (TelemetrySpec, error) {
 
 func (r Resource) ObservabilityPipelineSpec() (ObservabilityPipelineSpec, error) {
 	return specAs[ObservabilityPipelineSpec](r)
-}
-
-func (r Resource) RouterdClusterSpec() (RouterdClusterSpec, error) {
-	return specAs[RouterdClusterSpec](r)
 }
 
 func (r Resource) HostnameSpec() (HostnameSpec, error) {

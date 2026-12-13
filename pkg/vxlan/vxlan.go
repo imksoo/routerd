@@ -17,7 +17,7 @@ type Config struct {
 	OuterDF           string
 }
 
-func Commands(cfg Config) [][]string {
+func CreateCommands(cfg Config) [][]string {
 	ifname := defaultString(cfg.IfName, cfg.Name)
 	port := cfg.UDPPort
 	if port == 0 {
@@ -42,10 +42,6 @@ func Commands(cfg Config) [][]string {
 	}
 	if cfg.Bridge != "" {
 		args = append(args, []string{"ip", "link", "set", "dev", ifname, "master", cfg.Bridge})
-	}
-	args = append(args, []string{"ip", "link", "set", "dev", ifname, "up"})
-	for _, peer := range cfg.Peers {
-		args = append(args, []string{"bridge", "fdb", "append", "00:00:00:00:00:00", "dev", ifname, "dst", peer})
 	}
 	return args
 }

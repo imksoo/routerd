@@ -9,7 +9,6 @@
 ## 指定条件と参照関係
 
 - 実動作コントローラーはLinux以外では適用せず終了します。本リソースはLinuxを対象にし、スキーマに通ることをFreeBSD対応と解釈しないでください。
-- whenは成立を確認できない場合に転送を止めます。偽・未解決・古い状態・起動前の状態では更新を省略するだけでなく、デバイスをdown後に削除します。参照状態の有効期間は既定30秒でmaxAgeで変更できます。unknownを許容する条件は検証で拒否します。
 - tcpMSSClampにはbridgeと明示的なmtu 1280以上が必要です。生成時には実際のBridgeリソースと解決可能なメンバーが必要で、全体の参照検証だけでは共通インターフェース索引の存在しか確認しません。
 
 ## 設定構文
@@ -34,21 +33,6 @@
     [ udpPort: <integer> ]
     underlayInterface: <string>
     vni: <integer>
-    [ when:
-        [ state:
-            [ <name>:
-                [ contains: <string> ]
-                [ equals: <string> ]
-                [ exists: <boolean> ]
-                [ for: <string> ]
-                [ in:
-                    - <string>
-                ]
-                [ maxAge: <string> ]
-                [ status: ("set" | "unset" | "unknown") ]
-            ]
-        ]
-    ]
 ```
 
 ## 項目の意味と既定値
@@ -66,7 +50,6 @@
 | `spec.mtu` | **条件付き必須** | integer; minimum=0 | 任意の内側デバイスMTUで576～9216です。省略・0ならOS既定・既存値を使います。スキーマ下限は0ですが、tcpMSSClamp時は1280以上の明示が必要です。 |
 | `spec.bridge` | **条件付き必須** | string | 任意の宣言済みブリッジ名で、OS名へ解決してVXLANのmasterに接続します。既定は未接続です。tcpMSSClampでは必須で、他種のインターフェースではなくBridgeリソースを使います。 |
 | `spec.outerDF` | *任意* | string; enum=["", "inherit", "set", "unset"] | 外側IPv4のDF指定で、既定inherit、またはset・unsetです。ip linkのVXLAN dfへ渡します。内側アドレス・経路設定ではありません。 |
-| `spec.when` | *任意* | object | 任意の共通state・all・any条件です。前述の厳密な鮮度確認も適用します。省略時は無条件で、unknownを受け入れる条件は使えません。 |
 | `spec.tcpMSSClamp` | *任意* | boolean | 既定falseです。trueならVXLANとBridgeメンバーポート間にLinux bridgeファミリーのIPv4・IPv6 TCP SYN MSS規則を生成します。正のVXLAN・bridge・メンバーMTUの最小値からIPv4は40、IPv6は60を引き、任意のルーティング通信全般には適用しません。 |
 
 実装: [pkg/api/specs.go](https://github.com/imksoo/routerd/blob/main/pkg/api/specs.go) · [pkg/config/validate_interface.go](https://github.com/imksoo/routerd/blob/main/pkg/config/validate_interface.go) · [pkg/config/validate.go](https://github.com/imksoo/routerd/blob/main/pkg/config/validate.go) · [pkg/controller/chain/vxlan_tunnel.go](https://github.com/imksoo/routerd/blob/main/pkg/controller/chain/vxlan_tunnel.go) · [pkg/vxlan/vxlan.go](https://github.com/imksoo/routerd/blob/main/pkg/vxlan/vxlan.go) · [pkg/render/nftables.go](https://github.com/imksoo/routerd/blob/main/pkg/render/nftables.go)

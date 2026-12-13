@@ -33,7 +33,6 @@ type IPv4PolicyRouteController struct {
 	DeclaredRouter *api.Router
 	Bus            *bus.Bus
 	Store          Store
-	DryRun         bool
 	ForceApply     bool
 	NftCommand     string
 	Logger         *slog.Logger
@@ -115,7 +114,7 @@ func (c IPv4PolicyRouteController) reconcileIPv6HostPolicies(ctx context.Context
 	var statusErrors []error
 	for name := range unavailable {
 		if err := c.Store.SaveObjectStatus(api.NetAPIVersion, "EgressRoutePolicy", name, map[string]any{
-			"phase": "Pending", "reason": "PreferredSourceUnavailable", "dryRun": c.DryRun,
+			"phase": "Pending", "reason": "PreferredSourceUnavailable", "dryRun": false,
 		}); err != nil {
 			statusErrors = append(statusErrors, err)
 		}
@@ -133,16 +132,14 @@ func (c IPv4PolicyRouteController) reconcileIPv6HostPolicies(ctx context.Context
 			if policy.isSourceRule() {
 				continue
 			}
-			if saveErr := c.Store.SaveObjectStatus(api.NetAPIVersion, "EgressRoutePolicy", policy.Name, map[string]any{"phase": "Pending", "reason": "HostPolicyApplyFailed", "error": err.Error(), "dryRun": c.DryRun}); saveErr != nil {
+			if saveErr := c.Store.SaveObjectStatus(api.NetAPIVersion, "EgressRoutePolicy", policy.Name, map[string]any{"phase": "Pending", "reason": "HostPolicyApplyFailed", "error": err.Error(), "dryRun": false}); saveErr != nil {
 				statusErrors = append(statusErrors, saveErr)
 			}
 		}
 		return errors.Join(statusErrors...)
 	}
-	if !c.DryRun {
-		if err := writeIPv6HostPolicyState(path, applied); err != nil {
-			return errors.Join(append(statusErrors, fmt.Errorf("write IPv6 host policy state: %w", err))...)
-		}
+	if err := writeIPv6HostPolicyState(path, applied); err != nil {
+		return errors.Join(append(statusErrors, fmt.Errorf("write IPv6 host policy state: %w", err))...)
 	}
 	sourcePending := map[string]bool{}
 	for _, policy := range desired {
@@ -157,9 +154,9 @@ func (c IPv4PolicyRouteController) reconcileIPv6HostPolicies(ctx context.Context
 		if unavailable[policy.Name] {
 			continue
 		}
-		status := map[string]any{"phase": "Applied", "dryRun": c.DryRun}
+		status := map[string]any{"phase": "Applied", "dryRun": false}
 		if transient[policy.Name] || sourcePending[policy.Name] {
-			status = map[string]any{"phase": "Pending", "reason": "HostPolicyApplyPending", "dryRun": c.DryRun}
+			status = map[string]any{"phase": "Pending", "reason": "HostPolicyApplyPending", "dryRun": false}
 		}
 		if err := c.Store.SaveObjectStatus(api.NetAPIVersion, "EgressRoutePolicy", policy.Name, status); err != nil {
 			statusErrors = append(statusErrors, err)
@@ -263,10 +260,6 @@ func (c IPv4PolicyRouteController) applyIPv6HostPolicyState(ctx context.Context,
 	transient := map[string]bool{}
 	for _, policy := range desired.Policies {
 		if retained[policy.Name] {
-			applied.Policies = append(applied.Policies, policy)
-			continue
-		}
-		if c.DryRun {
 			applied.Policies = append(applied.Policies, policy)
 			continue
 		}
@@ -389,9 +382,6 @@ func (c IPv4PolicyRouteController) logHostPolicyTransient(policy ipv6HostPolicy,
 }
 
 func (c IPv4PolicyRouteController) deleteIPv6HostPolicy(ctx context.Context, policy ipv6HostPolicy) error {
-	if c.DryRun {
-		return nil
-	}
 	rule := []string{"-6", "rule", "del", "priority", strconv.Itoa(policy.Priority)}
 	if policy.isSourceRule() {
 		rule = append(rule, "from", policy.Source+"/128")
@@ -578,9 +568,6 @@ func (c IPv4PolicyRouteController) applyRouteTables(ctx context.Context, aliases
 }
 
 func (c IPv4PolicyRouteController) removeExtraIPv4Policy(ctx context.Context) error {
-	if c.DryRun {
-		return nil
-	}
 	priorities := map[int]bool{0: true, 32766: true, 32767: true}
 	tables := map[string]bool{"253": true, "254": true, "255": true}
 	tailscale := false
@@ -729,34 +716,32 @@ func (c IPv4PolicyRouteController) applyRouteTarget(ctx context.Context, aliases
 	if metric == 0 {
 		metric = 50
 	}
-	if !c.DryRun {
-		resolvedGateway, err := c.routeGateway(ifname, gatewaySource, gateway)
-		if err != nil {
-			*failures = append(*failures, fmt.Sprintf("%s route gateway: %v", owner, err))
+	resolvedGateway, err := c.routeGateway(ifname, gatewaySource, gateway)
+	if err != nil {
+		*failures = append(*failures, fmt.Sprintf("%s route gateway: %v", owner, err))
+		return
+	}
+	gateway = resolvedGateway
+	if !c.defaultRouteMatches(ctx, ifname, table, metric, gatewaySource, gateway) {
+		args := []string{"-4", "route", "replace", "default"}
+		switch gatewaySource {
+		case "", "none":
+			args = append(args, "dev", ifname)
+		case "static", "dhcpv4":
+			args = append(args, "via", gateway, "dev", ifname)
+		default:
+			*failures = append(*failures, fmt.Sprintf("%s unsupported gatewaySource %q", owner, gatewaySource))
 			return
 		}
-		gateway = resolvedGateway
-		if !c.defaultRouteMatches(ctx, ifname, table, metric, gatewaySource, gateway) {
-			args := []string{"-4", "route", "replace", "default"}
-			switch gatewaySource {
-			case "", "none":
-				args = append(args, "dev", ifname)
-			case "static", "dhcpv4":
-				args = append(args, "via", gateway, "dev", ifname)
-			default:
-				*failures = append(*failures, fmt.Sprintf("%s unsupported gatewaySource %q", owner, gatewaySource))
-				return
-			}
-			args = append(args, "table", fmt.Sprintf("%d", table), "metric", fmt.Sprintf("%d", metric))
-			if out, err := exec.CommandContext(ctx, "ip", args...).CombinedOutput(); err != nil {
-				*failures = append(*failures, fmt.Sprintf("%s route table %d: %v: %s", owner, table, err, strings.TrimSpace(string(out))))
-				return
-			}
-		}
-		if err := c.ensureFwmarkRule(ctx, priority, mark, table); err != nil {
-			*failures = append(*failures, fmt.Sprintf("%s fwmark rule: %v", owner, err))
+		args = append(args, "table", fmt.Sprintf("%d", table), "metric", fmt.Sprintf("%d", metric))
+		if out, err := exec.CommandContext(ctx, "ip", args...).CombinedOutput(); err != nil {
+			*failures = append(*failures, fmt.Sprintf("%s route table %d: %v: %s", owner, table, err, strings.TrimSpace(string(out))))
 			return
 		}
+	}
+	if err := c.ensureFwmarkRule(ctx, priority, mark, table); err != nil {
+		*failures = append(*failures, fmt.Sprintf("%s fwmark rule: %v", owner, err))
+		return
 	}
 }
 
@@ -860,7 +845,7 @@ func (c IPv4PolicyRouteController) applyDefaultRoutePolicies(ctx context.Context
 				"phase":   "Pending",
 				"reason":  egressroute.ReasonUnsupported,
 				"message": fmt.Sprintf("selection %q is reserved but not implemented", firstNonEmpty(spec.Selection, egressroute.SelectionHighestWeightReady)),
-				"dryRun":  c.DryRun,
+				"dryRun":  false,
 			}); err != nil {
 				return err
 			}
@@ -869,7 +854,7 @@ func (c IPv4PolicyRouteController) applyDefaultRoutePolicies(ctx context.Context
 		healthy := c.availableDefaultRouteCandidates(spec)
 		active, ok := selectDefaultRouteCandidate(healthy)
 		if !ok {
-			if err := c.Store.SaveObjectStatus(api.NetAPIVersion, "EgressRoutePolicy", res.Metadata.Name, map[string]any{"phase": "Pending", "reason": "NoReadyCandidates", "dryRun": c.DryRun}); err != nil {
+			if err := c.Store.SaveObjectStatus(api.NetAPIVersion, "EgressRoutePolicy", res.Metadata.Name, map[string]any{"phase": "Pending", "reason": "NoReadyCandidates", "dryRun": false}); err != nil {
 				return err
 			}
 			continue
@@ -887,7 +872,7 @@ func (c IPv4PolicyRouteController) applyDefaultRoutePolicies(ctx context.Context
 			"selectedInterface": active.EffectiveInterface(),
 			"selectedSource":    active.Source,
 			"selectedWeight":    active.Weight,
-			"dryRun":            c.DryRun,
+			"dryRun":            false,
 			"candidates":        priorityStatusCandidates(spec.Candidates, healthy),
 		}
 		if len(active.Targets) == 0 {
@@ -903,7 +888,7 @@ func (c IPv4PolicyRouteController) applyDefaultRoutePolicies(ctx context.Context
 		var statusErrors []error
 		for _, policy := range selected {
 			if saveErr := c.Store.SaveObjectStatus(api.NetAPIVersion, "EgressRoutePolicy", policy.name, map[string]any{
-				"phase": "Error", "reason": "DefaultRouteApplyFailed", "error": err.Error(), "dryRun": c.DryRun,
+				"phase": "Error", "reason": "DefaultRouteApplyFailed", "error": err.Error(), "dryRun": false,
 			}); saveErr != nil {
 				statusErrors = append(statusErrors, saveErr)
 			}
@@ -1363,9 +1348,6 @@ func egressCandidateName(candidate api.EgressRoutePolicyCandidate) string {
 
 func (c IPv4PolicyRouteController) applyNftTable(ctx context.Context, nft, path, family, table string, data []byte) error {
 	if len(data) == 0 {
-		if c.DryRun {
-			return nil
-		}
 		out, err := exec.CommandContext(ctx, nft, "list", "table", family, table).CombinedOutput()
 		if !nftListMissing(out, err) {
 			if err != nil {
@@ -1382,13 +1364,10 @@ func (c IPv4PolicyRouteController) applyNftTable(ctx context.Context, nft, path,
 		}
 		return nil
 	}
-	if c.DryRun {
-		return nil
-	}
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 		return err
 	}
-	changed, err := writeFileIfChanged(path, data, 0644, true)
+	changed, err := fileChanged(path, data)
 	if err != nil {
 		return err
 	}

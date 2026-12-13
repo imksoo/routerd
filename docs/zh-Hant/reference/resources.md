@@ -402,12 +402,6 @@ spec:
 
 確保所選OS套件已安裝，選取第一個os與執行主機完全相符的套件集合。
 
-### RouterdCluster
-
-[RouterdCluster](resources/RouterdCluster.md)
-
-透過檔案租約與OS檔案鎖協調哪個routerd可以變更狀態，不是VRRP選舉或對端網路探索。
-
 ### Sysctl
 
 [Sysctl](resources/Sysctl.md)

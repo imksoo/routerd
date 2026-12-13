@@ -64,10 +64,6 @@ type InterfaceStatus struct {
 	Peers      []PeerStatus
 }
 
-type Controller struct {
-	DryRun bool
-}
-
 func DefaultCommandRunner(ctx context.Context, name string, args ...string) ([]byte, error) {
 	return runCommand(ctx, name, args...)
 }
@@ -160,34 +156,17 @@ func RenderSetConf(cfg InterfaceConfig) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
-func (c Controller) Apply(ctx context.Context, cfg InterfaceConfig) ([]byte, error) {
-	if !c.DryRun {
-		if err := EnsurePrivateKeyFile(cfg.PrivateKeyFile); err != nil {
-			return nil, err
-		}
+func Apply(ctx context.Context, cfg InterfaceConfig) ([]byte, error) {
+	if err := EnsurePrivateKeyFile(cfg.PrivateKeyFile); err != nil {
+		return nil, err
 	}
-	resolved, err := ResolveKeyFiles(cfg)
-	if err != nil {
-		if !c.DryRun {
-			return nil, err
-		}
-		resolved = cfg
-		if resolved.PrivateKey == "" && resolved.PrivateKeyFile != "" {
-			resolved.PrivateKey = "REDACTED_FROM_FILE"
-		}
-		for i := range resolved.Peers {
-			if resolved.Peers[i].PresharedKey == "" && resolved.Peers[i].PresharedKeyFile != "" {
-				resolved.Peers[i].PresharedKey = "REDACTED_FROM_FILE"
-			}
-		}
-	}
-	cfg = resolved
-	conf, err := RenderSetConf(cfg)
+	cfg, err := ResolveKeyFiles(cfg)
 	if err != nil {
 		return nil, err
 	}
-	if c.DryRun {
-		return conf, nil
+	conf, err := RenderSetConf(cfg)
+	if err != nil {
+		return nil, err
 	}
 	return applyWithCommands(ctx, cfg, conf)
 }

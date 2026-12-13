@@ -98,10 +98,6 @@ func (c Controller) reconcilesPool(name string) bool {
 	return len(c.ReconcilePools) == 0 || c.ReconcilePools[name]
 }
 
-func (c Controller) HandleEvent(ctx context.Context, _ daemonapi.DaemonEvent) error {
-	return c.Reconcile(ctx)
-}
-
 func (c Controller) Reconcile(ctx context.Context) error {
 	if c.Router == nil || c.Store == nil {
 		return nil

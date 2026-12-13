@@ -63,11 +63,19 @@ The `mtu: 1420` value matches WireGuard's default with IPv4 underlay (1500 - 20 
 
 ```yaml
 apiVersion: net.routerd.net/v1alpha1
+kind: Interface
+metadata:
+  name: lan0
+spec:
+  ifname: lan0
+---
+apiVersion: net.routerd.net/v1alpha1
 kind: Bridge
 metadata:
   name: legacy-bridge
 spec:
   ifname: br-legacy
+  members: [lan0]
 ---
 apiVersion: net.routerd.net/v1alpha1
 kind: VXLANTunnel
@@ -84,6 +92,8 @@ spec:
   bridge: legacy-bridge
 ```
 
+Use a dedicated LAN or tap port for `lan0`. Keep the physical underlay off this bridge. Only one endpoint at each site should forward for this LAN to prevent loops.
+
 VXLAN adds 50 bytes of header (14 outer Ethernet + 20 outer IPv4 + 8 UDP + 8 VXLAN). On a 1420-byte WireGuard MTU, the inner MTU drops to 1370. Set this explicitly; do not rely on default MTU calculation when stacking encapsulations.
 
 `VXLANTunnel` is a transparent Ethernet attachment. With a unicast peer list,
@@ -95,9 +105,7 @@ stretched broadcast domain.
 
 `VXLANTunnel.spec.bridge` references the Bridge resource name
 (`legacy-bridge`), while `Bridge.spec.ifname` selects the kernel link name
-(`br-legacy`). The `Bridge` resource above creates the empty bridge and routerd adds the VXLAN
-port. The hypervisor or VM launcher must add the intended LAN/tap ports to
-`br-legacy`; do not add the physical underlay interface.
+(`br-legacy`).
 
 Full transparency also carries a rogue DHCP server or router advertisement in
 the opposite direction. Do not attach the bridge until the remote test guests

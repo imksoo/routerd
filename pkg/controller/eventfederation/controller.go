@@ -36,11 +36,9 @@ type Store interface {
 // Controller renders routerd-eventd runtime config from EventGroup/EventPeer
 // resources. It mirrors dnsresolver.Controller.
 type Controller struct {
-	Router *api.Router
-	Bus    *bus.Bus
-	Store  Store
-	DryRun bool
-
+	Router     *api.Router
+	Bus        *bus.Bus
+	Store      Store
 	RuntimeDir string
 	StateDir   string
 }
@@ -51,11 +49,6 @@ type peersFromStatus struct {
 	Phase     string `json:"phase"`
 	PeerCount int    `json:"peerCount,omitempty"`
 	Reason    string `json:"reason,omitempty"`
-}
-
-// HandleEvent reconciles in response to a bus event (bridge for FuncController).
-func (c Controller) HandleEvent(ctx context.Context, _ daemonapi.DaemonEvent) error {
-	return c.Reconcile(ctx)
 }
 
 // Reconcile renders config.json for each EventGroup. With no EventGroup it does
@@ -83,12 +76,6 @@ func (c Controller) Reconcile(ctx context.Context) error {
 		}
 		if len(pendingSources) > 0 {
 			if err := c.saveStatus(group, config, "Pending", "peersFrom source is not resolved", peersFrom, pendingSources); err != nil {
-				return err
-			}
-			continue
-		}
-		if c.DryRun {
-			if err := c.saveStatus(group, config, "Pending", "DryRun", peersFrom, pendingSources); err != nil {
 				return err
 			}
 			continue

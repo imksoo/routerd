@@ -402,12 +402,6 @@ spec:
 
 确保所选OS软件包已安装，选择第一个os与运行主机完全匹配的软件包集合。
 
-### RouterdCluster
-
-[RouterdCluster](resources/RouterdCluster.md)
-
-通过文件租约与OS文件锁协调哪个routerd可以变更状态，不是VRRP选举或对端网络发现。
-
 ### Sysctl
 
 [Sysctl](resources/Sysctl.md)

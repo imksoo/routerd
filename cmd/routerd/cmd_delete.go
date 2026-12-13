@@ -166,8 +166,6 @@ func canonicalResourceKind(kind string) string {
 		"telemetry":                       "Telemetry",
 		"observabilitypipeline":           "ObservabilityPipeline",
 		"obspipeline":                     "ObservabilityPipeline",
-		"routerdcluster":                  "RouterdCluster",
-		"cluster":                         "RouterdCluster",
 		"managementaccess":                "ManagementAccess",
 		"mgmtaccess":                      "ManagementAccess",
 		"route":                           "EgressRoutePolicy",

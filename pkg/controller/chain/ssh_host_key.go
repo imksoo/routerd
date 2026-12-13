@@ -23,7 +23,6 @@ import (
 
 type SSHHostKeyController struct {
 	Router *api.Router
-	DryRun bool
 }
 
 func (c SSHHostKeyController) Reconcile(ctx context.Context) error {
@@ -53,7 +52,7 @@ func (c SSHHostKeyController) Reconcile(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		if !changed || c.DryRun {
+		if !changed {
 			continue
 		}
 		if err := os.MkdirAll(filepath.Dir(pending), 0755); err != nil {
@@ -70,7 +69,7 @@ func (c SSHHostKeyController) Reconcile(ctx context.Context) error {
 		}
 		needsReload = true
 	}
-	if c.DryRun || !needsReload {
+	if !needsReload {
 		return nil
 	}
 	out, err := exec.CommandContext(ctx, "sshd", "-t").CombinedOutput()

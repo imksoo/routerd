@@ -18,7 +18,7 @@ GROUPS = [
     (('DNS', 'DNS', 'DNS', 'DNS'), 'DNSZone DNSResolver DNSForwarder DNSUpstream'),
     (('NAT and service publishing', 'NAT・サービス公開', 'NAT與服務發布', 'NAT与服务发布'), 'NAT44Rule NAT44FlowDNATPinhole NAT44SessionSync PortForward IngressService LocalServiceRedirect IPAddressSet'),
     (('Firewall and client control', 'ファイアウォール・クライアント制御', '防火牆與用戶端控制', '防火墙与客户端控制'), 'FirewallZone FirewallPolicy FirewallRule ClientPolicy FirewallFlowPinhole'),
-    (('System and management', 'システム・管理', '系統與管理', '系统与管理'), 'Hostname Sysctl SysctlProfile Package NTPClient NTPServer WebConsole ControlAPI RouterdCluster ManagementAccess'),
+    (('System and management', 'システム・管理', '系統與管理', '系统与管理'), 'Hostname Sysctl SysctlProfile Package NTPClient NTPServer WebConsole ControlAPI ManagementAccess'),
     (('Logs and telemetry', 'ログ・監視', '日誌與監控', '日志与监控'), 'LogSink LogRetention Telemetry ObservabilityPipeline TrafficFlowLog FirewallEventLog'),
     (('Events and federation', 'イベント・イベント連携', '事件與事件聯邦', '事件与事件联邦'), 'EventRule DerivedEvent EventGroup EventPeer EventSubscription FederationSLO'),
     (('SAM and mobility', 'SAM・モビリティ', 'SAM與行動性', 'SAM与移动性'), 'MobilityPool SAMNodeSet SAMEnrollmentPolicy SAMEnrollmentClaim SAMEnrollmentClient SAMTransportProfile SAMSubnetPolicy'),

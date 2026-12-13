@@ -35,7 +35,6 @@ rm -rf "$workdir"
 | `dhcp-lease-sync-ha.yaml` | You want active-to-standby DHCP lease sync gated by a VRRP `VirtualAddress` role. |
 | `telemetry-export.yaml` | You want to send routerd telemetry to an OTLP collector. |
 | `observability-loki.yaml` | You want routerd OTLP export plus routerd event log forwarding to Loki. |
-| `ha-2-node.yaml` | You want a two-node routerd lease gate so only the leader applies host changes. |
 
 ## VPN and segmentation (read prerequisites first)
 

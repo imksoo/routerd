@@ -402,12 +402,6 @@ chronyまたはFreeBSD ntpdを使い、時刻サーバーと上流サーバー�
 
 指定したOSパッケージの導入を確認します。稼働ホストのOSに完全一致する、最初のパッケージセットを選びます。
 
-### RouterdCluster
-
-[RouterdCluster](resources/RouterdCluster.md)
-
-ファイルのリースとOSファイルロックで、どのrouterdが変更処理を行うかを調整します。VRRPの選出や対向ネットワークの自動探索ではありません。
-
 ### Sysctl
 
 [Sysctl](resources/Sysctl.md)

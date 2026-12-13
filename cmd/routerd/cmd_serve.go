@@ -391,29 +391,14 @@ func serveCommand(args []string, stdout, stderr io.Writer) (err error) {
 	controllerBus.SetLogger(slog.Default())
 	go publishVRRPTransitionSignals(ctx, vrrpSignalCh, controllerBus)
 	publishControllerModeEvents(ctx, controllerBus, controllerStatuses)
-	peerGroupSyncClient := mobilitycontroller.NewPeerGroupSyncClient(stateStore)
 	if !*once && mobilitycontroller.HasPublishedPeerGroups(router) {
 		if err := startPeerGroupSyncServer(ctx, stateStore, logger); err != nil {
 			return err
 		}
 	}
-	controllerOpts := controllerchain.Options{
-		DnsmasqCommand:       "dnsmasq",
-		DnsmasqConfig:        *dnsmasqConfigPath,
-		DnsmasqPID:           filepath.Join(platformDefaults.RuntimeDir, "dnsmasq.pid"),
-		DnsmasqPort:          53,
-		NftablesPath:         *nftablesPath,
-		FirewallPath:         "/run/routerd/firewall.nft",
-		NftCommand:           "nft",
-		BGPSocketPath:        *bgpSocketPath,
-		BGPControlSocketPath: *bgpControlSocketPath,
-		BGPStatePath:         *bgpStatePath,
-		ConntrackInterval:    30 * time.Second,
-		ControllerObserver:   controllerRuntime,
-		EnabledControllers:   enabledControllers,
-		PeerGroupSyncClient:  peerGroupSyncClient,
-		MutationGate:         mutationGate,
-	}
+	controllerOpts := applyChainControllerOptions(applyOpts)
+	controllerOpts.ControllerObserver = controllerRuntime
+	controllerOpts.EnabledControllers = enabledControllers
 	chainRunner = &controllerchain.Runner{
 		Router: router,
 		Bus:    controllerBus,
@@ -425,8 +410,7 @@ func serveCommand(args []string, stdout, stderr io.Writer) (err error) {
 		},
 	}
 	if *once {
-		_, err := runServeChainOnce(ctx, chainRunner, router, applyOpts, stateStore, stdout, logger)
-		return err
+		return runServeChainOnce(ctx, chainRunner, router, applyOpts, stateStore, stdout, logger)
 	}
 	// Start receiving stop signals before bootstrap.  A generated service-unit
 	// update can legitimately ask systemd to restart routerd while its next
@@ -450,6 +434,7 @@ func serveCommand(args []string, stdout, stderr io.Writer) (err error) {
 		// best-effort mobility handoff.  They must not extend a host power-down
 		// after a request that already holds applyMu: that request may be blocked
 		// in a provider or daemon call which cannot be interrupted here.
+		active := chainRunner.ActiveRuntimeSnapshot()
 		cancelControllers()
 		closeStop()
 		select {
@@ -466,15 +451,15 @@ func serveCommand(args []string, stdout, stderr io.Writer) (err error) {
 			}
 			handoffCtx, handoffCancel := context.WithTimeout(context.Background(), handoffDeadline)
 			ranHandoff, handoffFinished, _ := runGracefulStopWhenIdleBounded(applyMu, handoffDeadline, func() error {
-				if *gracefulStopTimeout <= 0 {
+				if !active.Available || *gracefulStopTimeout <= 0 {
 					return nil
 				}
 				return runGracefulStopHandoffExclusive(handoffCtx, mutationGate, func(handoffCtx context.Context) error {
-					return runGracefulStopHandoff(handoffCtx, currentRouter(), stateStore, gracefulStopOptions{
+					return runGracefulStopHandoff(handoffCtx, active.Router, stateStore, gracefulStopOptions{
 						Timeout:          *gracefulStopTimeout,
 						PollInterval:     time.Second,
 						BGPPaths:         bgpdaemon.NewControlClient(controllerOpts.BGPControlSocketPath),
-						ProviderAction:   provideractioncontroller.Controller{Bus: controllerBus, DryRun: controllerOpts.DryRunProviderAction},
+						ProviderAction:   provideractioncontroller.Controller{Bus: controllerBus},
 						Logger:           logger,
 						ControllerLogger: slog.Default(),
 					})
@@ -2215,62 +2200,49 @@ func (a serveMutationAdmission) lock() (func(), error) {
 	return a.mu.Unlock, nil
 }
 
-func runServeChainOnce(ctx context.Context, runner *controllerchain.Runner, router *api.Router, opts applyOptions, store *routerstate.SQLiteStore, stdout io.Writer, logger *eventlog.Logger) (*apply.Result, error) {
-	return runServeChainOnceWith(ctx, runner, router, opts, store, stdout, logger)
-}
-
-func runServeChainOnceWith(ctx context.Context, runner *controllerchain.Runner, router *api.Router, opts applyOptions, store *routerstate.SQLiteStore, stdout io.Writer, logger *eventlog.Logger) (result *apply.Result, err error) {
+func runServeChainOnce(ctx context.Context, runner *controllerchain.Runner, router *api.Router, opts applyOptions, store *routerstate.SQLiteStore, stdout io.Writer, logger *eventlog.Logger) (err error) {
 	outcome := applyAttemptOutcome{Stage: "prepare", Canonical: canonicalNotRequested}
 	defer func() {
-		outcome.Result = result
-		if runner != nil {
-			outcome.Runtime.Active = runner.ActiveRuntimeSnapshot()
-		}
+		outcome.Runtime.Active = runner.ActiveRuntimeSnapshot()
 		outcome.wrapError(&err, logger)
 	}()
-	if runner == nil {
-		return nil, errors.New("controller chain runner is nil")
+	outcome.Stage = "begin-generation"
+	configYAML, err := routerConfigYAML(router, opts)
+	if err != nil {
+		return err
 	}
-	var generation int64
-	generationCreated := false
-	if !opts.DryRun && store != nil {
-		outcome.Stage = "begin-generation"
-		configYAML, err := routerConfigYAML(router, opts)
-		if err != nil {
-			return nil, err
-		}
-		generation, generationCreated, err = beginConfigGeneration(store, configYAML, router)
-		if err != nil {
-			return nil, err
-		}
-		outcome.Generation, outcome.GenerationCreated = generation, generationCreated
-		defer outcome.finishEarlyFailure(store, &err)
-		outcome.Stage = "inventory"
-		if err := recordHostInventoryState(store); err != nil {
-			return nil, err
-		}
+	generation, generationCreated, err := beginConfigGeneration(store, configYAML, router)
+	if err != nil {
+		return err
+	}
+	outcome.Generation, outcome.GenerationCreated = generation, generationCreated
+	defer outcome.finishEarlyFailure(store, &err)
+	outcome.Stage = "inventory"
+	if err := recordHostInventoryState(store); err != nil {
+		return err
 	}
 	outcome.Stage = "reconcile"
 	if err := runner.ReconcileOnce(ctx); err != nil {
-		return nil, err
+		return err
 	}
 	outcome.Stage = "observe"
 	engine := apply.New()
 	engine.Store = store
-	result, err = engine.ObserveEffective(filterRouterByWhen(router, store), router)
+	result, err := engine.ObserveEffective(filterRouterByWhen(router, store), router)
 	if err != nil {
-		return nil, err
+		return err
 	}
+	outcome.Result = result
 	if generation != 0 {
 		result.Generation = generation
 	}
 	outcome.Stage = "finish-generation"
 	if err := outcome.finish(store, result.Phase, result.Warnings); err != nil {
-		return result, err
+		return err
 	}
 	outcome.Stage = "output"
 	if err := writeResult(stdout, opts.StatusFile, result); err != nil {
-		return result, err
+		return err
 	}
 	if logger != nil {
 		logger.Emit(eventlog.LevelInfo, "serve", "routerd serve once completed", map[string]string{
@@ -2279,5 +2251,5 @@ func runServeChainOnceWith(ctx context.Context, runner *controllerchain.Runner, 
 		})
 	}
 	outcome.Stage = "complete"
-	return result, nil
+	return nil
 }
