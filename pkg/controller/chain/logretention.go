@@ -101,19 +101,20 @@ func (c LogRetentionController) reconcileRetention(ctx context.Context, res api.
 			}
 		}
 	}
-	var archive *eventlog.Logger
+	var beforeDelete func(context.Context, string, []map[string]any) error
 	if len(spec.Sinks) > 0 {
-		archive, err = eventlog.NewArchive(c.Router, spec.Sinks)
+		archive, err := eventlog.NewArchive(c.Router, spec.Sinks)
 		if err != nil {
 			return fmt.Errorf("%s: %w", res.ID(), err)
 		}
 		defer archive.Close()
+		beforeDelete = archive.EmitRecords
 	}
 	var total int64
 	var targets []map[string]any
 	for _, target := range targetSpecs {
 		signals := target.Signals
-		if archive == nil {
+		if beforeDelete == nil {
 			signals = nil
 			for _, signal := range target.Signals {
 				if archives[logRetentionSignal{filepath.Clean(target.File), signal}] == 0 {
@@ -128,10 +129,7 @@ func (c LogRetentionController) reconcileRetention(ctx context.Context, res api.
 		if err != nil {
 			return fmt.Errorf("%s retention %q: %w", res.ID(), target.Retention, err)
 		}
-		retentionTarget := logstore.RetentionTarget{File: target.File, Retention: duration, Signals: signals}
-		if archive != nil {
-			retentionTarget.BeforeDelete = archive.EmitRecords
-		}
+		retentionTarget := logstore.RetentionTarget{File: target.File, Retention: duration, Signals: signals, BeforeDelete: beforeDelete}
 		result, err := logstore.ApplyRetention(ctx, retentionTarget, spec.Vacuum)
 		if err != nil {
 			return err
