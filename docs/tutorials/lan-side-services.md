@@ -69,6 +69,8 @@ Keeping DHCP next to dnsmasq avoids reimplementing a battle-tested DHCP server. 
 Use a separate range for automatic clients and reserve a smaller block for fixed-address devices if it makes operations clearer.
 `stickyHoldDays` is optional. When it is greater than zero, routerd keeps a short DHCP lease history and renders temporary dnsmasq `dhcp-host` holds after a lease is released or expires, so the same MAC can reclaim the same address during the hold window and the address is not handed to another client immediately.
 
+IPv4 and IPv6 use the longest configured dnsmasq hold for their own address family. Disabling a family’s hold excludes its previous entries from the generated hosts file. A deadline beyond the range of Unix nanoseconds is stored at the last representable instant in April 2262.
+
 ## Static DHCPv4 reservation
 
 ```yaml

@@ -22,35 +22,6 @@ func dhcpStickyLogPath() string {
 	return strings.TrimRight(platformDefaults.StateDir, "/") + "/dhcp-sticky.db"
 }
 
-func dhcpStickyHoldDays(router *api.Router, ip string) int {
-	if router == nil {
-		return 0
-	}
-	wantV6 := strings.Contains(strings.TrimSpace(ip), ":")
-	holdDays := 0
-	for _, res := range router.Spec.Resources {
-		switch res.Kind {
-		case "DHCPv4Server":
-			if wantV6 {
-				continue
-			}
-			spec, err := res.DHCPv4ServerSpec()
-			if err == nil && defaultString(spec.Server, "dnsmasq") == "dnsmasq" && spec.StickyHoldDays > holdDays {
-				holdDays = spec.StickyHoldDays
-			}
-		case "DHCPv6Server":
-			if !wantV6 {
-				continue
-			}
-			spec, err := res.DHCPv6ServerSpec()
-			if err == nil && defaultString(spec.Server, "dnsmasq") == "dnsmasq" && spec.StickyHoldDays > holdDays {
-				holdDays = spec.StickyHoldDays
-			}
-		}
-	}
-	return holdDays
-}
-
 func pppoePassword(res api.Resource, spec api.PPPoESessionSpec) (string, error) {
 	if spec.Password != "" {
 		return spec.Password, nil

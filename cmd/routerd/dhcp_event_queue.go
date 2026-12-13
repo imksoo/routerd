@@ -7,10 +7,12 @@ import (
 	"errors"
 	"log/slog"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/imksoo/routerd/pkg/api"
 	"github.com/imksoo/routerd/pkg/bus"
+	controllerchain "github.com/imksoo/routerd/pkg/controller/chain"
 	"github.com/imksoo/routerd/pkg/daemonapi"
 	"github.com/imksoo/routerd/pkg/dhcpeventqueue"
 	"github.com/imksoo/routerd/pkg/logstore"
@@ -53,7 +55,8 @@ func runDHCPEventQueue(ctx context.Context, path, stickyPath, defaultLeaseFile s
 				processed, err = q.ProcessOne(processCtx, func(ctx context.Context, event dhcpeventqueue.Event) error {
 					router := currentRouter()
 					disposition := ""
-					if event.ObservedAt.Before(started) {
+					replayed := event.ObservedAt.Before(started)
+					if replayed {
 						var err error
 						disposition, err = dhcpReplayDisposition(router, defaultLeaseFile, event.Lease, time.Now().UTC())
 						if err != nil {
@@ -67,14 +70,22 @@ func runDHCPEventQueue(ctx context.Context, path, stickyPath, defaultLeaseFile s
 							return err
 						}
 					}
-					return processDHCPLeaseEventDisposition(ctx, event, sticky, dhcpStickyHoldDays(router, event.Lease.IP), eventBus, disposition, event.ObservedAt.Before(started))
+					holdDays := 0
+					if disposition == "" && event.Lease.Action == daemonapi.DHCPLeaseActionRemoved {
+						v4, v6 := controllerchain.DHCPStickyHoldDays(router)
+						holdDays = v4
+						if strings.Contains(event.Lease.IP, ":") {
+							holdDays = v6
+						}
+					}
+					return processDHCPLeaseEventDisposition(ctx, event, sticky, holdDays, eventBus, disposition, replayed)
 				})
 				cancel()
 				if err != nil || !processed {
 					break
 				}
 			}
-			_ = sticky.Close()
+			err = errors.Join(err, sticky.Close())
 		}
 		if err != nil && ctx.Err() == nil && (lastWarning.IsZero() || time.Since(lastWarning) >= 30*time.Second) {
 			slog.Warn("DHCP event queue processing failed; pending events retained", "error", err)

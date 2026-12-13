@@ -7,12 +7,12 @@ import (
 	"testing"
 
 	"github.com/imksoo/routerd/pkg/api"
+	"github.com/imksoo/routerd/pkg/logstore"
 )
 
-func TestExcludeReservedIPv4StickyHostsKeepsIPv6(t *testing.T) {
-	hosts := []DHCPStickyHost{{MACAddress: "02:00:00:00:01:50", IPAddress: "2001:db8::150", Family: "ipv6"}}
-	got := ExcludeReservedIPv4StickyHosts(hosts, []api.DHCPv4ReservationSpec{{MACAddress: "02:00:00:00:01:50", IPAddress: "192.0.2.150"}})
-	if len(got) != 1 {
+func TestDnsmasqStickyHostLinesKeepsIPv6(t *testing.T) {
+	hosts := []logstore.DHCPStickyLease{{MAC: "02:00:00:00:01:50", IP: "2001:db8::150", Family: "ipv6"}}
+	if got := DnsmasqStickyHostLines(hosts, []api.DHCPv4ReservationSpec{{MACAddress: "02:00:00:00:01:50", IPAddress: "192.0.2.150"}}, true, true); len(got) != 1 {
 		t.Fatalf("IPv6 sticky host count = %d, want 1", len(got))
 	}
 }

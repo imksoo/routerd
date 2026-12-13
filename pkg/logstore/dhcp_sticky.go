@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -130,7 +131,12 @@ func (l *DHCPStickyLog) RecordLeaseEventIfCurrent(ctx context.Context, action, m
 	case "removed":
 		var stickyUntil int64
 		if holdDays > 0 {
-			stickyUntil = now.Add(time.Duration(holdDays) * 24 * time.Hour).UnixNano()
+			// Never wrap a long hold into the past. The DB stores Unix nanoseconds.
+			const day = 24 * time.Hour
+			stickyUntil = math.MaxInt64
+			if int64(holdDays) <= int64(time.Unix(0, math.MaxInt64).Sub(now)/day) {
+				stickyUntil = now.Add(time.Duration(holdDays) * day).UnixNano()
+			}
 		}
 		_, err := tx.ExecContext(ctx, `INSERT INTO dhcp_sticky_leases(mac,ip,hostname,family,released_at,sticky_until)
 VALUES(?,?,?,?,?,?)

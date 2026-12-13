@@ -4193,12 +4193,25 @@ func writeDnsmasqConfig(router *api.Router, store Store, path, pidFile, leaseFil
 	var b strings.Builder
 	b.WriteString(routerdGeneratedDNSMasqMarker)
 	fmt.Fprintf(&b, "port=0\nno-resolv\nno-hosts\nbind-dynamic\npid-file=%s\ndhcp-leasefile=%s\n", pidFile, leaseFile)
-	hostsFile := dnsmasqHostsFile(path)
-	hostsChanged, err := writeDnsmasqHostsFile(router, hostsFile)
-	if err != nil {
-		return false, false, err
+	hosts, reservations := dnsmasqReservations(router)
+	v4, v6 := DHCPStickyHoldDays(router)
+	if v4 > 0 || v6 > 0 {
+		rows, err := readDNSMasqStickyLeases()
+		if err != nil {
+			return false, false, fmt.Errorf("read DHCP sticky leases: %w", err)
+		}
+		hosts = append(hosts, render.DnsmasqStickyHostLines(rows, reservations, v4 > 0, v6 > 0)...)
 	}
-	if routerHasDnsmasqHostsFile(router) {
+	var hostsChanged bool
+	if len(hosts) > 0 || v4 > 0 || v6 > 0 {
+		hostsFile := dnsmasqHostsFile(path)
+		sort.Strings(hosts)
+		data := []byte(routerdGeneratedDNSMasqMarker + strings.Join(hosts, "\n") + "\n")
+		var err error
+		hostsChanged, err = writeFileIfChanged(hostsFile, data, 0644)
+		if err != nil {
+			return false, false, err
+		}
 		b.WriteString("dhcp-hostsfile=" + hostsFile + "\n")
 	}
 	lines, err := dnsmasqLANServiceLines(router, store)
@@ -4209,15 +4222,8 @@ func writeDnsmasqConfig(router *api.Router, store Store, path, pidFile, leaseFil
 		b.WriteString(line)
 		b.WriteByte('\n')
 	}
-	data := []byte(b.String())
-	current, err := os.ReadFile(path)
-	if err == nil && bytes.Equal(current, data) {
-		return false, hostsChanged, nil
-	}
-	if err != nil && !os.IsNotExist(err) {
-		return false, false, err
-	}
-	return true, hostsChanged, os.WriteFile(path, data, 0644)
+	changed, err := writeFileIfChanged(path, []byte(b.String()), 0644)
+	return changed, hostsChanged, err
 }
 
 func dnsmasqLeaseFile(router *api.Router) (string, error) {
@@ -4343,7 +4349,7 @@ func dnsmasqLANServiceLines(router *api.Router, store Store) ([]string, error) {
 				lines = append(lines, fmt.Sprintf("dhcp-option=tag:%s,option:ntp-server,%s", scopeTag, strings.Join(ntpServers, ",")))
 			}
 			for _, option := range options {
-				lines = append(lines, "dhcp-option=tag:"+scopeTag+","+dnsmasqDHCPv4Option(option))
+				lines = append(lines, "dhcp-option=tag:"+scopeTag+","+render.DnsmasqDHCPv4Option(option))
 			}
 		}
 		// Profile ranges must be evaluated before the catch-all range. The selector
@@ -4367,7 +4373,7 @@ func dnsmasqLANServiceLines(router *api.Router, store Store) ([]string, error) {
 			}
 		}
 		for _, option := range spec.Options {
-			lines = append(lines, "dhcp-option=tag:"+tag+","+dnsmasqDHCPv4Option(option))
+			lines = append(lines, "dhcp-option=tag:"+tag+","+render.DnsmasqDHCPv4Option(option))
 		}
 		for _, reservation := range router.Spec.Resources {
 			if reservation.Kind != "DHCPv4Reservation" {
@@ -4381,7 +4387,7 @@ func dnsmasqLANServiceLines(router *api.Router, store Store) ([]string, error) {
 				continue
 			}
 			for _, option := range reservationSpec.Options {
-				lines = append(lines, "dhcp-option=tag:"+sanitizeChainTag(reservation.Metadata.Name)+","+dnsmasqDHCPv4Option(option))
+				lines = append(lines, "dhcp-option=tag:"+sanitizeChainTag(reservation.Metadata.Name)+","+render.DnsmasqDHCPv4Option(option))
 			}
 		}
 	}
@@ -4502,16 +4508,6 @@ func chainInterfaceAliases(router *api.Router) map[string]string {
 	return aliases
 }
 
-func dnsmasqDHCPv4Option(option api.DHCPv4OptionSpec) string {
-	key := option.Name
-	if key == "" {
-		key = fmt.Sprintf("%d", option.Code)
-	} else {
-		key = "option:" + key
-	}
-	return key + "," + option.Value
-}
-
 func hasDHCPv4Option(options []api.DHCPv4OptionSpec, name string, code int) bool {
 	for _, option := range options {
 		if option.Code == code || strings.EqualFold(strings.TrimSpace(option.Name), name) {
@@ -4519,18 +4515,6 @@ func hasDHCPv4Option(options []api.DHCPv4OptionSpec, name string, code int) bool
 		}
 	}
 	return false
-}
-
-func dnsmasqIPv4Reservation(spec api.DHCPv4ReservationSpec, tag string) string {
-	parts := []string{strings.ToLower(spec.MACAddress)}
-	if tag != "" {
-		parts = append(parts, "set:"+tag)
-	}
-	if spec.Hostname != "" {
-		parts = append(parts, spec.Hostname)
-	}
-	parts = append(parts, spec.IPAddress)
-	return strings.Join(parts, ",")
 }
 
 func readDNSMasqStickyLeases() ([]logstore.DHCPStickyLease, error) {
@@ -4549,69 +4533,26 @@ func readDNSMasqStickyLeases() ([]logstore.DHCPStickyLease, error) {
 	return log.List(context.Background(), logstore.DHCPStickyFilter{HeldOnly: true, Limit: 10000})
 }
 
-func dnsmasqStickyHostLinesFromRows(router *api.Router, rows []logstore.DHCPStickyLease, family, leaseTime string) []string {
-	var hosts []render.DHCPStickyHost
-	for _, row := range rows {
-		rowFamily := strings.ToLower(strings.TrimSpace(row.Family))
-		if rowFamily == "" {
-			if strings.Contains(row.IP, ":") {
-				rowFamily = "ipv6"
-			} else {
-				rowFamily = "ipv4"
-			}
-		}
-		if rowFamily != family || row.MAC == "" || row.IP == "" {
-			continue
-		}
-		hosts = append(hosts, render.DHCPStickyHost{
-			MACAddress: row.MAC,
-			IPAddress:  row.IP,
-			Hostname:   row.Hostname,
-			Family:     rowFamily,
-			LeaseTime:  leaseTime,
-		})
-	}
-	reservationEntries := dnsmasqReservationEntries(router)
-	reservations := make([]api.DHCPv4ReservationSpec, 0, len(reservationEntries))
-	for _, reservation := range reservationEntries {
-		reservations = append(reservations, reservation.spec)
-	}
-	var lines []string
-	for _, host := range render.ExcludeReservedIPv4StickyHosts(hosts, reservations) {
-		parts := []string{strings.ToLower(host.MACAddress), host.IPAddress}
-		if host.Hostname != "" {
-			parts = append(parts, host.Hostname)
-		}
-		if host.LeaseTime != "" {
-			parts = append(parts, host.LeaseTime)
-		}
-		lines = append(lines, "dhcp-host="+strings.Join(parts, ","))
-	}
-	sort.Strings(lines)
-	return lines
-}
-
-func routerHasDnsmasqHostsFile(router *api.Router) bool {
+// DHCPStickyHoldDays returns the dnsmasq hold period for each address family.
+func DHCPStickyHoldDays(router *api.Router) (v4, v6 int) {
 	if router == nil {
-		return false
+		return 0, 0
 	}
 	for _, resource := range router.Spec.Resources {
 		switch resource.Kind {
-		case "DHCPv4Reservation":
-			return true
 		case "DHCPv4Server":
 			spec, err := resource.DHCPv4ServerSpec()
-			if err == nil && spec.StickyHoldDays > 0 {
-				return true
+			if err == nil && (spec.Server == "" || spec.Server == "dnsmasq") {
+				v4 = max(v4, spec.StickyHoldDays)
 			}
 		case "DHCPv6Server":
 			spec, err := resource.DHCPv6ServerSpec()
-			if err == nil && spec.StickyHoldDays > 0 {
-				return true
+			if err == nil && (spec.Server == "" || spec.Server == "dnsmasq") {
+				v6 = max(v6, spec.StickyHoldDays)
 			}
 		}
 	}
-	return false
+	return v4, v6
 }
 
 func dnsmasqHostsFile(configPath string) string {
@@ -4622,79 +4563,9 @@ func dnsmasqHostsFile(configPath string) string {
 	return filepath.Join(defaults.RuntimeDir, "dnsmasq-hosts.hosts")
 }
 
-func writeDnsmasqHostsFile(router *api.Router, path string) (bool, error) {
-	if strings.TrimSpace(path) == "" || !routerHasDnsmasqHostsFile(router) {
-		return false, nil
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-		return false, err
-	}
-	var lines []string
-	lines = append(lines, dnsmasqReservationHostLines(router)...)
-	if routerHasDHCPStickyHold(router) {
-		rows, err := readDNSMasqStickyLeases()
-		if err != nil {
-			return false, fmt.Errorf("read DHCP sticky leases: %w", err)
-		}
-		lines = append(lines, dnsmasqHostFileLines(dnsmasqStickyHostLinesFromRows(router, rows, "ipv4", "12h"))...)
-		lines = append(lines, dnsmasqHostFileLines(dnsmasqStickyHostLinesFromRows(router, rows, "ipv6", "12h"))...)
-	}
-	sort.Strings(lines)
-	data := []byte(routerdGeneratedDNSMasqMarker + strings.Join(lines, "\n"))
-	if len(data) > 0 {
-		data = append(data, '\n')
-	}
-	current, err := os.ReadFile(path)
-	if err == nil && bytes.Equal(current, data) {
-		return false, nil
-	}
-	if err != nil && !os.IsNotExist(err) {
-		return false, err
-	}
-	return true, os.WriteFile(path, data, 0644)
-}
-
-func dnsmasqHostFileLines(lines []string) []string {
-	out := make([]string, 0, len(lines))
-	for _, line := range lines {
-		line = strings.TrimSpace(line)
-		line = strings.TrimPrefix(line, "dhcp-host=")
-		if line != "" {
-			out = append(out, line)
-		}
-	}
-	return out
-}
-
-func routerHasDHCPStickyHold(router *api.Router) bool {
+func dnsmasqReservations(router *api.Router) (lines []string, reservations []api.DHCPv4ReservationSpec) {
 	if router == nil {
-		return false
-	}
-	for _, resource := range router.Spec.Resources {
-		switch resource.Kind {
-		case "DHCPv4Server":
-			spec, err := resource.DHCPv4ServerSpec()
-			if err == nil && spec.StickyHoldDays > 0 {
-				return true
-			}
-		case "DHCPv6Server":
-			spec, err := resource.DHCPv6ServerSpec()
-			if err == nil && spec.StickyHoldDays > 0 {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-type dnsmasqReservationEntry struct {
-	name string
-	spec api.DHCPv4ReservationSpec
-}
-
-func dnsmasqReservationEntries(router *api.Router) []dnsmasqReservationEntry {
-	if router == nil {
-		return nil
+		return nil, nil
 	}
 	servers := map[string]bool{}
 	for _, resource := range router.Spec.Resources {
@@ -4702,7 +4573,6 @@ func dnsmasqReservationEntries(router *api.Router) []dnsmasqReservationEntry {
 			servers[resource.Metadata.Name] = true
 		}
 	}
-	var entries []dnsmasqReservationEntry
 	for _, resource := range router.Spec.Resources {
 		if resource.Kind != "DHCPv4Reservation" {
 			continue
@@ -4717,18 +4587,10 @@ func dnsmasqReservationEntries(router *api.Router) []dnsmasqReservationEntry {
 		if server := strings.TrimSpace(spec.Server); server != "" && !servers[server] {
 			continue
 		}
-		entries = append(entries, dnsmasqReservationEntry{name: resource.Metadata.Name, spec: spec})
+		lines = append(lines, render.DnsmasqIPv4Reservation(spec, sanitizeChainTag(resource.Metadata.Name)))
+		reservations = append(reservations, spec)
 	}
-	return entries
-}
-
-func dnsmasqReservationHostLines(router *api.Router) []string {
-	entries := dnsmasqReservationEntries(router)
-	lines := make([]string, 0, len(entries))
-	for _, entry := range entries {
-		lines = append(lines, dnsmasqIPv4Reservation(entry.spec, sanitizeChainTag(entry.name)))
-	}
-	return lines
+	return lines, reservations
 }
 
 func expandIPv4DHCPServers(values []string) []string {

@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/imksoo/routerd/pkg/api"
+	"github.com/imksoo/routerd/pkg/logstore"
 	"github.com/imksoo/routerd/pkg/resourcequery"
 )
 
@@ -18,19 +19,9 @@ type DnsmasqRuntime struct {
 	LeaseFile string
 }
 
-type DHCPStickyHost struct {
-	MACAddress string
-	IPAddress  string
-	Hostname   string
-	Family     string
-	LeaseTime  string
-}
-
-// ExcludeReservedIPv4StickyHosts keeps explicit DHCPv4 reservations
-// authoritative over held lease history. A stale hold that matches either the
-// reserved client or the reserved address would otherwise produce conflicting
-// dhcp-host directives.
-func ExcludeReservedIPv4StickyHosts(hosts []DHCPStickyHost, reservations []api.DHCPv4ReservationSpec) []DHCPStickyHost {
+// DnsmasqStickyHostLines includes only enabled families. Explicit IPv4
+// reservations take precedence over a held MAC or address.
+func DnsmasqStickyHostLines(rows []logstore.DHCPStickyLease, reservations []api.DHCPv4ReservationSpec, v4, v6 bool) []string {
 	reservedMACs := make(map[string]struct{}, len(reservations))
 	reservedIPs := make(map[string]struct{}, len(reservations))
 	for _, reservation := range reservations {
@@ -41,27 +32,41 @@ func ExcludeReservedIPv4StickyHosts(hosts []DHCPStickyHost, reservations []api.D
 			reservedIPs[ip] = struct{}{}
 		}
 	}
-	if len(reservedMACs) == 0 && len(reservedIPs) == 0 {
-		return hosts
-	}
-	out := make([]DHCPStickyHost, 0, len(hosts))
-	for _, host := range hosts {
-		family := strings.ToLower(strings.TrimSpace(host.Family))
-		if family == "" {
-			if strings.Contains(host.IPAddress, ":") {
-				family = "ipv6"
-			} else {
-				family = "ipv4"
-			}
-		}
-		_, macReserved := reservedMACs[strings.ToLower(strings.TrimSpace(host.MACAddress))]
-		_, ipReserved := reservedIPs[strings.TrimSpace(host.IPAddress)]
-		if family == "ipv4" && (macReserved || ipReserved) {
+	var lines []string
+	for _, row := range rows {
+		mac := strings.ToLower(strings.TrimSpace(row.MAC))
+		ip := strings.TrimSpace(row.IP)
+		if mac == "" || ip == "" {
 			continue
 		}
-		out = append(out, host)
+		family := strings.ToLower(strings.TrimSpace(row.Family))
+		if family == "" {
+			family = "ipv4"
+			if strings.Contains(ip, ":") {
+				family = "ipv6"
+			}
+		}
+		switch family {
+		case "ipv4":
+			_, macReserved := reservedMACs[mac]
+			_, ipReserved := reservedIPs[ip]
+			if !v4 || macReserved || ipReserved {
+				continue
+			}
+		case "ipv6":
+			if !v6 {
+				continue
+			}
+		default:
+			continue
+		}
+		parts := []string{mac, ip}
+		if row.Hostname != "" {
+			parts = append(parts, row.Hostname)
+		}
+		lines = append(lines, strings.Join(append(parts, "12h"), ","))
 	}
-	return out
+	return lines
 }
 
 func DnsmasqConfig(router *api.Router, runtime DnsmasqRuntime) ([]byte, []string, error) {
@@ -386,7 +391,7 @@ func writeDirectDnsmasqLANService(buf *bytes.Buffer, router *api.Router, aliases
 			}
 		}
 		for _, option := range spec.Options {
-			buf.WriteString("dhcp-option=tag:" + tag + "," + dnsmasqDHCPv4Option(option) + "\n")
+			buf.WriteString("dhcp-option=tag:" + tag + "," + DnsmasqDHCPv4Option(option) + "\n")
 		}
 		for _, reservation := range router.Spec.Resources {
 			if reservation.Kind != "DHCPv4Reservation" {
@@ -397,9 +402,9 @@ func writeDirectDnsmasqLANService(buf *bytes.Buffer, router *api.Router, aliases
 				continue
 			}
 			reservationTag := sanitizeDnsmasqTag(reservation.Metadata.Name)
-			buf.WriteString("dhcp-host=" + dnsmasqIPv4Reservation(reservationSpec, reservationTag) + "\n")
+			buf.WriteString("dhcp-host=" + DnsmasqIPv4Reservation(reservationSpec, reservationTag) + "\n")
 			for _, option := range reservationSpec.Options {
-				buf.WriteString("dhcp-option=tag:" + reservationTag + "," + dnsmasqDHCPv4Option(option) + "\n")
+				buf.WriteString("dhcp-option=tag:" + reservationTag + "," + DnsmasqDHCPv4Option(option) + "\n")
 			}
 		}
 	}
@@ -793,7 +798,7 @@ func dnsmasqHostReservation(spec api.DHCPv4ReservationSpec, scopeLeaseTime strin
 	return strings.Join(parts, ",")
 }
 
-func dnsmasqIPv4Reservation(spec api.DHCPv4ReservationSpec, tag string) string {
+func DnsmasqIPv4Reservation(spec api.DHCPv4ReservationSpec, tag string) string {
 	parts := []string{strings.ToLower(spec.MACAddress)}
 	if tag != "" {
 		parts = append(parts, "set:"+tag)
@@ -805,7 +810,7 @@ func dnsmasqIPv4Reservation(spec api.DHCPv4ReservationSpec, tag string) string {
 	return strings.Join(parts, ",")
 }
 
-func dnsmasqDHCPv4Option(option api.DHCPv4OptionSpec) string {
+func DnsmasqDHCPv4Option(option api.DHCPv4OptionSpec) string {
 	key := option.Name
 	if key == "" {
 		key = fmt.Sprintf("%d", option.Code)
