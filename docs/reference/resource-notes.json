@@ -4081,10 +4081,10 @@
         "观察器选择第一个可解码的 TrafficFlowLog，即使它已禁用；后续启用的资源不会覆盖。请配置单个资源以确定记录行为。"
       ],
       [
-        "Recording runs after successful conntrack observation; unavailable observation prevents that round of recording. The connection query is limited to 10000 entries. Sampling occurs on observer reconciliation, normally every 30s unless runtime options change it.",
-        "記録はconntrack情報の取得成功後に行い、取得できない回は記録しません。接続一覧の取得上限は10000件です。監視処理の再実行時に記録し、通常は30秒間隔ですが実行オプションによって変わります。",
-        "成功觀察 conntrack 後才記錄；觀察不可用時該輪不記錄。連線查詢上限為 10000 筆。每次觀察器協調時取樣，通常每 30 秒一次，可由執行選項調整。",
-        "成功观察 conntrack 后才记录；观察不可用时该轮不记录。连接查询上限为 10000 条。每次观察器协调时采样，通常每 30 秒一次，可由运行选项调整。"
+        "On each successful observation, normally every 30 seconds, all observed keys determine which flows have ended. At most 10000 entries provide details and metrics. A failed observation leaves the log unchanged.",
+        "通常30秒ごとに接続一覧を取得します。成功時は全件のキーで終了を判定し、明細とメトリクスは最大10000件を使います。取得に失敗した回はログを更新しません。",
+        "通常每 30 秒取得連線清單。成功時會用所有連線的鍵判斷哪些連線已結束，明細與指標最多使用 10000 筆。取得失敗時不更新記錄。",
+        "通常每 30 秒获取连接列表。成功时使用所有连接的键判断哪些连接已结束，明细和指标最多使用 10000 条。获取失败时不更新记录。"
       ],
       [
         "DPI enrichment reads the first enabled FirewallEventLog database when available, matching connection tuples against cached classification within one hour. Enrichment is not guaranteed by either include flag; both false also do not prevent enrichment if that cache is available. Use LogRetention signal trafficFlows to manage flow retention.",

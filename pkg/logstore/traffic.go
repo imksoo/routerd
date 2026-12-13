@@ -179,12 +179,7 @@ func (l *TrafficFlowLog) SyncActive(ctx context.Context, flows []TrafficFlow, ac
 	if err != nil {
 		return err
 	}
-	committed := false
-	defer func() {
-		if !committed {
-			_ = tx.Rollback()
-		}
-	}()
+	defer tx.Rollback()
 	for _, flow := range flows {
 		if err := upsertActiveTrafficFlow(ctx, tx, flow); err != nil {
 			return err
@@ -193,11 +188,7 @@ func (l *TrafficFlowLog) SyncActive(ctx context.Context, flows []TrafficFlow, ac
 	if err := endMissingTrafficFlows(ctx, tx, activeKeys, endedAt); err != nil {
 		return err
 	}
-	if err := tx.Commit(); err != nil {
-		return err
-	}
-	committed = true
-	return nil
+	return tx.Commit()
 }
 
 func upsertActiveTrafficFlow(ctx context.Context, tx *sql.Tx, flow TrafficFlow) error {
