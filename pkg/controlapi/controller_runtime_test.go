@@ -10,13 +10,10 @@ import (
 )
 
 func TestControllerRuntimeStoreRecordsReconcileStats(t *testing.T) {
-	store := NewControllerRuntimeStore([]ControllerStatus{{
-		Name: "route",
-		Mode: "live",
-	}})
-	store.ControllerStarted("route", 30*time.Second)
-	store.ControllerReconciled("route", "bootstrap", 30*time.Second, 12*time.Millisecond, nil)
-	store.ControllerReconciled("route", "periodic", 30*time.Second, 30*time.Millisecond, errors.New("route failed"))
+	store := &ControllerRuntimeStore{}
+	store.ControllerStarted(t.Context(), "route", 30*time.Second)
+	store.ControllerReconciled("route", "bootstrap", "", "", 30*time.Second, 12*time.Millisecond, nil)
+	store.ControllerReconciled("route", "periodic", "", "", 30*time.Second, 30*time.Millisecond, errors.New("route failed"))
 
 	got := store.Snapshot()
 	if len(got) != 1 {
@@ -44,17 +41,14 @@ func TestControllerRuntimeStoreRecordsReconcileStats(t *testing.T) {
 }
 
 func TestControllerRuntimeStoreSeparatesHistoricAndCurrentErrors(t *testing.T) {
-	store := NewControllerRuntimeStore([]ControllerStatus{{
-		Name: "dhcpv6-information",
-		Mode: "live",
-	}})
-	store.ControllerReconciled("dhcpv6-information", "bootstrap", 30*time.Second, 10*time.Millisecond, errors.New("socket missing"))
+	store := &ControllerRuntimeStore{}
+	store.ControllerReconciled("dhcpv6-information", "bootstrap", "", "", 30*time.Second, 10*time.Millisecond, errors.New("socket missing"))
 	first := store.Snapshot()[0]
 	if !first.CurrentError || first.ReconcileErrorCount != 1 || first.ConsecutiveErrorCount != 1 || first.LastError == "" || first.LastErrorTime == nil {
 		t.Fatalf("first failure status = %+v", first)
 	}
 
-	store.ControllerReconciled("dhcpv6-information", "periodic", 30*time.Second, 8*time.Millisecond, nil)
+	store.ControllerReconciled("dhcpv6-information", "periodic", "", "", 30*time.Second, 8*time.Millisecond, nil)
 	recovered := store.Snapshot()[0]
 	if recovered.ReconcileErrorCount != 1 {
 		t.Fatalf("historic error count = %d, want 1", recovered.ReconcileErrorCount)
@@ -71,10 +65,10 @@ func TestControllerRuntimeStoreSeparatesHistoricAndCurrentErrors(t *testing.T) {
 }
 
 func TestControllerRuntimeStoreAppendsReconcileErrorHistory(t *testing.T) {
-	store := NewControllerRuntimeStore([]ControllerStatus{{Name: "dns", Mode: "live"}})
-	store.ControllerReconciledWithResource("dns", "event", ReconcileResource{Kind: "DNSResolver", Name: "lan"}, 30*time.Second, 12*time.Millisecond, errors.New("upstream timeout"))
-	store.ControllerReconciledWithResource("dns", "periodic", ReconcileResource{}, 30*time.Second, 8*time.Millisecond, nil)
-	store.ControllerReconciledWithResource("dns", "event", ReconcileResource{Kind: "DNSResolver", Name: "lan"}, 30*time.Second, 15*time.Millisecond, errors.New("nxdomain"))
+	store := &ControllerRuntimeStore{}
+	store.ControllerReconciled("dns", "event", "DNSResolver", "lan", 30*time.Second, 12*time.Millisecond, errors.New("upstream timeout"))
+	store.ControllerReconciled("dns", "periodic", "", "", 30*time.Second, 8*time.Millisecond, nil)
+	store.ControllerReconciled("dns", "event", "DNSResolver", "lan", 30*time.Second, 15*time.Millisecond, errors.New("nxdomain"))
 
 	got := store.Snapshot()
 	if len(got) != 1 {
@@ -96,9 +90,9 @@ func TestControllerRuntimeStoreAppendsReconcileErrorHistory(t *testing.T) {
 }
 
 func TestControllerRuntimeStoreTrimsReconcileErrorHistory(t *testing.T) {
-	store := NewControllerRuntimeStore([]ControllerStatus{{Name: "dns", Mode: "live"}})
+	store := &ControllerRuntimeStore{}
 	for i := 0; i < 23; i++ {
-		store.ControllerReconciled("dns", "periodic", 30*time.Second, time.Duration(i+1)*time.Millisecond, fmt.Errorf("err %d", i))
+		store.ControllerReconciled("dns", "periodic", "", "", 30*time.Second, time.Duration(i+1)*time.Millisecond, fmt.Errorf("err %d", i))
 	}
 	got := store.Snapshot()[0]
 	if len(got.ReconcileErrorHistory) != reconcileErrorHistoryLimit {
@@ -115,25 +109,9 @@ func TestControllerRuntimeStoreTrimsReconcileErrorHistory(t *testing.T) {
 	}
 }
 
-func TestControllerRuntimeStorePreservesHistoryAcrossSetBase(t *testing.T) {
-	store := NewControllerRuntimeStore([]ControllerStatus{{Name: "dns", Mode: "live"}})
-	store.ControllerReconciled("dns", "periodic", 30*time.Second, time.Millisecond, errors.New("oops"))
-	store.SetBase([]ControllerStatus{{Name: "dns", Mode: "live", Message: "rebased"}})
-	got := store.Snapshot()
-	if len(got) != 1 {
-		t.Fatalf("len = %d, want 1", len(got))
-	}
-	if got[0].Message != "rebased" {
-		t.Fatalf("base message lost: %+v", got[0])
-	}
-	if len(got[0].ReconcileErrorHistory) != 1 {
-		t.Fatalf("history lost across SetBase: %+v", got[0])
-	}
-}
-
 func TestControllerRuntimeStoreSnapshotIsCopied(t *testing.T) {
-	store := NewControllerRuntimeStore([]ControllerStatus{{Name: "dns", Mode: "live"}})
-	store.ControllerReconciled("dns", "periodic", 30*time.Second, time.Millisecond, errors.New("oops"))
+	store := &ControllerRuntimeStore{}
+	store.ControllerReconciled("dns", "periodic", "", "", 30*time.Second, time.Millisecond, errors.New("oops"))
 	first := store.Snapshot()
 	first[0].ReconcileErrorHistory[0].Error = "tampered"
 	second := store.Snapshot()

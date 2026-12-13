@@ -3,62 +3,22 @@
 package controlapi
 
 import (
+	"context"
 	"sort"
+	"strings"
 	"sync"
 	"time"
+
+	"github.com/imksoo/routerd/pkg/bus"
+	"github.com/imksoo/routerd/pkg/daemonapi"
 )
 
 const reconcileErrorHistoryLimit = 20
 
 type ControllerRuntimeStore struct {
+	Bus         *bus.Bus
 	mu          sync.RWMutex
 	controllers map[string]ControllerStatus
-}
-
-func NewControllerRuntimeStore(base []ControllerStatus) *ControllerRuntimeStore {
-	store := &ControllerRuntimeStore{
-		controllers: map[string]ControllerStatus{},
-	}
-	store.SetBase(base)
-	return store
-}
-
-func (s *ControllerRuntimeStore) SetBase(base []ControllerStatus) {
-	if s == nil {
-		return
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.controllers == nil {
-		s.controllers = map[string]ControllerStatus{}
-	}
-	for _, controller := range base {
-		current := s.controllers[controller.Name]
-		controller.Interval = current.Interval
-		controller.LastTrigger = current.LastTrigger
-		controller.LastReconcileTime = current.LastReconcileTime
-		controller.LastSuccessTime = current.LastSuccessTime
-		controller.LastReloadAt = current.LastReloadAt
-		controller.LastRestartAt = current.LastRestartAt
-		controller.LastChangeReason = current.LastChangeReason
-		controller.NextReconcileTime = current.NextReconcileTime
-		controller.ReconcileCount = current.ReconcileCount
-		controller.ReconcileErrorCount = current.ReconcileErrorCount
-		controller.ConsecutiveErrorCount = current.ConsecutiveErrorCount
-		controller.CurrentError = current.CurrentError
-		controller.LastDuration = current.LastDuration
-		controller.MaxDuration = current.MaxDuration
-		controller.AverageDuration = current.AverageDuration
-		controller.LastDurationMillis = current.LastDurationMillis
-		controller.MaxDurationMillis = current.MaxDurationMillis
-		controller.AverageDurationMillis = current.AverageDurationMillis
-		controller.LastError = current.LastError
-		controller.LastErrorTime = current.LastErrorTime
-		controller.LastErrorClearedAt = current.LastErrorClearedAt
-		controller.MaxDurationAt = current.MaxDurationAt
-		controller.ReconcileErrorHistory = append([]ReconcileErrorEntry(nil), current.ReconcileErrorHistory...)
-		s.controllers[controller.Name] = controller
-	}
 }
 
 func (s *ControllerRuntimeStore) Snapshot() []ControllerStatus {
@@ -78,37 +38,91 @@ func (s *ControllerRuntimeStore) Snapshot() []ControllerStatus {
 	return out
 }
 
-func (s *ControllerRuntimeStore) ControllerStarted(name string, interval time.Duration) {
+func (s *ControllerRuntimeStore) ControllerStarted(ctx context.Context, name string, interval time.Duration) {
 	if s == nil || name == "" {
 		return
 	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	controller := s.controllerLocked(name)
+	first := controller.Mode != "live"
 	controller.Interval = interval.String()
+	if first {
+		controller.Mode = "live"
+		controller.Reason = ControllerModeReasonLive
+		controller.Message = "controller is reconciling declared router state"
+		controller.ResourceKinds = controllerResourceKinds(name)
+	}
 	s.controllers[name] = controller
+	s.mu.Unlock()
+
+	if first && s.Bus != nil {
+		event := daemonapi.NewEvent(daemonapi.DaemonRef{Name: "routerd", Kind: "routerd", Instance: "controller"}, "routerd.controller.mode.changed", daemonapi.SeverityInfo)
+		event.Attributes = map[string]string{
+			"controller":    name,
+			"mode":          controller.Mode,
+			"previousMode":  "unknown",
+			"reason":        string(controller.Reason),
+			"message":       controller.Message,
+			"resourceKinds": strings.Join(controller.ResourceKinds, ","),
+		}
+		_ = s.Bus.Publish(ctx, event)
+	}
 }
 
-// ReconcileResource carries optional context about the resource that triggered
-// a reconcile cycle. It is recorded alongside reconcile error history so callers
-// can correlate failures with specific resources.
-type ReconcileResource struct {
-	Kind string
-	Name string
+func controllerResourceKinds(name string) []string {
+	switch name {
+	case "log-retention":
+		return []string{"LogRetention"}
+	case "ipv4-static-address":
+		return []string{"IPv4StaticAddress"}
+	case "lan-address":
+		return []string{"IPv6DelegatedAddress"}
+	case "dhcpv4-lease":
+		return []string{"DHCPv4Client"}
+	case "dhcpv6-server":
+		return []string{"DHCPv4Server", "DHCPv4Reservation", "DHCPv4Relay", "DHCPv6Server", "IPv6RouterAdvertisement"}
+	case "dhcp-lease-sync":
+		return []string{"DHCPv4ServerLeaseSync", "DHCPv6ServerLeaseSync", "DHCPv6PrefixDelegationLeaseSync"}
+	case "nat44-session-sync":
+		return []string{"NAT44SessionSync"}
+	case "dns-resolver":
+		return []string{"DNSResolver", "DNSForwarder", "DNSUpstream", "DNSZone"}
+	case "dslite":
+		return []string{"DSLiteTunnel"}
+	case "firewall":
+		return []string{"FirewallZone", "FirewallPolicy", "FirewallRule", "FirewallFlowPinhole", "ClientPolicy", "PortForward", "IngressService", "IPAddressSet", "LocalServiceRedirect"}
+	case "ingress-service":
+		return []string{"IngressService"}
+	case "bgp":
+		return []string{"BGPRouter", "BGPPeer", "BFD"}
+	case "bfd":
+		return []string{"BFD"}
+	case "vrrp":
+		return []string{"VirtualAddress"}
+	case "nat44":
+		return []string{"NAT44Rule", "NAT44FlowDNATPinhole", "PortForward", "IngressService", "IPAddressSet", "LocalServiceRedirect"}
+	case "network-adoption":
+		return []string{"NetworkAdoption", "IPv6RAAddress"}
+	case "package":
+		return []string{"Package"}
+	case "kernel-module":
+		return []string{"KernelModule"}
+	case "pppoe-session":
+		return []string{"PPPoESession"}
+	case "ipv4-route":
+		return []string{"IPv4Route", "IPv4StaticRoute"}
+	case "hybrid-route":
+		return []string{"ClusterNetworkRoute"}
+	case "egress-route-policy":
+		return []string{"EgressRoutePolicy"}
+	case "service-unit":
+		return []string{"ServiceUnit", "TailscaleNode", "HealthCheck", "FirewallEventLog", "TrafficFlowLog", "DHCPv4Client", "DHCPv6PrefixDelegation", "PPPoESession", "IPv6RouterAdvertisement"}
+	default:
+		return nil
+	}
 }
 
-func (s *ControllerRuntimeStore) ControllerReconciled(name, trigger string, interval, duration time.Duration, err error) {
-	s.ControllerReconciledWithResource(name, trigger, ReconcileResource{}, interval, duration, err)
-}
-
-// ControllerReconciledResource implements the framework ResourceObserver
-// interface so the store can record the resource kind/name that triggered a
-// reconcile run.
-func (s *ControllerRuntimeStore) ControllerReconciledResource(name, trigger, resourceKind, resourceName string, interval, duration time.Duration, err error) {
-	s.ControllerReconciledWithResource(name, trigger, ReconcileResource{Kind: resourceKind, Name: resourceName}, interval, duration, err)
-}
-
-func (s *ControllerRuntimeStore) ControllerReconciledWithResource(name, trigger string, resource ReconcileResource, interval, duration time.Duration, err error) {
+func (s *ControllerRuntimeStore) ControllerReconciled(name, trigger, resourceKind, resourceName string, interval, duration time.Duration, err error) {
 	if s == nil || name == "" {
 		return
 	}
@@ -143,8 +157,8 @@ func (s *ControllerRuntimeStore) ControllerReconciledWithResource(name, trigger 
 			Duration:     duration.String(),
 			DurationMs:   durationMillis(duration),
 			Trigger:      trigger,
-			ResourceKind: resource.Kind,
-			ResourceName: resource.Name,
+			ResourceKind: resourceKind,
+			ResourceName: resourceName,
 			Error:        err.Error(),
 		}
 		controller.ReconcileErrorHistory = appendReconcileErrorEntry(controller.ReconcileErrorHistory, entry)

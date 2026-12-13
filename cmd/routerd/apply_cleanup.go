@@ -7,7 +7,6 @@ import (
 
 	"github.com/imksoo/routerd/pkg/api"
 	"github.com/imksoo/routerd/pkg/apply"
-	"github.com/imksoo/routerd/pkg/controlapi"
 	"github.com/imksoo/routerd/pkg/resourcequery"
 	routerstate "github.com/imksoo/routerd/pkg/state"
 )
@@ -58,37 +57,4 @@ func recordLastAppliedPath(router *api.Router, store routerstate.Store, path str
 		}
 	}
 	return nil
-}
-
-func controllerDefaultStatuses() []controlapi.ControllerStatus {
-	names := []string{
-		"address",
-		"bgp",
-		"dhcp-lease-sync",
-		"dhcpv4client",
-		"dhcpv6",
-		"dns-resolver",
-		"dslite",
-		"firewall",
-		"ingress",
-		"kernel-module",
-		"nat",
-		"network-adoption",
-		"package",
-		"pppoesession",
-		"route",
-		"service-unit",
-		"vrrp",
-	}
-	out := make([]controlapi.ControllerStatus, 0, len(names))
-	for _, name := range names {
-		out = append(out, controlapi.ControllerStatus{
-			Name:          name,
-			Mode:          "live",
-			Reason:        controlapi.ControllerModeReasonLive,
-			Message:       "controller is reconciling declared router state",
-			ResourceKinds: controllerResourceKinds(name),
-		})
-	}
-	return out
 }

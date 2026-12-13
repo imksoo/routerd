@@ -492,18 +492,6 @@ func TestGroupOwnMutationSocketKeepsPrivilegedMode(t *testing.T) {
 	}
 }
 
-func TestControllerResourceKindsUseCanonicalNames(t *testing.T) {
-	kinds := controllerResourceKinds("dhcpv6")
-	for _, kind := range kinds {
-		if kind == "IPv6DHCPv6Server" {
-			t.Fatalf("controllerResourceKinds returned legacy kind %q in %v", kind, kinds)
-		}
-	}
-	if !reflect.DeepEqual(kinds, []string{"DHCPv6Server", "IPv6RouterAdvertisement"}) {
-		t.Fatalf("dhcpv6 resource kinds = %v", kinds)
-	}
-}
-
 func TestParseDHCPCDDumpLeasePD(t *testing.T) {
 	out := []byte(`reason=BOUND6
 interface=ens18

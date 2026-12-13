@@ -52,92 +52,6 @@ import (
 	"github.com/imksoo/routerd/pkg/webconsole"
 )
 
-func filterControllerDefaultStatuses(statuses []controlapi.ControllerStatus, enabled []string) []controlapi.ControllerStatus {
-	if len(enabled) == 0 {
-		return statuses
-	}
-	allowed := make(map[string]struct{}, len(enabled))
-	for _, name := range enabled {
-		name = strings.TrimSpace(name)
-		if name == "" || name == "all" {
-			return statuses
-		}
-		allowed[name] = struct{}{}
-	}
-	out := make([]controlapi.ControllerStatus, 0, len(statuses))
-	for _, status := range statuses {
-		if _, ok := allowed[status.Name]; ok {
-			out = append(out, status)
-		}
-	}
-	return out
-}
-
-func controllerResourceKinds(name string) []string {
-	switch name {
-	case "address":
-		return []string{"IPv4StaticAddress", "IPv6DelegatedAddress", "IPv6RAAddress"}
-	case "dhcpv4client":
-		return []string{"DHCPv4Client"}
-	case "dhcpv6":
-		return []string{"DHCPv6Server", "IPv6RouterAdvertisement"}
-	case "dhcp-lease-sync":
-		return []string{"DHCPv4ServerLeaseSync", "DHCPv6ServerLeaseSync", "DHCPv6PrefixDelegationLeaseSync"}
-	case "nat44-session-sync":
-		return []string{"NAT44SessionSync"}
-	case "dns-resolver":
-		return []string{"DNSResolver", "DNSForwarder", "DNSUpstream", "DNSZone"}
-	case "dslite":
-		return []string{"DSLiteTunnel"}
-	case "firewall":
-		return []string{"FirewallZone", "FirewallPolicy", "FirewallRule", "FirewallFlowPinhole", "ClientPolicy", "PortForward", "IngressService", "IPAddressSet", "LocalServiceRedirect"}
-	case "ingress":
-		return []string{"IngressService"}
-	case "bgp":
-		return []string{"BGPRouter", "BGPPeer", "BFD"}
-	case "vrrp":
-		return []string{"VirtualAddress"}
-	case "nat":
-		return []string{"NAT44Rule", "NAT44FlowDNATPinhole", "PortForward", "IngressService", "IPAddressSet", "LocalServiceRedirect"}
-	case "network-adoption":
-		return []string{"NetworkAdoption"}
-	case "package":
-		return []string{"Package"}
-	case "kernel-module":
-		return []string{"KernelModule"}
-	case "pppoesession":
-		return []string{"PPPoESession"}
-	case "route":
-		return []string{"IPv4Route", "IPv4StaticRoute", "IPv6StaticRoute", "ClusterNetworkRoute", "EgressRoutePolicy"}
-	case "service-unit":
-		return []string{"ServiceUnit", "TailscaleNode", "HealthCheck", "FirewallEventLog", "TrafficFlowLog", "DHCPv4Client", "DHCPv6PrefixDelegation", "PPPoESession", "IPv6RouterAdvertisement"}
-	default:
-		return nil
-	}
-}
-
-func publishControllerModeEvents(ctx context.Context, b *bus.Bus, controllers []controlapi.ControllerStatus) {
-	if b == nil {
-		return
-	}
-	for _, controller := range controllers {
-		severity := daemonapi.SeverityInfo
-		if controller.Mode == "dry-run" {
-			severity = daemonapi.SeverityWarning
-		}
-		event := daemonapi.NewEvent(daemonapi.DaemonRef{Name: "routerd", Kind: "routerd", Instance: "controller"}, "routerd.controller.mode.changed", severity)
-		event.Attributes = map[string]string{
-			"controller":    controller.Name,
-			"mode":          controller.Mode,
-			"previousMode":  "unknown",
-			"reason":        string(controller.Reason),
-			"message":       controller.Message,
-			"resourceKinds": strings.Join(controller.ResourceKinds, ","),
-		}
-		_ = b.Publish(ctx, event)
-	}
-}
-
 func ensureLoopbackUp() error {
 	if runtime.GOOS != "linux" {
 		return nil
@@ -242,8 +156,6 @@ func serveCommand(args []string, stdout, stderr io.Writer) (err error) {
 		return errors.New("--status-socket must differ from --socket")
 	}
 	enabledControllers := parseControllerNames(*controllerNames)
-	controllerStatuses := filterControllerDefaultStatuses(controllerDefaultStatuses(), enabledControllers)
-	controllerRuntime := controlapi.NewControllerRuntimeStore(controllerStatuses)
 	var stateStore *routerstate.SQLiteStore
 	stateStore, err = routerstate.OpenSQLite(*statePath)
 	if err != nil {
@@ -390,7 +302,7 @@ func serveCommand(args []string, stdout, stderr io.Writer) (err error) {
 	controllerBus = bus.NewWithStore(stateStore)
 	controllerBus.SetLogger(slog.Default())
 	go publishVRRPTransitionSignals(ctx, vrrpSignalCh, controllerBus)
-	publishControllerModeEvents(ctx, controllerBus, controllerStatuses)
+	controllerRuntime := &controlapi.ControllerRuntimeStore{Bus: controllerBus}
 	if !*once && mobilitycontroller.HasPublishedPeerGroups(router) {
 		if err := startPeerGroupSyncServer(ctx, stateStore, logger); err != nil {
 			return err

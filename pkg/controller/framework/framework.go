@@ -21,15 +21,8 @@ type EventBus interface {
 }
 
 type Observer interface {
-	ControllerStarted(name string, interval time.Duration)
-	ControllerReconciled(name, trigger string, interval, duration time.Duration, err error)
-}
-
-// ResourceObserver optionally augments Observer with the resource that
-// triggered the reconcile. Observers that implement this interface receive the
-// resource kind/name in addition to the trigger label.
-type ResourceObserver interface {
-	ControllerReconciledResource(name, trigger, resourceKind, resourceName string, interval, duration time.Duration, err error)
+	ControllerStarted(ctx context.Context, name string, interval time.Duration)
+	ControllerReconciled(name, trigger, resourceKind, resourceName string, interval, duration time.Duration, err error)
 }
 
 type Runner struct {
@@ -184,7 +177,7 @@ func (r Runner) RunOnce(ctx context.Context, controllers ...Controller) error {
 	for _, controller := range controllers {
 		interval := controllerInterval(controller, interval)
 		if r.Observer != nil {
-			r.Observer.ControllerStarted(controller.Name, interval)
+			r.Observer.ControllerStarted(ctx, controller.Name, interval)
 		}
 		err := runLocked(ctx, logger, locker, r.Observer, controller.Name+":once", controller.Name, "once", "", "", interval, controller.PeriodicReconcile)
 		if err != nil {
@@ -216,7 +209,7 @@ func runController(ctx context.Context, logger *slog.Logger, locker *lock.Resour
 	}
 	level := 0
 	if observer != nil {
-		observer.ControllerStarted(controller.Name, intervals[level])
+		observer.ControllerStarted(ctx, controller.Name, intervals[level])
 	}
 	if controller.Background {
 		_ = runLocked(ctx, logger, locker, observer, controller.Name+":periodic", controller.Name, "periodic", "", "", interval, controller.PeriodicReconcile)
@@ -382,11 +375,7 @@ func runLockedObservedInterval(ctx context.Context, logger *slog.Logger, locker 
 		reportInterval = observedInterval(err)
 	}
 	if observer != nil {
-		if resourceObserver, ok := observer.(ResourceObserver); ok {
-			resourceObserver.ControllerReconciledResource(name, trigger, resourceKind, resourceName, reportInterval, duration, err)
-		} else {
-			observer.ControllerReconciled(name, trigger, reportInterval, duration, err)
-		}
+		observer.ControllerReconciled(name, trigger, resourceKind, resourceName, reportInterval, duration, err)
 	}
 	attrs := []any{"controller", name, "trigger", trigger, "duration", duration.String(), "interval", reportInterval.String()}
 	if err != nil {
