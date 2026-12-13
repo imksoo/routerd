@@ -975,18 +975,6 @@ func validateDNSUpstream(resourceID string, spec api.DNSUpstreamSpec) error {
 	return nil
 }
 
-func parseRetentionDuration(value string) (time.Duration, error) {
-	value = strings.TrimSpace(value)
-	if strings.HasSuffix(value, "d") {
-		days, err := strconv.Atoi(strings.TrimSuffix(value, "d"))
-		if err != nil {
-			return 0, err
-		}
-		return time.Duration(days) * 24 * time.Hour, nil
-	}
-	return time.ParseDuration(value)
-}
-
 func validEnvironmentName(value string) bool {
 	if value == "" {
 		return false

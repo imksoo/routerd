@@ -5,7 +5,6 @@ package main
 import (
 	"fmt"
 	"io"
-	"strconv"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -180,15 +179,4 @@ func emitFirewallRows(stdout io.Writer, output string, rows []logstore.FirewallL
 	default:
 		return fmt.Errorf("unsupported output %q", output)
 	}
-}
-
-func parseHumanDuration(value string) (time.Duration, error) {
-	if strings.HasSuffix(value, "d") {
-		days, err := strconv.Atoi(strings.TrimSuffix(value, "d"))
-		if err != nil {
-			return 0, err
-		}
-		return time.Duration(days) * 24 * time.Hour, nil
-	}
-	return time.ParseDuration(value)
 }

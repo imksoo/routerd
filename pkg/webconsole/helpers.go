@@ -10,7 +10,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 )
 
 func statusList(value any) []map[string]any {
@@ -255,17 +254,6 @@ func atoiDefault(raw string, fallback int) int {
 		return fallback
 	}
 	return value
-}
-
-func parseConsoleDuration(value string) (time.Duration, error) {
-	if strings.HasSuffix(value, "d") {
-		days, err := strconv.Atoi(strings.TrimSuffix(value, "d"))
-		if err != nil {
-			return 0, err
-		}
-		return time.Duration(days) * 24 * time.Hour, nil
-	}
-	return time.ParseDuration(value)
 }
 
 func writeJSON(w http.ResponseWriter, value any) {

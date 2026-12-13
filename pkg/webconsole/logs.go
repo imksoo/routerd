@@ -122,7 +122,7 @@ func buildConsoleDNSFilter(r *http.Request) (logstore.DNSQueryFilter, error) {
 	q := r.URL.Query()
 	since := time.Now().Add(-time.Hour)
 	if raw := strings.TrimSpace(q.Get("since")); raw != "" {
-		if duration, err := parseConsoleDuration(raw); err == nil {
+		if duration, err := logstore.ParseRetention(raw); err == nil {
 			since = time.Now().Add(-duration)
 		}
 	}
@@ -179,7 +179,7 @@ func buildConsoleTrafficFilter(r *http.Request) (logstore.TrafficFlowFilter, err
 	q := r.URL.Query()
 	since := time.Now().Add(-time.Hour)
 	if raw := strings.TrimSpace(q.Get("since")); raw != "" {
-		if duration, err := parseConsoleDuration(raw); err == nil {
+		if duration, err := logstore.ParseRetention(raw); err == nil {
 			since = time.Now().Add(-duration)
 		}
 	}
@@ -230,7 +230,7 @@ func parseConsoleAbsTime(value string) (time.Time, error) {
 func (h Handler) firewallLogs(w http.ResponseWriter, r *http.Request) {
 	since := time.Now().Add(-24 * time.Hour)
 	if raw := strings.TrimSpace(r.URL.Query().Get("since")); raw != "" {
-		if duration, err := parseConsoleDuration(raw); err == nil {
+		if duration, err := logstore.ParseRetention(raw); err == nil {
 			since = time.Now().Add(-duration)
 		}
 	}
@@ -255,7 +255,7 @@ func (h Handler) firewallLogs(w http.ResponseWriter, r *http.Request) {
 func (h Handler) firewallDenyTimeline(w http.ResponseWriter, r *http.Request) {
 	window := 24 * time.Hour
 	if raw := strings.TrimSpace(r.URL.Query().Get("range")); raw != "" {
-		if duration, err := parseConsoleDuration(raw); err == nil {
+		if duration, err := logstore.ParseRetention(raw); err == nil {
 			window = duration
 		}
 	}
@@ -267,7 +267,7 @@ func (h Handler) firewallDenyTimeline(w http.ResponseWriter, r *http.Request) {
 	}
 	bucket := 5 * time.Minute
 	if raw := strings.TrimSpace(r.URL.Query().Get("bucket")); raw != "" {
-		if duration, err := parseConsoleDuration(raw); err == nil {
+		if duration, err := logstore.ParseRetention(raw); err == nil {
 			bucket = duration
 		}
 	}

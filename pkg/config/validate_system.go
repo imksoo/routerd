@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/imksoo/routerd/pkg/api"
+	"github.com/imksoo/routerd/pkg/logstore"
 	"github.com/imksoo/routerd/pkg/platform"
 )
 
@@ -234,7 +235,7 @@ func validateSystemResource(res api.Resource, targetOS platform.OS) (bool, error
 		if strings.TrimSpace(spec.Retention) == "" {
 			return true, fmt.Errorf("%s spec.retention is required", res.ID())
 		}
-		if _, err := parseRetentionDuration(spec.Retention); err != nil {
+		if _, err := logstore.ParseRetention(spec.Retention); err != nil {
 			return true, fmt.Errorf("%s spec.retention must be a duration: %w", res.ID(), err)
 		}
 		for i, signal := range spec.Signals {

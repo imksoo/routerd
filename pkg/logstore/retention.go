@@ -5,6 +5,8 @@ package logstore
 import (
 	"context"
 	"database/sql"
+	"fmt"
+	"math"
 	"os"
 	"strconv"
 	"strings"
@@ -278,11 +280,16 @@ func deleteArchivedBatch(ctx context.Context, db *sql.DB, table string, columns 
 func ParseRetention(value string) (time.Duration, error) {
 	value = strings.TrimSpace(value)
 	if strings.HasSuffix(value, "d") {
-		days, err := strconv.Atoi(strings.TrimSuffix(value, "d"))
+		const day = 24 * time.Hour
+		const maxDays = math.MaxInt64 / int64(day)
+		days, err := strconv.ParseInt(strings.TrimSuffix(value, "d"), 10, 64)
 		if err != nil {
 			return 0, err
 		}
-		return time.Duration(days) * 24 * time.Hour, nil
+		if days < -maxDays || days > maxDays {
+			return 0, fmt.Errorf("duration %q: %w", value, strconv.ErrRange)
+		}
+		return time.Duration(days) * day, nil
 	}
 	return time.ParseDuration(value)
 }
