@@ -46,6 +46,9 @@ type Controller struct {
 	Every         time.Duration
 	ReconcileFunc func(context.Context, daemonapi.DaemonEvent) error
 	PeriodicFunc  func(context.Context) error
+	// Background controllers run at a fixed interval outside the network mutation gate.
+	// They do not subscribe to events or execute during bootstrap.
+	Background bool
 	// NextAfter returns an optional one-shot safety deadline. It is consulted
 	// after every event/periodic reconciliation and never lengthens Every.
 	NextAfter func() time.Duration
@@ -90,7 +93,9 @@ func (r Runner) Run(ctx context.Context, controllers ...Controller) error {
 	var cancels []func()
 	for _, controller := range controllers {
 		subs := controller.Subs
-		if len(subs) == 0 {
+		if controller.Background {
+			subs = nil
+		} else if len(subs) == 0 {
 			subs = []bus.Subscription{{Topics: []string{"routerd.resource.status.changed", "routerd.controller.bootstrap"}}}
 		}
 		events := make(chan daemonapi.DaemonEvent, 64)
@@ -144,6 +149,9 @@ func (r Runner) Bootstrap(ctx context.Context, controllers ...Controller) error 
 		if err := ctx.Err(); err != nil {
 			return err
 		}
+		if controller.Background {
+			continue
+		}
 		interval := controllerInterval(controller, r.Interval)
 		runWithMutationGate(ctx, r.MutationGate, func() {
 			runLocked(ctx, logger, locker, r.Observer, controller.Name+":bootstrap", controller.Name, "bootstrap", "", "", interval, func(runCtx context.Context) error {
@@ -189,12 +197,19 @@ func (r Runner) RunOnce(ctx context.Context, controllers ...Controller) error {
 
 func runController(ctx context.Context, logger *slog.Logger, locker *lock.ResourceLocker, gate *sync.RWMutex, observer Observer, interval time.Duration, controller Controller, events <-chan daemonapi.DaemonEvent) {
 	intervals := adaptiveReconcileIntervalsForMax(interval)
+	if controller.Background {
+		intervals = []time.Duration{interval}
+		gate = nil
+	}
 	level := 0
-	ticker := time.NewTicker(nextControllerInterval(controller, intervals[level]))
-	defer ticker.Stop()
 	if observer != nil {
 		observer.ControllerStarted(controller.Name, intervals[level])
 	}
+	if controller.Background {
+		_ = runLocked(ctx, logger, locker, observer, controller.Name+":periodic", controller.Name, "periodic", "", "", interval, controller.PeriodicReconcile)
+	}
+	ticker := time.NewTicker(nextControllerInterval(controller, intervals[level]))
+	defer ticker.Stop()
 	for {
 		select {
 		case event, ok := <-events:

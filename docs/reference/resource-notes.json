@@ -264,10 +264,10 @@
     ],
     "rules": [
       [
-        "Runs on the first reconciliation, then when at least 23 hours have elapsed since lastRunAt. Both omitted schedule and daily use this elapsed-time rule, not a midnight cron schedule. Dry-run does not open or prune external log databases.",
-        "初回のreconcileで実行し、その後はlastRunAtから23時間以上経過した時点で実行します。schedule省略時もdailyも、この経過時間で判定し、午前0時のcron実行ではありません。dry-runでは外部ログDBを開いたり削除したりしません。",
-        "首次協調執行，之後距lastRunAt至少23小時才再次執行。省略schedule與daily都依經過時間判斷，不是午夜cron；dry-run不開啟或清除外部記錄DB。",
-        "首次协调执行，之后距lastRunAt至少23小时才再次执行。省略schedule与daily都按经过时间判断，不是午夜cron；dry-run不开启或清理外部日志DB。"
+        "Runs in the background after network bootstrap and checks hourly. Both omitted schedule and daily require at least 23 hours since lastRunAt. An error is recorded in status and retried no sooner than the next hourly turn. One-shot apply and dry-run do not prune external log databases.",
+        "ネットワーク起動後にバックグラウンドで開始し、1時間ごとに確認します。schedule省略時もdailyも、lastRunAtから23時間以上経過してから実行します。失敗理由は状態に記録し、次の1時間周期以降に再試行します。単発applyとdry-runでは外部ログDBを削除しません。",
+        "在網路啟動後於背景開始，每小時檢查一次。省略schedule或設為daily時，距lastRunAt至少23小時才執行。錯誤記入狀態，最早於下一個小時週期重試。單次apply及dry-run不清除外部記錄DB。",
+        "在网络启动后于后台开始，每小时检查一次。省略schedule或设为daily时，距lastRunAt至少23小时才执行。错误记入状态，最早于下一个小时周期重试。单次apply和dry-run不清理外部日志DB。"
       ],
       [
         "The event journal independently enforces a 24-hour age bound, plus its own row/payload bounds. A longer retention here cannot extend the event journal beyond that bound.",
@@ -280,6 +280,12 @@
         "sinks指定時は、infoレベルの記録を受け付ける有効なfileまたはwebhookが必要です。出力に成功し、保管した内容とDBの値が一致する行だけを削除します。syslog、journald、OTLPは削除に必要な受け付けを確認できません。",
         "指定sinks時，必須有接收info記錄的有效file或webhook。只有成功輸出且DB內容與保存內容一致的資料列才會刪除。syslog、journald與OTLP無法確認刪除所需的接收結果。",
         "指定sinks时，必须有接收info记录的有效file或webhook。只有成功输出且数据库内容与保存内容一致的记录才会删除。syslog、journald和OTLP无法确认删除所需的接收结果。"
+      ],
+      [
+        "File archives are synced before each batch is deleted. Webhook redirects are rejected. An archive policy takes precedence over expiry-only policies for the same signal and database. Overlapping archive policies fail without pruning their targets.",
+        "ファイル退避はバッチごとに同期してから削除し、webhookのリダイレクトは拒否します。同じログ区分とDBを対象にする場合は退避付き設定を優先します。退避付き設定同士が重複した場合は、対象を削除せずエラーにします。",
+        "每批資料寫入檔案並同步後才刪除；webhook拒絕重新導向。同一記錄類別及DB由保存規則優先處理。多條保存規則重疊時通報錯誤並保留資料。",
+        "每批记录写入文件并同步后才删除；webhook拒绝重定向。同一日志类别及DB由归档规则优先处理。多条归档规则重叠时报告错误并保留数据。"
       ]
     ],
     "fields": {

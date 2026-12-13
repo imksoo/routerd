@@ -1409,6 +1409,7 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 			bgp.Start(ctx)
 		}
 		controllers = append(controllers,
+			framework.Controller{Name: "log-retention", Every: logRetentionInterval, Background: true, PeriodicFunc: logRetention.Reconcile},
 			framework.Controller{Name: "observability-pipeline", Every: 30 * time.Second, Subs: observabilityPipelineStatusSubscriptions(router), PeriodicFunc: func(ctx context.Context) error {
 				effective, err := effectiveForReconcile()
 				if err != nil {
@@ -1491,7 +1492,6 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 			current.Router = effective
 			return current.Reconcile(ctx)
 		}},
-		framework.Controller{Name: "log-retention", Every: time.Hour, Subs: bootstrapSubscriptions(), PeriodicFunc: logRetention.Reconcile},
 		framework.Controller{Name: "ntp-client", Every: 5 * time.Minute, Subs: statusSubscriptions("DHCPv4Client", "DHCPv6Information"), PeriodicFunc: func(ctx context.Context) error {
 			effective, err := effectiveForReconcile()
 			if err != nil {

@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"time"
 
 	"github.com/imksoo/routerd/pkg/api"
@@ -23,33 +24,83 @@ type LogRetentionController struct {
 	Store     Store
 }
 
+const logRetentionInterval = time.Hour
+
 func (c LogRetentionController) Reconcile(ctx context.Context) error {
 	if c.Router == nil || c.Store == nil {
 		return nil
 	}
+	type policy struct {
+		resource api.Resource
+		spec     api.LogRetentionSpec
+		targets  []api.LogRetentionTargetSpec
+	}
+	var policies []policy
 	var errs []error
-	for _, res := range c.Router.Spec.Resources {
-		if res.APIVersion != api.SystemAPIVersion || res.Kind != "LogRetention" {
+	archives := map[logRetentionSignal]int{}
+	for _, resource := range c.Router.Spec.Resources {
+		if resource.APIVersion != api.SystemAPIVersion || resource.Kind != "LogRetention" {
 			continue
 		}
-		if err := c.reconcileRetention(ctx, res); err != nil {
+		spec, err := resource.LogRetentionSpec()
+		if err != nil {
 			errs = append(errs, err)
+			continue
 		}
+		targets := logRetentionTargets(c.Router, spec, c.StatePath)
+		policies = append(policies, policy{resource: resource, spec: spec, targets: targets})
+		if len(spec.Sinks) > 0 {
+			for _, target := range targets {
+				for _, signal := range target.Signals {
+					archives[logRetentionSignal{filepath.Clean(target.File), signal}]++
+				}
+			}
+		}
+	}
+	for _, policy := range policies {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		status := c.Store.ObjectStatus(api.SystemAPIVersion, "LogRetention", policy.resource.Metadata.Name)
+		if !retentionDue(status, policy.spec.Schedule) {
+			continue
+		}
+		err := c.reconcileRetention(ctx, policy.resource, policy.spec, policy.targets, archives)
+		if err == nil {
+			continue
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if status == nil {
+			status = map[string]any{}
+		}
+		status["phase"] = "Error"
+		status["reason"] = err.Error()
+		status["lastAttemptAt"] = time.Now().UTC().Format(time.RFC3339Nano)
+		errs = append(errs, err, c.Store.SaveObjectStatus(api.SystemAPIVersion, "LogRetention", policy.resource.Metadata.Name, status))
 	}
 	// The event journal enforces its age bound even without LogRetention.
 	_, err := c.Store.PruneEventsOlderThan(time.Now().UTC().Add(-24 * time.Hour))
 	return errors.Join(append(errs, err)...)
 }
 
-func (c LogRetentionController) reconcileRetention(ctx context.Context, res api.Resource) error {
-	spec, err := res.LogRetentionSpec()
-	if err != nil {
-		return err
+type logRetentionSignal struct {
+	file, signal string
+}
+
+func (c LogRetentionController) reconcileRetention(ctx context.Context, res api.Resource, spec api.LogRetentionSpec, targetSpecs []api.LogRetentionTargetSpec, archives map[logRetentionSignal]int) error {
+	// A plain expiry policy must never delete a row another policy is supposed
+	// to archive. Multiple archive policies for the same signal are ambiguous.
+	if len(spec.Sinks) > 0 {
+		for _, target := range targetSpecs {
+			for _, signal := range target.Signals {
+				if archives[logRetentionSignal{filepath.Clean(target.File), signal}] > 1 {
+					return fmt.Errorf("%s: multiple archive policies for %s", res.ID(), signal)
+				}
+			}
+		}
 	}
-	if !retentionDue(c.Store.ObjectStatus(api.SystemAPIVersion, "LogRetention", res.Metadata.Name), spec.Schedule) {
-		return nil
-	}
-	targetSpecs := logRetentionTargets(c.Router, spec, c.StatePath)
 	var archive *eventlog.Logger
 	if len(spec.Sinks) > 0 {
 		archive, err = eventlog.NewArchive(c.Router, spec.Sinks)
@@ -61,15 +112,25 @@ func (c LogRetentionController) reconcileRetention(ctx context.Context, res api.
 	var total int64
 	var targets []map[string]any
 	for _, target := range targetSpecs {
+		signals := target.Signals
+		if archive == nil {
+			signals = nil
+			for _, signal := range target.Signals {
+				if archives[logRetentionSignal{filepath.Clean(target.File), signal}] == 0 {
+					signals = append(signals, signal)
+				}
+			}
+		}
+		if len(signals) == 0 {
+			continue
+		}
 		duration, err := logstore.ParseRetention(target.Retention)
 		if err != nil {
 			return fmt.Errorf("%s retention %q: %w", res.ID(), target.Retention, err)
 		}
-		retentionTarget := logstore.RetentionTarget{File: target.File, Retention: duration, Signals: target.Signals}
+		retentionTarget := logstore.RetentionTarget{File: target.File, Retention: duration, Signals: signals}
 		if archive != nil {
-			retentionTarget.BeforeDelete = func(record logstore.RetentionRecord) error {
-				return archive.EmitRecord(record.Signal, record.Values)
-			}
+			retentionTarget.BeforeDelete = archive.EmitRecords
 		}
 		result, err := logstore.ApplyRetention(ctx, retentionTarget, spec.Vacuum)
 		if err != nil {
@@ -138,6 +199,10 @@ func logRetentionSignalFiles(router *api.Router, signal, statePath string) []str
 }
 
 func retentionDue(status map[string]any, schedule string) bool {
+	lastAttempt, _ := status["lastAttemptAt"].(string)
+	if attempted, err := time.Parse(time.RFC3339Nano, lastAttempt); err == nil && time.Since(attempted) < logRetentionInterval {
+		return false
+	}
 	last, _ := status["lastRunAt"].(string)
 	if last == "" {
 		return true

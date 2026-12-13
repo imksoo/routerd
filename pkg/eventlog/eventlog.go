@@ -4,12 +4,15 @@ package eventlog
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"log/syslog"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -172,32 +175,45 @@ func (l *Logger) Emit(level Level, command, message string, fields map[string]st
 	}
 }
 
-// EmitRecord forwards one structured operational-log row without imposing a
-// schema on sinks that only understand Event. The encoded record is preserved
-// as JSON so downstream log systems can parse it independently.
-func (l *Logger) EmitRecord(signal string, record map[string]any) error {
+// EmitRecords writes an archive batch before its source rows can be deleted.
+func (l *Logger) EmitRecords(ctx context.Context, signal string, records []map[string]any) error {
 	if l == nil || len(l.sinks) == 0 {
 		return fmt.Errorf("log retention has no archive destination")
 	}
-	data, err := json.Marshal(record)
-	if err != nil {
-		return err
-	}
-	event := Event{
-		Timestamp: time.Now().UTC(),
-		Level:     LevelInfo,
-		Message:   "routerd operational log archived",
-		archive:   true,
-		Router:    l.router,
-		Command:   "log-retention",
-		Fields: map[string]string{
-			"signal": signal,
-			"record": string(data),
-		},
+	events := make([]Event, 0, len(records))
+	now := time.Now().UTC()
+	for _, record := range records {
+		data, err := json.Marshal(record)
+		if err != nil {
+			return err
+		}
+		events = append(events, Event{
+			Timestamp: now,
+			Level:     LevelInfo,
+			Message:   "routerd operational log archived",
+			archive:   true,
+			Router:    l.router,
+			Command:   "log-retention",
+			Fields:    map[string]string{"signal": signal, "record": string(data)},
+		})
 	}
 	for _, sink := range l.sinks {
-		if err := sink.Emit(event); err != nil {
+		if err := ctx.Err(); err != nil {
 			return err
+		}
+		switch sink := sink.(type) {
+		case *FileSink:
+			if err := sink.emitArchiveBatch(events); err != nil {
+				return err
+			}
+		case *WebhookSink:
+			for _, event := range events {
+				if err := sink.emit(ctx, event); err != nil {
+					return err
+				}
+			}
+		default:
+			return fmt.Errorf("unsupported archive destination %T", sink)
 		}
 	}
 	return nil
@@ -268,6 +284,10 @@ type WebhookSink struct {
 }
 
 func (s *WebhookSink) Emit(event Event) error {
+	return s.emit(context.Background(), event)
+}
+
+func (s *WebhookSink) emit(ctx context.Context, event Event) error {
 	if !event.meetsLevel(s.minLevel) {
 		return nil
 	}
@@ -275,11 +295,14 @@ func (s *WebhookSink) Emit(event Event) error {
 	if err != nil {
 		return err
 	}
-	client := s.client
-	if client == nil {
-		client = &http.Client{Timeout: s.timeout}
+	client := http.Client{Timeout: s.timeout}
+	if s.client != nil {
+		client = *s.client
 	}
-	req, err := http.NewRequest(http.MethodPost, s.url, bytes.NewReader(data))
+	client.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.url, bytes.NewReader(data))
 	if err != nil {
 		return err
 	}
@@ -289,12 +312,20 @@ func (s *WebhookSink) Emit(event Event) error {
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return err
+		var urlErr *url.Error
+		if errors.As(err, &urlErr) {
+			// A retention error is persisted in status. Do not store the URL,
+			// which may carry credentials in its query string.
+			err = urlErr.Err
+		}
+		return fmt.Errorf("webhook log sink request failed: %w", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return fmt.Errorf("webhook log sink returned %s", resp.Status)
 	}
+	// Drain ordinary acknowledgements so sequential archive POSTs reuse the connection.
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 32<<10))
 	return nil
 }
 
@@ -325,6 +356,27 @@ func (s *FileSink) Emit(event Event) error {
 	defer f.Close()
 	_, err = f.Write(append(data, '\n'))
 	return err
+}
+
+func (s *FileSink) emitArchiveBatch(events []Event) error {
+	var data bytes.Buffer
+	encoder := json.NewEncoder(&data)
+	for _, event := range events {
+		if err := encoder.Encode(event); err != nil {
+			return err
+		}
+	}
+	if err := os.MkdirAll(filepath.Dir(s.path), 0755); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(s.path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644)
+	if err != nil {
+		return err
+	}
+	if _, err = f.Write(data.Bytes()); err == nil {
+		err = f.Sync()
+	}
+	return errors.Join(err, f.Close())
 }
 
 func (s *FileSink) Close() error {

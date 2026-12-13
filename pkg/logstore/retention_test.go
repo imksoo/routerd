@@ -94,18 +94,20 @@ func TestApplyRetentionExportsRowsBeforeDeletion(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = log.Close()
-	var exported []RetentionRecord
+	var exported []map[string]any
+	var exportedSignal string
 	_, err = ApplyRetention(context.Background(), RetentionTarget{
 		File: path, Retention: 24 * time.Hour, Signals: []string{RetentionSignalDNSQueries},
-		BeforeDelete: func(record RetentionRecord) error {
-			exported = append(exported, record)
+		BeforeDelete: func(_ context.Context, signal string, records []map[string]any) error {
+			exportedSignal = signal
+			exported = append(exported, records...)
 			return nil
 		},
 	}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(exported) != 1 || exported[0].Signal != RetentionSignalDNSQueries || exported[0].Values["question_name"] != "old.example" {
+	if len(exported) != 1 || exportedSignal != RetentionSignalDNSQueries || exported[0]["question_name"] != "old.example" {
 		t.Fatalf("exported = %#v", exported)
 	}
 }

@@ -17,7 +17,7 @@ type RetentionTarget struct {
 	File         string
 	Retention    time.Duration
 	Signals      []string
-	BeforeDelete func(RetentionRecord) error
+	BeforeDelete func(context.Context, string, []map[string]any) error
 }
 
 // RetentionTable describes an operational-log table. State tables are
@@ -70,11 +70,6 @@ type RetentionResult struct {
 	File    string `json:"file"`
 	Deleted int64  `json:"deleted"`
 	Skipped bool   `json:"skipped,omitempty"`
-}
-
-type RetentionRecord struct {
-	Signal string
-	Values map[string]any
 }
 
 func ApplyRetention(ctx context.Context, target RetentionTarget, incrementalVacuum bool) (RetentionResult, error) {
@@ -141,7 +136,7 @@ func vacuumAfterRetention(ctx context.Context, db *sql.DB) error {
 	return nil
 }
 
-func deleteExpired(ctx context.Context, db *sql.DB, cutoff time.Time, tables []RetentionTable, beforeDelete func(RetentionRecord) error) (int64, error) {
+func deleteExpired(ctx context.Context, db *sql.DB, cutoff time.Time, tables []RetentionTable, beforeDelete func(context.Context, string, []map[string]any) error) (int64, error) {
 	var total int64
 	for _, table := range tables {
 		if !tableExists(ctx, db, table.Name) {
@@ -171,7 +166,7 @@ func deleteExpired(ctx context.Context, db *sql.DB, cutoff time.Time, tables []R
 	return total, nil
 }
 
-func archiveExpired(ctx context.Context, db *sql.DB, table RetentionTable, cutoff any, emit func(RetentionRecord) error) (int64, error) {
+func archiveExpired(ctx context.Context, db *sql.DB, table RetentionTable, cutoff any, emit func(context.Context, string, []map[string]any) error) (int64, error) {
 	var end sql.NullInt64
 	if err := db.QueryRowContext(ctx, "SELECT max(rowid) FROM "+table.Name).Scan(&end); err != nil || !end.Valid {
 		return 0, err
@@ -184,6 +179,7 @@ func archiveExpired(ctx context.Context, db *sql.DB, table RetentionTable, cutof
 		if err != nil || len(batch) == 0 {
 			return total, err
 		}
+		records := make([]map[string]any, 0, len(batch))
 		for _, row := range batch {
 			record := make(map[string]any, len(columns))
 			for i, column := range columns {
@@ -193,9 +189,10 @@ func archiveExpired(ctx context.Context, db *sql.DB, table RetentionTable, cutof
 				}
 				record[column] = value
 			}
-			if err := emit(RetentionRecord{Signal: table.Signal, Values: record}); err != nil {
-				return total, err
-			}
+			records = append(records, record)
+		}
+		if err := emit(ctx, table.Signal, records); err != nil {
+			return total, err
 		}
 		deleted, err := deleteArchivedBatch(ctx, db, table.Name, columns, batch)
 		if err != nil {
