@@ -113,9 +113,9 @@
 | `spec.stickyHoldDays` | *任意* | integer; minimum=0 | 0以上の日数で既定0は無効です。正のdnsmasq値は割当をdhcp-sticky.dbへ保持して再利用し、実行時はIPv6サーバー全体の最大値を全IPv6イベントに使います。インターフェース別ではなく、DHCPv6ServerLeaseSyncはこのDBを複製しません。 |
 | `spec.interface` | **条件付き必須** | string | 宣言済み論理LANインターフェースです。検証がdelegatedAddressのみを許しても現行実行時には必要で、省略すると実行時プール生成を飛ばします。 |
 | `spec.delegatedAddress` | **条件付き必須** | string | 任意の既存IPv6DelegatedAddress裸名です。静的生成はinterface・prefix・自己DNSを導出しますが、現行実行時はinterface・constructorを直接使い、この参照で補完しません。指定時はmodeをstateless・ra-onlyに制限します。 |
-| `spec.mode` | *任意* | string; enum=["stateless", "stateful", "both", "ra-only"] | 既定statelessです。statefulはconstructor範囲、bothはslaac付きです。現行実行時はra-onlyもra-statelessの既定分岐に入るため、DHCPv6情報サービスの無効化になりません。delegatedAddressなしではra-onlyでも検証上プール必須です。 |
+| `spec.mode` | *任意* | string; enum=["stateless", "stateful", "both", "ra-only"] | 既定statelessです。statefulは指定したアドレス範囲、bothはslaac付きです。現行実行時はra-onlyもra-statelessの既定分岐に入るため、DHCPv6情報サービスの無効化になりません。delegatedAddressなしではra-onlyでも検証上プール必須です。 |
 | `spec.addressPool` | **条件付き必須** | object | IPv6の状態保持型割当範囲です。delegatedAddressなしで非statelessなら必須で、statelessの割当範囲には使いません。開始・終了の自動補完はありません。 |
-| `spec.addressPool.start` | **条件付き必須** | string | 境界を含むIPv6開始値でend以下です。実行時のstateful範囲はconstructor:<OS名>・長さ64を使います。 |
+| `spec.addressPool.start` | **条件付き必須** | string | 境界を含むIPv6開始値でend以下です。開始値と終了値は同じ /64 にします。::/64 内なら constructor でインターフェースのプレフィックスを使い、それ以外では指定したプレフィックスを維持します。 |
 | `spec.addressPool.end` | **条件付き必須** | string | 境界を含むIPv6終了値でstart以上です。startと対で指定します。 |
 | `spec.addressPool.leaseTime` | *任意* | string | バックエンド期間でleaseTimeより優先します。空ならleaseTime・12hの順で補完し、ここではGo durationとして解析しません。 |
 | `spec.defaultRoute` | *任意* | boolean | 真偽値で既定falseです。静的生成はルーター期間制御に使えますが、現行実行時は参照しません。DHCPv6自体がIPv6デフォルト経路を配るわけではありません。 |

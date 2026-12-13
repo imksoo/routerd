@@ -7504,10 +7504,10 @@
         "可选现有 IPv6DelegatedAddress 裸名。静态渲染可派生接口、前缀与自身 DNS，但当前实时写入直接用 interface/constructor，不以此替代。设置后验证限制 mode 为 stateless 或 ra-only。"
       ],
       "mode": [
-        "Default stateless. stateful emits a constructor range; both adds slaac; current live writer treats ra-only through the same ra-stateless default branch, so it does not actually disable DHCPv6 information service. Without delegatedAddress, validation also requires a pool for ra-only.",
-        "既定statelessです。statefulはconstructor範囲、bothはslaac付きです。現行実行時はra-onlyもra-statelessの既定分岐に入るため、DHCPv6情報サービスの無効化になりません。delegatedAddressなしではra-onlyでも検証上プール必須です。",
-        "預設 stateless；stateful 輸出 constructor 範圍，both 加 slaac。目前即時寫入將 ra-only 同樣送入 ra-stateless 預設分支，不能實際停用 DHCPv6 資訊服務。無 delegatedAddress 時驗證亦要求 ra-only 提供集區。",
-        "默认 stateless；stateful 输出 constructor 范围，both 加 slaac。当前实时写入将 ra-only 同样送入 ra-stateless 默认分支，不能实际禁用 DHCPv6 信息服务。无 delegatedAddress 时验证也要求 ra-only 提供地址池。"
+        "Default stateless. stateful uses the configured address pool; both adds slaac; current live writer treats ra-only through the same ra-stateless default branch, so it does not actually disable DHCPv6 information service. Without delegatedAddress, validation also requires a pool for ra-only.",
+        "既定statelessです。statefulは指定したアドレス範囲、bothはslaac付きです。現行実行時はra-onlyもra-statelessの既定分岐に入るため、DHCPv6情報サービスの無効化になりません。delegatedAddressなしではra-onlyでも検証上プール必須です。",
+        "預設 stateless；stateful 使用指定的位址範圍，both 加 slaac。目前即時寫入將 ra-only 同樣送入 ra-stateless 預設分支，不能實際停用 DHCPv6 資訊服務。無 delegatedAddress 時驗證亦要求 ra-only 提供集區。",
+        "默认 stateless；stateful 使用指定的地址范围，both 加 slaac。当前实时写入将 ra-only 同样送入 ra-stateless 默认分支，不能实际禁用 DHCPv6 信息服务。无 delegatedAddress 时验证也要求 ra-only 提供地址池。"
       ],
       "addressPool": [
         "IPv6 stateful allocation range. Required for non-stateless modes when delegatedAddress is absent; not used as an allocation range by stateless. No endpoints inferred.",
@@ -7516,10 +7516,10 @@
         "IPv6 有状态分配范围，未有 delegatedAddress 且非 stateless 时必填；stateless 不作分配范围，端点不自动补入。"
       ],
       "addressPool.start": [
-        "IPv6 start address, inclusive and <= end. Live stateful range uses constructor:<ifname> and prefix length 64.",
-        "境界を含むIPv6開始値でend以下です。実行時のstateful範囲はconstructor:<OS名>・長さ64を使います。",
-        "IPv6 起始位址，包含端點且 <= end；即時 stateful 範圍使用 constructor:<OS名稱> 與前綴長 64。",
-        "IPv6 起始地址，包含端点且 <= end；实时 stateful 范围使用 constructor:<OS名称> 与前缀长 64。"
+        "IPv6 start address, inclusive and <= end. Both endpoints must share a /64. A pool in ::/64 uses the interface prefix via constructor. Other pools keep the specified prefix.",
+        "境界を含むIPv6開始値でend以下です。開始値と終了値は同じ /64 にします。::/64 内なら constructor でインターフェースのプレフィックスを使い、それ以外では指定したプレフィックスを維持します。",
+        "IPv6 起始位址，包含端點且 <= end；起訖位址必須在同一個 /64 內。位於 ::/64 時透過 constructor 使用介面前綴，其他範圍則保留指定的前綴。",
+        "IPv6 起始地址，包含端点且 <= end；起止地址必须在同一个 /64 内。位于 ::/64 时通过 constructor 使用接口前缀，其他范围则保留指定的前缀。"
       ],
       "addressPool.end": [
         "IPv6 end address, inclusive and >= start; paired with start.",

@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/imksoo/routerd/internal/stringutil"
 	"github.com/imksoo/routerd/pkg/api"
 	"github.com/imksoo/routerd/pkg/logstore"
 	"github.com/imksoo/routerd/pkg/resourcequery"
@@ -421,15 +422,11 @@ func writeDirectDnsmasqLANService(buf *bytes.Buffer, router *api.Router, aliases
 		buf.WriteString("\n")
 		buf.WriteString("interface=" + ifname + "\n")
 		buf.WriteString("enable-ra\n")
-		leaseTime := defaultString(defaultString(spec.AddressPool.LeaseTime, spec.LeaseTime), "12h")
-		switch defaultString(spec.Mode, "stateless") {
-		case "stateful":
-			buf.WriteString(fmt.Sprintf("dhcp-range=set:%s,%s,%s,constructor:%s,64,%s\n", tag, spec.AddressPool.Start, spec.AddressPool.End, ifname, leaseTime))
-		case "both":
-			buf.WriteString(fmt.Sprintf("dhcp-range=set:%s,%s,%s,constructor:%s,slaac,64,%s\n", tag, spec.AddressPool.Start, spec.AddressPool.End, ifname, leaseTime))
-		default:
-			buf.WriteString(fmt.Sprintf("dhcp-range=set:%s,::,constructor:%s,ra-stateless,64,%s\n", tag, ifname, leaseTime))
+		dhcpRange, err := DnsmasqDHCPv6Range(spec, tag, ifname)
+		if err != nil {
+			return err
 		}
+		buf.WriteString(dhcpRange + "\n")
 		dnsServers, err := dnsmasqExpandIPv6Servers(router, append([]string(nil), spec.DNSServers...), spec.DNSServerFrom, aliases, delegatedIPv6)
 		if err != nil {
 			return err
@@ -796,6 +793,27 @@ func dnsmasqHostReservation(spec api.DHCPv4ReservationSpec, scopeLeaseTime strin
 		parts = append(parts, leaseTime)
 	}
 	return strings.Join(parts, ",")
+}
+
+// DnsmasqDHCPv6Range uses the interface prefix only for host-only pools.
+func DnsmasqDHCPv6Range(spec api.DHCPv6ServerSpec, tag, ifname string) (string, error) {
+	pool := spec.AddressPool
+	lease := stringutil.FirstNonEmpty(pool.LeaseTime, spec.LeaseTime, "12h")
+	if spec.Mode != "stateful" && spec.Mode != "both" {
+		return fmt.Sprintf("dhcp-range=set:%s,::,constructor:%s,ra-stateless,64,%s", tag, ifname, lease), nil
+	}
+	start, err := netip.ParseAddr(pool.Start)
+	if err != nil {
+		return "", err
+	}
+	parts := []string{"dhcp-range=set:" + tag, pool.Start, pool.End}
+	if netip.PrefixFrom(netip.IPv6Unspecified(), 64).Contains(start) {
+		parts = append(parts, "constructor:"+ifname)
+	}
+	if spec.Mode == "both" {
+		parts = append(parts, "slaac")
+	}
+	return strings.Join(append(parts, "64", lease), ","), nil
 }
 
 func DnsmasqIPv4Reservation(spec api.DHCPv4ReservationSpec, tag string) string {

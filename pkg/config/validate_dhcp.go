@@ -107,8 +107,19 @@ func validateDHCPResource(res api.Resource, targetOS platform.OS) (bool, error) 
 			if spec.AddressPool.Start == "" || spec.AddressPool.End == "" {
 				return true, fmt.Errorf("%s spec.addressPool.start and spec.addressPool.end are required for stateful modes", res.ID())
 			}
-			if err := validateIPv6AddressPair(spec.AddressPool.Start, spec.AddressPool.End); err != nil {
-				return true, fmt.Errorf("%s spec.addressPool: %w", res.ID(), err)
+			start, err := netip.ParseAddr(spec.AddressPool.Start)
+			if err != nil || !start.Is6() {
+				return true, fmt.Errorf("%s spec.addressPool.start must be an IPv6 address", res.ID())
+			}
+			end, err := netip.ParseAddr(spec.AddressPool.End)
+			if err != nil || !end.Is6() {
+				return true, fmt.Errorf("%s spec.addressPool.end must be an IPv6 address", res.ID())
+			}
+			if start.Compare(end) > 0 {
+				return true, fmt.Errorf("%s spec.addressPool.start must be less than or equal to end", res.ID())
+			}
+			if spec.Mode != "ra-only" && !netip.PrefixFrom(start, 64).Contains(end) {
+				return true, fmt.Errorf("%s spec.addressPool endpoints must share the same IPv6 /64", res.ID())
 			}
 		}
 		switch defaultString(spec.DNSSource, "self") {

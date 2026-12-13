@@ -4408,15 +4408,11 @@ func dnsmasqLANServiceLines(router *api.Router, store Store) ([]string, error) {
 		}
 		tag := sanitizeChainTag(resource.Metadata.Name)
 		lines = append(lines, "interface="+ifname, "enable-ra")
-		leaseTime := stringutil.FirstNonEmpty(spec.AddressPool.LeaseTime, spec.LeaseTime, "12h")
-		switch stringutil.FirstNonEmpty(spec.Mode, "stateless") {
-		case "stateful":
-			lines = append(lines, fmt.Sprintf("dhcp-range=set:%s,%s,%s,constructor:%s,64,%s", tag, spec.AddressPool.Start, spec.AddressPool.End, ifname, leaseTime))
-		case "both":
-			lines = append(lines, fmt.Sprintf("dhcp-range=set:%s,%s,%s,constructor:%s,slaac,64,%s", tag, spec.AddressPool.Start, spec.AddressPool.End, ifname, leaseTime))
-		default:
-			lines = append(lines, fmt.Sprintf("dhcp-range=set:%s,::,constructor:%s,ra-stateless,64,%s", tag, ifname, leaseTime))
+		dhcpRange, err := render.DnsmasqDHCPv6Range(spec, tag, ifname)
+		if err != nil {
+			return nil, err
 		}
+		lines = append(lines, dhcpRange)
 		dnsServerSources, _ := expandServerSources(store, spec.DNSServerFrom, "DNSServerFrom")
 		for _, server := range append(expandServers(store, spec.DNSServers), dnsServerSources...) {
 			lines = append(lines, fmt.Sprintf("dhcp-option=tag:%s,option6:dns-server,[%s]", tag, dnsmasqIPv6Address(server)))

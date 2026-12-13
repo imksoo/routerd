@@ -42,21 +42,6 @@ func validateIPv4AddressPair(start, end string) error {
 	return nil
 }
 
-func validateIPv6AddressPair(start, end string) error {
-	startAddr, err := netip.ParseAddr(start)
-	if err != nil || !startAddr.Is6() {
-		return fmt.Errorf("start must be an IPv6 address")
-	}
-	endAddr, err := netip.ParseAddr(end)
-	if err != nil || !endAddr.Is6() {
-		return fmt.Errorf("end must be an IPv6 address")
-	}
-	if startAddr.Compare(endAddr) > 0 {
-		return fmt.Errorf("start must be less than or equal to end")
-	}
-	return nil
-}
-
 func validateDHCPv4Option(option api.DHCPv4OptionSpec) error {
 	if option.Code == 0 && option.Name == "" {
 		return fmt.Errorf("code or name is required")

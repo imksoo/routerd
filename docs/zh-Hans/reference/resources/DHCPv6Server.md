@@ -113,9 +113,9 @@
 | `spec.stickyHoldDays` | *选填* | integer; minimum=0 | 非负天数，默认 0 禁用。dnsmasq 正值将分配保留于 dhcp-sticky.db 供重用；运行时对全部 IPv6 事件采用 IPv6 服务器最大值，不按接口。DHCPv6ServerLeaseSync 不复制此数据库。 |
 | `spec.interface` | **条件必填** | string | 已声明的逻辑 LAN 接口，即使验证允许仅有 delegatedAddress，当前实时写入仍需要，省略则跳过地址池生成。 |
 | `spec.delegatedAddress` | **条件必填** | string | 可选现有 IPv6DelegatedAddress 裸名。静态渲染可派生接口、前缀与自身 DNS，但当前实时写入直接用 interface/constructor，不以此替代。设置后验证限制 mode 为 stateless 或 ra-only。 |
-| `spec.mode` | *选填* | string; enum=["stateless", "stateful", "both", "ra-only"] | 默认 stateless；stateful 输出 constructor 范围，both 加 slaac。当前实时写入将 ra-only 同样送入 ra-stateless 默认分支，不能实际禁用 DHCPv6 信息服务。无 delegatedAddress 时验证也要求 ra-only 提供地址池。 |
+| `spec.mode` | *选填* | string; enum=["stateless", "stateful", "both", "ra-only"] | 默认 stateless；stateful 使用指定的地址范围，both 加 slaac。当前实时写入将 ra-only 同样送入 ra-stateless 默认分支，不能实际禁用 DHCPv6 信息服务。无 delegatedAddress 时验证也要求 ra-only 提供地址池。 |
 | `spec.addressPool` | **条件必填** | object | IPv6 有状态分配范围，未有 delegatedAddress 且非 stateless 时必填；stateless 不作分配范围，端点不自动补入。 |
-| `spec.addressPool.start` | **条件必填** | string | IPv6 起始地址，包含端点且 <= end；实时 stateful 范围使用 constructor:<OS名称> 与前缀长 64。 |
+| `spec.addressPool.start` | **条件必填** | string | IPv6 起始地址，包含端点且 <= end；起止地址必须在同一个 /64 内。位于 ::/64 时通过 constructor 使用接口前缀，其他范围则保留指定的前缀。 |
 | `spec.addressPool.end` | **条件必填** | string | IPv6 结束地址，包含端点且 >= start，与 start 配对。 |
 | `spec.addressPool.leaseTime` | *选填* | string | 后端时长，优先于 leaseTime；空值按 leaseTime、12h 补足，此处不按 Go duration 解析。 |
 | `spec.defaultRoute` | *选填* | boolean | 布尔值默认 false，静态渲染可控制默认路由器期限，但当前实时写入不读取。DHCPv6 本身不分发 IPv6 默认路由。 |
