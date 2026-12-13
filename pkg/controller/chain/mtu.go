@@ -25,8 +25,8 @@ type PathMTUController struct {
 	Bus                 interface {
 		Publish(context.Context, daemonapi.DaemonEvent) error
 	}
-	Store             Store
-	DryRun            bool
+	Store Store
+
 	NftCommand        string
 	Path              string
 	ForceFragmentPath string
@@ -92,7 +92,7 @@ func (c PathMTUController) Reconcile(ctx context.Context) error {
 			"l2MSSActive":             len(bytes.TrimSpace(l2MSSData)) > 0,
 			"forceFragmentChanged":    forceFragmentChanged,
 			"forceFragmentIPv4Active": len(bytes.TrimSpace(forceFragmentData)) > 0,
-			"dryRun":                  c.DryRun,
+			"dryRun":                  false,
 		}
 		if len(bytes.TrimSpace(mssData)) == 0 && len(bytes.TrimSpace(l2MSSData)) == 0 && len(bytes.TrimSpace(forceFragmentData)) == 0 {
 			status["phase"] = "Skipped"
@@ -102,7 +102,7 @@ func (c PathMTUController) Reconcile(ctx context.Context) error {
 			return err
 		}
 	}
-	if !c.DryRun && (mssChanged || l2MSSChanged || forceFragmentChanged) && c.Bus != nil {
+	if (mssChanged || l2MSSChanged || forceFragmentChanged) && c.Bus != nil {
 		event := daemonapi.NewEvent(daemonapi.DaemonRef{Name: "routerd", Kind: "routerd", Instance: "controller"}, "routerd.net.path_mtu.applied", daemonapi.SeverityInfo)
 		event.Attributes = map[string]string{"mssPath": path, "mssTable": "routerd_mss", "l2MSSPath": l2Path, "l2MSSTable": "routerd_l2_mss", "forceFragmentPath": forceFragmentPath, "forceFragmentTable": "routerd_forcefrag"}
 		if err := c.Bus.Publish(ctx, event); err != nil {
@@ -138,12 +138,6 @@ func nftListMissing(out []byte, err error) bool {
 }
 
 func (c PathMTUController) applyL2MSSTable(ctx context.Context, nft, path string, data []byte) (bool, error) {
-	if c.DryRun {
-		if len(bytes.TrimSpace(data)) == 0 {
-			return false, nil
-		}
-		return writeFileIfChanged(path, data, 0644, true)
-	}
 	out, err := c.runNFT(ctx, nft, "list", "table", "bridge", "routerd_l2_mss")
 	missing := nftListMissing(out, err)
 	if err != nil && !missing {
@@ -156,9 +150,9 @@ func (c PathMTUController) applyL2MSSTable(ctx context.Context, nft, path string
 	}
 	batch.Write(data)
 	if batch.Len() == 0 {
-		return removeFileIfExists(path, false)
+		return removeFileIfExists(path)
 	}
-	changed, err := writeFileIfChanged(path, batch.Bytes(), 0644, false)
+	changed, err := writeFileIfChanged(path, batch.Bytes(), 0644)
 	if err != nil {
 		return false, err
 	}
@@ -166,7 +160,7 @@ func (c PathMTUController) applyL2MSSTable(ctx context.Context, nft, path string
 		return false, fmt.Errorf("%s -f %s: %w: %s", nft, path, err, strings.TrimSpace(string(out)))
 	}
 	if len(bytes.TrimSpace(data)) == 0 {
-		if _, err := removeFileIfExists(path, false); err != nil {
+		if _, err := removeFileIfExists(path); err != nil {
 			return false, err
 		}
 	}
@@ -175,9 +169,6 @@ func (c PathMTUController) applyL2MSSTable(ctx context.Context, nft, path string
 
 func (c PathMTUController) applyTable(ctx context.Context, nft, path, family, table string, data []byte) (bool, error) {
 	if len(bytes.TrimSpace(data)) == 0 {
-		if c.DryRun {
-			return false, nil
-		}
 		out, err := c.runNFT(ctx, nft, "list", "table", family, table)
 		missing := nftListMissing(out, err)
 		if !missing {
@@ -188,11 +179,11 @@ func (c PathMTUController) applyTable(ctx context.Context, nft, path, family, ta
 				return false, fmt.Errorf("delete nft table %s %s: %w: %s", family, table, err, strings.TrimSpace(string(out)))
 			}
 		}
-		removed, err := removeFileIfExists(path, false)
+		removed, err := removeFileIfExists(path)
 		return !missing || removed, err
 	}
-	changed, err := writeFileIfChanged(path, data, 0644, c.DryRun)
-	if err != nil || c.DryRun {
+	changed, err := writeFileIfChanged(path, data, 0644)
+	if err != nil {
 		return changed, err
 	}
 	out, listErr := c.runNFT(ctx, nft, "list", "table", family, table)

@@ -74,19 +74,16 @@ type Controller struct {
 	Router *routerapi.Router
 	Bus    *bus.Bus
 	Store  Store
-	DryRun bool
 	Logger *slog.Logger
 	// MutationGate fences watch-driven FIB writes against live-apply
 	// transactions. Framework reconciles are gated by their worker.
 	MutationGate *sync.RWMutex
-
-	Server *remoteGoBGPServer
-	Daemon manageddaemon.Spec
-	FIB    FIBSyncer
-
-	mu        sync.Mutex
-	started   bool
-	startedAt time.Time
+	Server       *remoteGoBGPServer
+	Daemon       manageddaemon.Spec
+	FIB          FIBSyncer
+	mu           sync.Mutex
+	started      bool
+	startedAt    time.Time
 	// policyKey covers both import and export policy objects. importPolicyKey
 	// deliberately excludes exports and is only used to determine whether the
 	// existing RIB must be soft-reset inbound.
@@ -116,7 +113,6 @@ type Controller struct {
 	bfdPeerLastResetAt   map[string]time.Time
 	bfdPeerResetError    map[string]string
 	bfdPeerResetAttempts map[string]int
-
 	lastDynamicPeers     []dynamicPeerObservation
 	lastDynamicAdmission dynamicRouteAdmissionSummary
 }
@@ -205,12 +201,6 @@ func (c *Controller) reconcileLocked(ctx context.Context) error {
 	if strings.TrimSpace(routerSpec.VRF) != "" {
 		err := fmt.Errorf("routerd-bgp MVP does not yet support BGPRouter.spec.vrf")
 		return c.savePendingAll("GoBGPVRFUnsupported", err)
-	}
-	if c.DryRun {
-		return c.saveServeManagedStatuses("Planned", false, map[string]any{
-			"reason":    "GoBGPServeManaged",
-			"applyWith": "routerd serve",
-		})
 	}
 	if err := c.ensureServer(ctx, routerSpec); err != nil {
 		return c.savePendingAll("GoBGPStartFailed", err)
@@ -415,7 +405,7 @@ func (c *Controller) watchEventLoop(ctx context.Context) {
 func (c *Controller) watchBestPathEvents(ctx context.Context) error {
 	c.mu.Lock()
 	server := c.Server
-	watchable := c.Router != nil && c.Store != nil && hasBGP(c.Router) && !c.DryRun && server != nil && c.started
+	watchable := c.Router != nil && c.Store != nil && hasBGP(c.Router) && server != nil && c.started
 	c.mu.Unlock()
 	if !watchable {
 		return nil
@@ -451,7 +441,7 @@ func (c *Controller) watchBestPathEvents(ctx context.Context) error {
 }
 
 func (c *Controller) observeAndSyncFromWatchLocked(ctx context.Context) error {
-	if c.Router == nil || c.Store == nil || c.Server == nil || c.DryRun {
+	if c.Router == nil || c.Store == nil || c.Server == nil {
 		return nil
 	}
 	routers := c.bgpRouters()
@@ -2908,7 +2898,7 @@ func (c *Controller) saveObservedStatuses(routerName string, spec routerapi.BGPR
 				"daemonSocket":         c.daemonSpec().SocketPath,
 				"appliedConfigHash":    bgpdaemon.Hash(c.appliedConfig),
 				"changed":              changed,
-				"dryRun":               c.DryRun,
+				"dryRun":               false,
 				"peers":                state.Peers,
 				"prefixes":             state.Prefixes,
 				"observedCommunities":  observedCommunities(state.Prefixes),
@@ -2962,7 +2952,7 @@ func (c *Controller) saveObservedStatuses(routerName string, spec routerapi.BGPR
 				"daemonSocket":     c.daemonSpec().SocketPath,
 				"peerConfigHashes": c.peerConfigHashes(resource),
 				"changed":          changed,
-				"dryRun":           c.DryRun,
+				"dryRun":           false,
 				"peers":            peers,
 				"establishedPeers": established,
 				"observedAt":       now,
@@ -3148,7 +3138,7 @@ func (c *Controller) saveServeManagedStatuses(phase string, changed bool, extra 
 			"backend":    "gobgp",
 			"applyWith":  "routerd serve",
 			"changed":    changed,
-			"dryRun":     c.DryRun,
+			"dryRun":     false,
 			"observedAt": now,
 		}
 		for key, value := range extra {

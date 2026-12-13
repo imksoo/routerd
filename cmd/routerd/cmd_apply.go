@@ -495,43 +495,6 @@ func runApplyChainOnceAttempt(ctx context.Context, router *api.Router, opts appl
 		outcome.Stage = "complete"
 		return nil
 	}
-	outcome.Stage = "ha-admission"
-	decision, clusterName, err := controllerchain.AcquireClusterLease(ctx, effectiveRouter, stateStore)
-	if err != nil {
-		return err
-	}
-	defer func() {
-		if closeErr := decision.Lease.Close(); closeErr != nil {
-			err = errors.Join(err, closeErr)
-		}
-	}()
-	if decision.Standby() {
-		result.Phase = "Standby"
-		result.Warnings = append(result.Warnings, fmt.Sprintf("RouterdCluster/%s lease is held by %s; apply skipped on standby", clusterName, decision.Holder))
-		if err := outcome.commit(opts, configYAML); err != nil {
-			return fmt.Errorf("commit canonical config %s: %w", opts.ConfigPath, err)
-		}
-		generationPhase := result.Phase
-		if outcome.Canonical == canonicalReplaced {
-			if err := cleanupStaleObjectStatuses(router, stateStore); err != nil {
-				return err
-			}
-			generationPhase = "Committed"
-		}
-		outcome.Stage = "finish-generation"
-		if err := outcome.finish(stateStore, generationPhase, result.Warnings); err != nil {
-			return err
-		}
-		outcome.Stage = "output"
-		if err := writeResult(stdout, opts.StatusFile, result); err != nil {
-			return err
-		}
-		if logger != nil {
-			logger.Emit(eventlog.LevelInfo, "apply", "routerd apply skipped on standby", map[string]string{"cluster": clusterName, "holder": decision.Holder})
-		}
-		outcome.Stage = "complete"
-		return nil
-	}
 	recordWarningEvents(router, stateStore, result.Warnings)
 	recordKnownNGCombinationEvents(router, stateStore, optionWarnings)
 
@@ -539,11 +502,10 @@ func runApplyChainOnceAttempt(ctx context.Context, router *api.Router, opts appl
 	eventBus.SetLogger(slog.Default())
 	controllerOpts := applyChainControllerOptions(opts)
 	runner := &controllerchain.Runner{
-		Router:     router,
-		Bus:        eventBus,
-		Store:      stateStore,
-		Opts:       controllerOpts,
-		HADecision: &decision,
+		Router: router,
+		Bus:    eventBus,
+		Store:  stateStore,
+		Opts:   controllerOpts,
 	}
 	outcome.Stage = "reconcile"
 	if err := runner.ReconcileOnce(ctx); err != nil {

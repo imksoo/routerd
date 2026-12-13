@@ -75,7 +75,6 @@ type Controller struct {
 	Router     *api.Router
 	Bus        *bus.Bus
 	Store      Store
-	DryRun     bool
 	mu         sync.Mutex
 	schedules  map[string]*subscriptionSchedule
 	processing map[string]bool
@@ -100,10 +99,8 @@ func (c *Controller) Reconcile(ctx context.Context) error {
 	if c.Router == nil || c.Store == nil {
 		return nil
 	}
-	if !c.DryRun {
-		if err := c.Store.PruneExpiredSubscriptionParts(time.Now().UTC()); err != nil {
-			return err
-		}
+	if err := c.Store.PruneExpiredSubscriptionParts(time.Now().UTC()); err != nil {
+		return err
 	}
 	for _, resource := range c.Router.Spec.Resources {
 		if resource.Kind != "EventSubscription" {
@@ -181,13 +178,6 @@ func (c *Controller) processBatch(ctx context.Context, resource api.Resource, sp
 		if err := c.Store.UpsertSubscriptionRunStart(subKey, ev.ID, ev.Group, pluginName); err != nil {
 			return fmt.Errorf("record run start for %q/%s: %w", subName, ev.ID, err)
 		}
-	}
-
-	if c.DryRun {
-		// Dry-run: do not invoke the plugin and do not write a part. The pending
-		// rows above record that the batch was observed.
-		c.saveStatus(subName, "Pending", fmt.Sprintf("DryRun: %d event(s) matched", len(batch)), len(batch))
-		return nil
 	}
 
 	runID, _ := c.Store.RecordPluginRun(routerstate.PluginRunRecord{

@@ -9,7 +9,6 @@ Manage a Linux VXLAN device with static remote flood destinations and optional b
 ## Conditions and references
 
 - The operational controller returns without applying on non-Linux systems. Configure a Linux target for this resource; do not assume schema acceptance implies FreeBSD operation.
-- when is fail-closed: false, unresolved, stale or pre-boot state tears down the device (down then delete), rather than only skipping updates. Freshness defaults to 30s per referenced state, overridden by maxAge. Unknown-accepting predicates are rejected by validation.
 - tcpMSSClamp requires bridge plus explicit mtu >=1280. Rendering also requires that bridge to be an actual Bridge resource, with resolvable member interfaces; global reference validation alone only checks the shared interface index.
 
 ## Configuration syntax
@@ -34,21 +33,6 @@ This is explanatory notation, not YAML to copy. Unbracketed fields are required 
     [ udpPort: <integer> ]
     underlayInterface: <string>
     vni: <integer>
-    [ when:
-        [ state:
-            [ <name>:
-                [ contains: <string> ]
-                [ equals: <string> ]
-                [ exists: <boolean> ]
-                [ for: <string> ]
-                [ in:
-                    - <string>
-                ]
-                [ maxAge: <string> ]
-                [ status: ("set" | "unset" | "unknown") ]
-            ]
-        ]
-    ]
 ```
 
 ## Field meaning and default
@@ -66,7 +50,6 @@ Required children of optional objects apply only when their parent is used. Othe
 | `spec.mtu` | **Conditionally required** | integer; minimum=0 | Optional inner-device MTU 576–9216; omitted/0 leaves OS/current MTU. tcpMSSClamp requires an explicit value >=1280 even though schema shows minimum 0. |
 | `spec.bridge` | **Conditionally required** | string | Optional declared bridge name, resolved to its OS name and attached as the VXLAN master. Default detached. Required for tcpMSSClamp; use a Bridge resource rather than another interface kind. |
 | `spec.outerDF` | *Optional* | string; enum=["", "inherit", "set", "unset"] | Outer IPv4 DF policy: inherit (default), set or unset, passed to ip link VXLAN df. Does not set an inner address or route. |
-| `spec.when` | *Optional* | object | Optional common state/all/any predicate with additional fail-closed freshness rules above. Omitted means unconditional; conditions that accept unknown cannot enable this tunnel. |
 | `spec.tcpMSSClamp` | *Optional* | boolean | Default false. True creates Linux bridge-family IPv4/IPv6 TCP SYN MSS rules between this VXLAN and Bridge member ports. Uses the minimum positive VXLAN/bridge/member MTU, minus 40 for IPv4 or 60 for IPv6; does not clamp arbitrary routed traffic. |
 
 Implementation: [pkg/api/specs.go](https://github.com/imksoo/routerd/blob/main/pkg/api/specs.go) · [pkg/config/validate_interface.go](https://github.com/imksoo/routerd/blob/main/pkg/config/validate_interface.go) · [pkg/config/validate.go](https://github.com/imksoo/routerd/blob/main/pkg/config/validate.go) · [pkg/controller/chain/vxlan_tunnel.go](https://github.com/imksoo/routerd/blob/main/pkg/controller/chain/vxlan_tunnel.go) · [pkg/vxlan/vxlan.go](https://github.com/imksoo/routerd/blob/main/pkg/vxlan/vxlan.go) · [pkg/render/nftables.go](https://github.com/imksoo/routerd/blob/main/pkg/render/nftables.go)

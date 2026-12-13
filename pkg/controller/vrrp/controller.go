@@ -33,7 +33,6 @@ type Store interface {
 type Controller struct {
 	Router     *api.Router
 	Store      Store
-	DryRun     bool
 	Logger     *slog.Logger
 	trackState map[string]trackDecision
 }
@@ -83,9 +82,6 @@ func (c *Controller) Reconcile(ctx context.Context) error {
 }
 
 func (c *Controller) stopVirtualAddressBackend(ctx context.Context) error {
-	if c.DryRun {
-		return nil
-	}
 	path := "/etc/keepalived/keepalived.conf"
 	if _, err := os.Stat(path); err != nil {
 		return nil
@@ -135,7 +131,7 @@ func (c *Controller) saveStatuses(phase, path string, changed bool, tracks map[s
 			"ifname":     aliases[spec.Interface],
 			"configPath": path,
 			"changed":    changed,
-			"dryRun":     c.DryRun,
+			"dryRun":     false,
 			"observedAt": now,
 		}
 		if spec.Mode == "vrrp" {
@@ -192,12 +188,10 @@ func (c *Controller) saveStatuses(phase, path string, changed bool, tracks map[s
 			}
 		} else {
 			status["desiredAddress"] = address
-			if !c.DryRun {
-				if phase == "Applied" {
-					status["appliedAddress"] = address
-				} else if previous := statusvalue.Field(c.Store.ObjectStatus(api.NetAPIVersion, resource.Kind, resource.Metadata.Name), "appliedAddress"); previous != "" {
-					status["appliedAddress"] = previous
-				}
+			if phase == "Applied" {
+				status["appliedAddress"] = address
+			} else if previous := statusvalue.Field(c.Store.ObjectStatus(api.NetAPIVersion, resource.Kind, resource.Metadata.Name), "appliedAddress"); previous != "" {
+				status["appliedAddress"] = previous
 			}
 		}
 		for key, value := range extra {
@@ -298,30 +292,26 @@ func (c *Controller) cleanupStaleStaticAddresses(ctx context.Context, aliases ma
 			continue
 		}
 		changed = true
-		if !c.DryRun {
-			if err := c.removeStaticAddress(ctx, previous.IfName, previous.Address); err != nil && !staticAddressAlreadyAbsent(err) {
-				return changed, err
-			}
+		if err := c.removeStaticAddress(ctx, previous.IfName, previous.Address); err != nil && !staticAddressAlreadyAbsent(err) {
+			return changed, err
 		}
-		if !c.DryRun {
-			status := map[string]any{
-				"phase":          "Removed",
-				"backend":        backend,
-				"address":        previous.Address,
-				"appliedAddress": "",
-				"ifname":         previous.IfName,
-				"changed":        true,
-				"dryRun":         c.DryRun,
-				"observedAt":     time.Now().UTC().Format(time.RFC3339Nano),
-			}
-			if whenFalse {
-				status["phase"] = "Pending"
-				status["reason"] = "WhenFalse"
-				status["staticAddressRemoved"] = true
-			}
-			if err := c.Store.SaveObjectStatus(api.NetAPIVersion, item.Kind, item.Name, status); err != nil {
-				return changed, err
-			}
+		status := map[string]any{
+			"phase":          "Removed",
+			"backend":        backend,
+			"address":        previous.Address,
+			"appliedAddress": "",
+			"ifname":         previous.IfName,
+			"changed":        true,
+			"dryRun":         false,
+			"observedAt":     time.Now().UTC().Format(time.RFC3339Nano),
+		}
+		if whenFalse {
+			status["phase"] = "Pending"
+			status["reason"] = "WhenFalse"
+			status["staticAddressRemoved"] = true
+		}
+		if err := c.Store.SaveObjectStatus(api.NetAPIVersion, item.Kind, item.Name, status); err != nil {
+			return changed, err
 		}
 	}
 	return changed, nil
@@ -375,9 +365,6 @@ func (c *Controller) applyStaticAddresses(ctx context.Context, aliases map[strin
 			continue
 		}
 		changed = true
-		if c.DryRun {
-			continue
-		}
 		announce := false
 		_, isIPv4 := staticIPv4Host(address)
 		if spec.GratuitousARP && isIPv4 && c.currentOS() == platform.OSLinux {
@@ -411,7 +398,7 @@ func (c *Controller) saveStaticAddressStatus(resource api.Resource, spec virtual
 		"ifname":         aliases[spec.Interface],
 		"configPath":     "",
 		"changed":        changed,
-		"dryRun":         c.DryRun,
+		"dryRun":         false,
 		"observedAt":     time.Now().UTC().Format(time.RFC3339Nano),
 		"desiredAddress": address,
 		"reason":         reason,

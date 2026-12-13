@@ -10,9 +10,6 @@ import (
 // Conflicts alone lets a package restart stop the managed synchronization unit.
 // Never force replacement of a local unit or release a pre-existing mask.
 func (c SystemdUnitController) ensureStockConntrackdMasked(ctx context.Context) error {
-	if c.DryRun {
-		return nil
-	}
 	maskedInactive := func() (bool, error) {
 		out, err := runOutputCommandContext(ctx, "systemctl", "show", "conntrackd.service", "--property=LoadState,ActiveState")
 		if err != nil {

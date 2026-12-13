@@ -35,7 +35,7 @@ type Backend interface {
 	Name() string
 	Render(router *api.Router, path string, intents []dynamicconfig.LocalCaptureIntent) (Ruleset, error)
 	Diff(ruleset Ruleset) (bool, error)
-	Apply(ctx context.Context, ruleset Ruleset, dryRun bool) (bool, error)
+	Apply(ctx context.Context, ruleset Ruleset) (bool, error)
 	Reload(ctx context.Context, ruleset Ruleset) error
 }
 
@@ -64,16 +64,13 @@ func (b Nftables) Diff(ruleset Ruleset) (bool, error) {
 	return fileChanged(ruleset.Path, ruleset.Data)
 }
 
-func (b Nftables) Apply(ctx context.Context, ruleset Ruleset, dryRun bool) (bool, error) {
+func (b Nftables) Apply(ctx context.Context, ruleset Ruleset) (bool, error) {
 	if err := validateRuleset(ruleset); err != nil {
 		return false, err
 	}
 	changed, err := b.Diff(ruleset)
 	if err != nil {
 		return false, err
-	}
-	if dryRun {
-		return changed, nil
 	}
 	removingFilter := bytes.Equal(ruleset.Data, []byte("destroy table inet routerd_filter\n"))
 	if removingFilter && !changed {
@@ -370,16 +367,13 @@ func (b PF) Diff(ruleset Ruleset) (bool, error) {
 	return fileChanged(ruleset.Path, ruleset.Data)
 }
 
-func (b PF) Apply(ctx context.Context, ruleset Ruleset, dryRun bool) (bool, error) {
+func (b PF) Apply(ctx context.Context, ruleset Ruleset) (bool, error) {
 	if err := validateRuleset(ruleset); err != nil {
 		return false, err
 	}
 	changed, err := b.Diff(ruleset)
 	if err != nil {
 		return false, err
-	}
-	if dryRun {
-		return changed, nil
 	}
 	if changed {
 		if err := writeRuleset(ruleset.Path, ruleset.Data); err != nil {

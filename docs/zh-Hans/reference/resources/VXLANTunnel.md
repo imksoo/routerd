@@ -9,7 +9,6 @@
 ## 指定条件与引用关系
 
 - 操作控制器在非 Linux 系统直接返回，不应用配置。此资源应使用 Linux 目标，模式验证通过不代表 FreeBSD 可运行。
-- when 采用关闭优先：false、未解析、过期或开机前的状态会先停用再删除设备，不只是跳过更新。每个引用状态默认有效 30 秒，可用 maxAge 覆盖。验证拒绝接受 unknown 的条件。
 - tcpMSSClamp 需要 bridge 与明确指定的 mtu >=1280。生成规则时还需真正的 Bridge 资源及可解析的成员接口；全局引用验证仅确认共享接口索引中的存在。
 
 ## 配置语法
@@ -34,21 +33,6 @@
     [ udpPort: <integer> ]
     underlayInterface: <string>
     vni: <integer>
-    [ when:
-        [ state:
-            [ <name>:
-                [ contains: <string> ]
-                [ equals: <string> ]
-                [ exists: <boolean> ]
-                [ for: <string> ]
-                [ in:
-                    - <string>
-                ]
-                [ maxAge: <string> ]
-                [ status: ("set" | "unset" | "unknown") ]
-            ]
-        ]
-    ]
 ```
 
 ## 字段含义与默认值
@@ -66,7 +50,6 @@
 | `spec.mtu` | **条件必填** | integer; minimum=0 | 可选的内层设备 MTU 576–9216，省略或 0 使用 OS/已有 MTU。即使模式下限为 0，tcpMSSClamp 仍要求明确值 >=1280。 |
 | `spec.bridge` | **条件必填** | string | 可选的已声明网桥名称，解析为 OS 名称并接为 VXLAN master，默认不连接。tcpMSSClamp 时必填，请使用 Bridge 资源而非其他接口类型。 |
 | `spec.outerDF` | *选填* | string; enum=["", "inherit", "set", "unset"] | 外层 IPv4 DF 策略，默认 inherit，也可用 set/unset，传入 ip link VXLAN df。不配置内层地址或路由。 |
-| `spec.when` | *选填* | object | 可选的通用 state/all/any 条件，另适用上述关闭优先及新鲜度规则。省略表示无条件；接受 unknown 的条件不可启用此隧道。 |
 | `spec.tcpMSSClamp` | *选填* | boolean | 默认 false。true 为此 VXLAN 与 Bridge 成员端口之间创建 Linux bridge 族 IPv4/IPv6 TCP SYN MSS 规则。取 VXLAN/网桥/成员的最小正 MTU，IPv4 减 40、IPv6 减 60，不处理任意路由流量。 |
 
 实现: [pkg/api/specs.go](https://github.com/imksoo/routerd/blob/main/pkg/api/specs.go) · [pkg/config/validate_interface.go](https://github.com/imksoo/routerd/blob/main/pkg/config/validate_interface.go) · [pkg/config/validate.go](https://github.com/imksoo/routerd/blob/main/pkg/config/validate.go) · [pkg/controller/chain/vxlan_tunnel.go](https://github.com/imksoo/routerd/blob/main/pkg/controller/chain/vxlan_tunnel.go) · [pkg/vxlan/vxlan.go](https://github.com/imksoo/routerd/blob/main/pkg/vxlan/vxlan.go) · [pkg/render/nftables.go](https://github.com/imksoo/routerd/blob/main/pkg/render/nftables.go)

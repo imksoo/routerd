@@ -30,7 +30,6 @@ type Controller struct {
 	Bus           *bus.Bus
 	Store         Store
 	DaemonSockets map[string]string
-	DryRun        bool
 }
 
 func (c Controller) Reconcile(ctx context.Context, name string) error {
@@ -54,7 +53,7 @@ func (c Controller) Reconcile(ctx context.Context, name string) error {
 			"peerAddress":    observed["peerAddress"],
 			"gateway":        observed["peerAddress"],
 			"connectedAt":    observed["connectedAt"],
-			"dryRun":         c.DryRun,
+			"dryRun":         false,
 		}
 		if servers := parseJSONStringList(observed["dnsServers"]); len(servers) > 0 {
 			next["dnsServers"] = servers
@@ -79,7 +78,7 @@ func (c Controller) Reconcile(ctx context.Context, name string) error {
 			"device":         observed["ifname"],
 			"currentAddress": observed["currentAddress"],
 			"peerAddress":    observed["peerAddress"],
-			"dryRun":         fmt.Sprintf("%t", c.DryRun),
+			"dryRun":         "false",
 		}
 		return c.Bus.Publish(ctx, event)
 	}

@@ -65,6 +65,21 @@ spec:
 
 ```yaml
 apiVersion: net.routerd.net/v1alpha1
+kind: Interface
+metadata:
+  name: lan0
+spec:
+  ifname: lan0
+---
+apiVersion: net.routerd.net/v1alpha1
+kind: Bridge
+metadata:
+  name: legacy-bridge
+spec:
+  ifname: br-legacy
+  members: [lan0]
+---
+apiVersion: net.routerd.net/v1alpha1
 kind: VXLANTunnel
 metadata:
   name: vx-bridge1
@@ -76,7 +91,10 @@ spec:
   underlayInterface: wg-cluster
   udpPort: 4789
   mtu: 1370
+  bridge: legacy-bridge
 ```
+
+为 `lan0` 指定要延伸的局域网专用端口或 TAP。请勿将物理底层网络接口加入此网桥。为防止环路，每个站点只使用一个端点转发此局域网的流量。
 
 VXLAN 会增加 50 字节的标头（外侧 Ethernet 14 + 外侧 IPv4 20 + UDP 8 + VXLAN 8），
 因此在 MTU 1420 的 WireGuard 内，内侧 MTU 为 1370。

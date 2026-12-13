@@ -24,7 +24,6 @@ import (
 type BridgeController struct {
 	Router *api.Router
 	Store  Store
-	DryRun bool
 }
 
 func (c BridgeController) Reconcile(ctx context.Context) error {
@@ -43,7 +42,7 @@ func (c BridgeController) Reconcile(ctx context.Context) error {
 	for _, file := range files {
 		path := c.networkdPath(file.Path)
 		desiredFiles[filepath.Clean(path)] = true
-		fileChanged, err := writeFileIfChanged(path, file.Data, 0o644, c.DryRun)
+		fileChanged, err := writeFileIfChanged(path, file.Data, 0o644)
 		if err != nil {
 			return fmt.Errorf("write Bridge networkd artifact %s: %w", path, err)
 		}
@@ -62,7 +61,7 @@ func (c BridgeController) Reconcile(ctx context.Context) error {
 			if desiredFiles[filepath.Clean(path)] {
 				continue
 			}
-			removed, err := removeFileIfExists(path, c.DryRun)
+			removed, err := removeFileIfExists(path)
 			if err != nil {
 				return fmt.Errorf("remove stale Bridge artifact %s: %w", path, err)
 			}
@@ -70,46 +69,44 @@ func (c BridgeController) Reconcile(ctx context.Context) error {
 		}
 	}
 	filesChanged := changed
-	if filesChanged && !c.DryRun {
+	if filesChanged {
 		if err := c.command(ctx, "networkctl", "reload"); err != nil {
 			return fmt.Errorf("reload systemd-networkd Bridge artifacts: %w", err)
 		}
 	}
-	if !c.DryRun {
-		retained, err := apply.ConfiguredVXLANInterfaces(c.Router)
+	retained, err := apply.ConfiguredVXLANInterfaces(c.Router)
+	if err != nil {
+		return err
+	}
+	for _, ifname := range bridgeInterfaceAliases(c.Router) {
+		retained[ifname] = true
+	}
+	links, err := os.ReadDir("/sys/class/net")
+	if err != nil {
+		return fmt.Errorf("list network links: %w", err)
+	}
+	for _, link := range links {
+		if !retained[link.Name()] && c.isKernelBridge(link.Name()) {
+			if err := c.command(ctx, "ip", "link", "delete", "dev", link.Name(), "type", "bridge"); err != nil {
+				return fmt.Errorf("delete Bridge %s: %w", link.Name(), err)
+			}
+			changed = true
+		}
+	}
+	for _, resource := range c.Router.Spec.Resources {
+		if resource.Kind != "Bridge" {
+			continue
+		}
+		runtimeChanged, err := c.reconcileBridge(ctx, resource)
 		if err != nil {
-			return err
+			return fmt.Errorf("reconcile Bridge/%s: %w", resource.Metadata.Name, err)
 		}
-		for _, ifname := range bridgeInterfaceAliases(c.Router) {
-			retained[ifname] = true
-		}
-		links, err := os.ReadDir("/sys/class/net")
-		if err != nil {
-			return fmt.Errorf("list network links: %w", err)
-		}
-		for _, link := range links {
-			if !retained[link.Name()] && c.isKernelBridge(link.Name()) {
-				if err := c.command(ctx, "ip", "link", "delete", "dev", link.Name(), "type", "bridge"); err != nil {
-					return fmt.Errorf("delete Bridge %s: %w", link.Name(), err)
-				}
-				changed = true
-			}
-		}
-		for _, resource := range c.Router.Spec.Resources {
-			if resource.Kind != "Bridge" {
-				continue
-			}
-			runtimeChanged, err := c.reconcileBridge(ctx, resource)
-			if err != nil {
-				return fmt.Errorf("reconcile Bridge/%s: %w", resource.Metadata.Name, err)
-			}
-			changed = changed || runtimeChanged
-		}
-		if filesChanged {
-			for _, ifname := range c.bridgeReconfigureOrder() {
-				if err := c.command(ctx, "networkctl", "reconfigure", ifname); err != nil {
-					return fmt.Errorf("reconfigure Bridge link %s: %w", ifname, err)
-				}
+		changed = changed || runtimeChanged
+	}
+	if filesChanged {
+		for _, ifname := range c.bridgeReconfigureOrder() {
+			if err := c.command(ctx, "networkctl", "reconfigure", ifname); err != nil {
+				return fmt.Errorf("reconfigure Bridge link %s: %w", ifname, err)
 			}
 		}
 	}
@@ -249,11 +246,6 @@ func (c BridgeController) saveStatus(resource api.Resource, changed bool) error 
 		"persistent": true,
 		"backend":    "systemd-networkd",
 		"changed":    changed,
-	}
-	if c.DryRun {
-		status["phase"] = "Planned"
-		status["reason"] = "DryRun"
-		return c.Store.SaveObjectStatus(api.NetAPIVersion, "Bridge", resource.Metadata.Name, status)
 	}
 	ifi, err := c.lookup(ifname)
 	if err != nil {

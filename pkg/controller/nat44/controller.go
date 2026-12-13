@@ -33,7 +33,6 @@ type Controller struct {
 	Router       *api.Router
 	Bus          *bus.Bus
 	Store        Store
-	DryRun       bool
 	NftablesPath string
 	NftCommand   string
 }
@@ -55,7 +54,7 @@ func (c Controller) Reconcile(ctx context.Context) error {
 				"phase":      "Pending",
 				"reason":     reason,
 				"conditions": []map[string]any{{"type": "EgressResolved", "status": "False", "reason": reason}},
-				"dryRun":     c.DryRun,
+				"dryRun":     false,
 			}
 			if err := c.Store.SaveObjectStatus(api.NetAPIVersion, "NAT44Rule", resource.Metadata.Name, status); err != nil {
 				return err
@@ -68,7 +67,7 @@ func (c Controller) Reconcile(ctx context.Context) error {
 				"phase":      "Pending",
 				"reason":     snatReason,
 				"conditions": []map[string]any{{"type": "SNATAddressResolved", "status": "False", "reason": snatReason}},
-				"dryRun":     c.DryRun,
+				"dryRun":     false,
 			}
 			if err := c.Store.SaveObjectStatus(api.NetAPIVersion, "NAT44Rule", resource.Metadata.Name, status); err != nil {
 				return err
@@ -89,9 +88,6 @@ func (c Controller) Reconcile(ctx context.Context) error {
 	}
 	if platform.CurrentOS() == platform.OSFreeBSD {
 		if len(rules) == 0 {
-			if c.DryRun {
-				return nil
-			}
 			return c.clearPF(ctx)
 		}
 		return c.reconcilePF(ctx, rules)
@@ -101,15 +97,9 @@ func (c Controller) Reconcile(ctx context.Context) error {
 		return err
 	}
 	if len(data) == 0 {
-		if !c.DryRun {
-			return c.removeUnusedNATTables(ctx, data)
-		}
-		return nil
+		return c.removeUnusedNATTables(ctx, data)
 	}
 	path := stringutil.FirstNonEmpty(c.NftablesPath, "/run/routerd/nat44.nft")
-	if c.DryRun {
-		return c.saveRuleStatuses(ctx, rules, path, false, false)
-	}
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 		return err
 	}
@@ -214,9 +204,6 @@ func (c Controller) reconcilePF(ctx context.Context, rules []render.NAT44RenderR
 	}
 	defaults, _ := platform.Current()
 	path := filepath.Join(defaults.RuntimeDir, "nat44.pf")
-	if c.DryRun {
-		return c.saveRuleStatuses(ctx, rules, path, false, false)
-	}
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 		return err
 	}
@@ -270,7 +257,7 @@ func (c Controller) saveRuleStatuses(ctx context.Context, rules []render.NAT44Re
 			"destinationCIDRs":        rule.DestinationCIDRs,
 			"excludeDestinationCIDRs": rule.ExcludeDestinationCIDRs,
 			"nftablesPath":            path,
-			"dryRun":                  c.DryRun,
+			"dryRun":                  false,
 			"conditions":              []map[string]any{{"type": "Applied", "status": "True", "reason": "Rendered"}},
 		}
 		if err := c.Store.SaveObjectStatus(api.NetAPIVersion, "NAT44Rule", rule.Name, status); err != nil {
@@ -279,7 +266,7 @@ func (c Controller) saveRuleStatuses(ctx context.Context, rules []render.NAT44Re
 		if (changed || missing) && c.Bus != nil {
 			event := daemonapi.NewEvent(daemonapi.DaemonRef{Name: "routerd", Kind: "routerd", Instance: "controller"}, "routerd.nat44.rule.applied", daemonapi.SeverityInfo)
 			event.Resource = &daemonapi.ResourceRef{APIVersion: api.NetAPIVersion, Kind: "NAT44Rule", Name: rule.Name}
-			event.Attributes = map[string]string{"egressInterface": rule.EgressInterface, "nftablesPath": path, "dryRun": fmt.Sprintf("%t", c.DryRun)}
+			event.Attributes = map[string]string{"egressInterface": rule.EgressInterface, "nftablesPath": path, "dryRun": "false"}
 			if err := c.Bus.Publish(ctx, event); err != nil {
 				return err
 			}

@@ -1095,64 +1095,6 @@
       "tls.keyFile"
     ]
   },
-  "RouterdCluster": {
-    "purpose": [
-      "Coordinates which routerd process may perform mutations through a file lease and OS file locking. It is not VRRP election or peer network discovery.",
-      "ファイルのリースとOSファイルロックで、どのrouterdが変更処理を行うかを調整します。VRRPの選出や対向ネットワークの自動探索ではありません。",
-      "透過檔案租約與OS檔案鎖協調哪個routerd可以變更狀態，不是VRRP選舉或對端網路探索。",
-      "通过文件租约与OS文件锁协调哪个routerd可以变更状态，不是VRRP选举或对端网络发现。"
-    ],
-    "rules": [
-      [
-        "Participants need a leasePath with shared, reliable locking semantics. peers are identities, not endpoints: the lease implementation only uses the nonempty list to enable coordination and does not contact peer addresses or validate membership. Standby controllers perform dry-run mutation paths.",
-        "参加者間で同じleasePathと信頼できるロック動作が必要です。peersは識別子で、接続先ではありません。リース実装は空でない一覧を調整の有効化に使い、対向への通信や参加資格の照合は行いません。待機側の変更controllerはdry-runで動作します。",
-        "參與者需要共享且鎖定語意可靠的leasePath。peers是識別而非端點；租約實作只用非空清單啟用協調，不連線對端或驗證成員資格。待命controller以dry-run變更路徑運作。",
-        "参与者需要共享且锁定语义可靠的leasePath。peers是标识而非端点；租约实现仅用非空列表启用协调，不连接对端或验证成员资格。待机controller以dry-run变更路径运行。"
-      ]
-    ],
-    "fields": {
-      "peers": [
-        "Required list with at least two distinct nonblank entries after compaction. No default; entries are not Kind/name references or network addresses to dial.",
-        "空白・重複を除去した後に2件以上となる一覧が必須です。既定値はなく、Kind/名前の参照や、実際に接続するネットワークアドレスではありません。",
-        "去除空白與重複後至少兩項的必填清單，無預設值；不是Kind/名稱參照或實際連線位址。",
-        "去除空白与重复后至少两项的必填列表，无默认值；不是Kind/名称引用或实际连接地址。"
-      ],
-      "leaseTTL": [
-        "Lease expiry interval, default 30s. Explicit values must be Go durations between 5s and 10m. The lock still controls exclusive mutation; expiry alone is not a network failure detector.",
-        "リースの有効期間。省略時30sで、明示する場合は5s〜10mのGo durationです。排他的な変更はロックが制御し、期限だけでネットワーク障害を検知する仕組みではありません。",
-        "租約期限預設30s，明確值須為5s–10m的Go duration。互斥變更仍由鎖控制，期限本身不是網路故障偵測器。",
-        "租约期限默认30s，显式值须为5s–10m的Go duration。互斥变更仍由锁控制，期限本身不是网络故障检测器。"
-      ],
-      "leasePath": [
-        "Required absolute lease-file path without line breaks. No default; a separate file on each host does not coordinate those hosts.",
-        "改行を含まない絶対パスのリースファイル。必須で既定値はありません。ホストごとに別のファイルを用意してもホスト間の調整にはなりません。",
-        "必填租約檔絕對路徑，不可含換行，無預設值；各主機獨立檔案不會協調主機間狀態。",
-        "必填租约文件绝对路径，不可含换行，无默认值；各主机独立文件不会协调主机间状态。"
-      ],
-      "identity": [
-        "Local lease-holder identity; defaults to os.Hostname() after trimming. It is not derived from Router.metadata.name.",
-        "ローカルのリース保持者の識別子。省略時は空白を除去したos.Hostname()です。Router.metadata.nameからは決めません。",
-        "本機租約持有者識別，省略使用修剪後os.Hostname()，不是Router.metadata.name。",
-        "本机租约持有者标识，省略使用修剪后os.Hostname()，不是Router.metadata.name。"
-      ],
-      "when": [
-        "Activation condition; omitted means no gate. See common reference conditions.",
-        "有効化条件。省略時は条件なし。共通の条件指定を参照してください。",
-        "啟用條件，省略不設限制，請見共用條件參考。",
-        "启用条件，省略不设限制，请见共用条件参考。"
-      ]
-    },
-    "sources": [
-      "pkg/api/specs.go",
-      "pkg/config/validate_system.go",
-      "pkg/controller/chain/chain.go",
-      "pkg/ha/lease.go",
-      "cmd/routerd/cmd_apply.go"
-    ],
-    "requiredFields": [
-      "leasePath"
-    ]
-  },
   "ObservabilityPipeline": {
     "purpose": [
       "Combines an OpenTelemetry environment declaration for managed services with an independent built-in operational-event log consumer.",
@@ -3173,10 +3115,10 @@
         "DHCP 派生正向记录 TTL 秒数；省略或 0 为 60，与区域 TTL 无关。PTR 响应使用区域 TTL。"
       ],
       "dhcpDerived.leaseFile": [
-        "The resolver reads this dnsmasq lease file on zone creation and reload. If omitted, only a RouterdCluster leader serving a zone with nonempty sources and a local DHCP server uses the server’s lease file. There is no continuous file watch.",
-        "ゾーン構築・再読込時に読むdnsmasqリースファイルです。省略時はRouterdClusterのリーダーがsources指定のあるゾーンを提供し、ローカルのDHCPサーバーがある場合に限り、そのサーバーのファイルを読みます。常時監視はしません。",
-        "建立或重新載入區域時讀取的 dnsmasq 租約檔案。省略時，只有 RouterdCluster 領導節點提供的區域設有 sources 且本機有 DHCP 伺服器時，才會讀取該伺服器的租約檔案。不持續監看。",
-        "创建或重新加载区域时读取的 dnsmasq 租约文件。省略时，仅当 RouterdCluster 领导节点提供的区域设有 sources 且本机有 DHCP 服务器时，才会读取该服务器的租约文件。不持续监视。"
+        "Optional dnsmasq lease-file path read when constructing/reloading the zone. Empty disables this file import; it is separate from live-event source enablement and not a continuously watched file.",
+        "ゾーン構築・再読込時に読むdnsmasqリースファイルです。空ならファイル取込なしで、ライブイベントの有効化とは別です。継続監視するファイルではありません。",
+        "建構或重新載入區域時讀取的選用 dnsmasq 租約檔案。空值不匯入，與即時事件啟用分開，並非持續監看檔案。",
+        "构建或重新加载区域时读取的可选 dnsmasq 租约文件。空值不导入，与实时事件启用分开，并非持续监视文件。"
       ]
     },
     "sources": [
@@ -3474,12 +3416,6 @@
         "操作控制器在非 Linux 系统直接返回，不应用配置。此资源应使用 Linux 目标，模式验证通过不代表 FreeBSD 可运行。"
       ],
       [
-        "when is fail-closed: false, unresolved, stale or pre-boot state tears down the device (down then delete), rather than only skipping updates. Freshness defaults to 30s per referenced state, overridden by maxAge. Unknown-accepting predicates are rejected by validation.",
-        "whenは成立を確認できない場合に転送を止めます。偽・未解決・古い状態・起動前の状態では更新を省略するだけでなく、デバイスをdown後に削除します。参照状態の有効期間は既定30秒でmaxAgeで変更できます。unknownを許容する条件は検証で拒否します。",
-        "when 採關閉優先：false、未解析、過期或開機前的狀態會先停用再刪除裝置，不只是略過更新。每個參照狀態預設有效 30 秒，可用 maxAge 覆寫。驗證拒絕接受 unknown 的條件。",
-        "when 采用关闭优先：false、未解析、过期或开机前的状态会先停用再删除设备，不只是跳过更新。每个引用状态默认有效 30 秒，可用 maxAge 覆盖。验证拒绝接受 unknown 的条件。"
-      ],
-      [
         "tcpMSSClamp requires bridge plus explicit mtu >=1280. Rendering also requires that bridge to be an actual Bridge resource, with resolvable member interfaces; global reference validation alone only checks the shared interface index.",
         "tcpMSSClampにはbridgeと明示的なmtu 1280以上が必要です。生成時には実際のBridgeリソースと解決可能なメンバーが必要で、全体の参照検証だけでは共通インターフェース索引の存在しか確認しません。",
         "tcpMSSClamp 需要 bridge 與明確指定的 mtu >=1280。產生規則時還需真正的 Bridge 資源及可解析的成員介面；全域參照驗證僅確認共用介面索引中的存在。",
@@ -3540,12 +3476,6 @@
         "外側IPv4のDF指定で、既定inherit、またはset・unsetです。ip linkのVXLAN dfへ渡します。内側アドレス・経路設定ではありません。",
         "外層 IPv4 DF 策略，預設 inherit，也可用 set/unset，傳入 ip link VXLAN df。不設定內層位址或路由。",
         "外层 IPv4 DF 策略，默认 inherit，也可用 set/unset，传入 ip link VXLAN df。不配置内层地址或路由。"
-      ],
-      "when": [
-        "Optional common state/all/any predicate with additional fail-closed freshness rules above. Omitted means unconditional; conditions that accept unknown cannot enable this tunnel.",
-        "任意の共通state・all・any条件です。前述の厳密な鮮度確認も適用します。省略時は無条件で、unknownを受け入れる条件は使えません。",
-        "選用的共用 state/all/any 條件，另適用上述關閉優先及新鮮度規則。省略表示無條件；接受 unknown 的條件不可啟用此隧道。",
-        "可选的通用 state/all/any 条件，另适用上述关闭优先及新鲜度规则。省略表示无条件；接受 unknown 的条件不可启用此隧道。"
       ],
       "tcpMSSClamp": [
         "Default false. True creates Linux bridge-family IPv4/IPv6 TCP SYN MSS rules between this VXLAN and Bridge member ports. Uses the minimum positive VXLAN/bridge/member MTU, minus 40 for IPv4 or 60 for IPv6; does not clamp arbitrary routed traffic.",

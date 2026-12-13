@@ -74,7 +74,7 @@
 | `spec.dhcpDerived` | *选填* | object | 可选 DHCP 租约派生记录设置，启用区域可由运行时租约事件更新，并非 RFC 2136 DDNS。 |
 | `spec.dhcpDerived.sources` | *选填* | array | 默认空值禁用实时租约事件与保存主机快照导入。任意非空列表会启用，但当前不按字符串筛选来源或验证 DHCP 资源引用；所有收到的租约事件均提供给各启用区域。 |
 | `spec.dhcpDerived.ttl` | *选填* | integer; minimum=0 | DHCP 派生正向记录 TTL 秒数；省略或 0 为 60，与区域 TTL 无关。PTR 响应使用区域 TTL。 |
-| `spec.dhcpDerived.leaseFile` | *选填* | string | 创建或重新加载区域时读取的 dnsmasq 租约文件。省略时，仅当 RouterdCluster 领导节点提供的区域设有 sources 且本机有 DHCP 服务器时，才会读取该服务器的租约文件。不持续监视。 |
+| `spec.dhcpDerived.leaseFile` | *选填* | string | 构建或重新加载区域时读取的可选 dnsmasq 租约文件。空值不导入，与实时事件启用分开，并非持续监视文件。 |
 
 实现: [pkg/api/specs.go](https://github.com/imksoo/routerd/blob/main/pkg/api/specs.go) · [pkg/config/validate_dns.go](https://github.com/imksoo/routerd/blob/main/pkg/config/validate_dns.go) · [pkg/config/diagnostics.go](https://github.com/imksoo/routerd/blob/main/pkg/config/diagnostics.go) · [pkg/controller/dnsresolver/controller.go](https://github.com/imksoo/routerd/blob/main/pkg/controller/dnsresolver/controller.go) · [cmd/routerd-dns-resolver/zone.go](https://github.com/imksoo/routerd/blob/main/cmd/routerd-dns-resolver/zone.go)
 

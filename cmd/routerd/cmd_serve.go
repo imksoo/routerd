@@ -451,7 +451,7 @@ func serveCommand(args []string, stdout, stderr io.Writer) (err error) {
 			}
 			handoffCtx, handoffCancel := context.WithTimeout(context.Background(), handoffDeadline)
 			ranHandoff, handoffFinished, _ := runGracefulStopWhenIdleBounded(applyMu, handoffDeadline, func() error {
-				if !active.Available || active.Standby || *gracefulStopTimeout <= 0 {
+				if !active.Available || *gracefulStopTimeout <= 0 {
 					return nil
 				}
 				return runGracefulStopHandoffExclusive(handoffCtx, mutationGate, func(handoffCtx context.Context) error {

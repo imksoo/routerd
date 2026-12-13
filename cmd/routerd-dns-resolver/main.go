@@ -736,10 +736,10 @@ func (d *daemon) leaseHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unsupported DHCP lease action", http.StatusBadRequest)
 		return
 	}
-	// A lease arriving during a reload must update the replacement table.
-	d.reloadMu.Lock()
-	d.zones.ApplyLease(lease)
-	d.reloadMu.Unlock()
+	d.stateMu.RLock()
+	zones := d.zones
+	d.stateMu.RUnlock()
+	zones.ApplyLease(lease)
 	_ = json.NewEncoder(w).Encode(map[string]any{"accepted": true})
 }
 
@@ -758,10 +758,7 @@ func (d *daemon) reload(ctx context.Context) (reloadSummary, error) {
 	if err != nil {
 		return reloadSummary{}, &reloadError{status: http.StatusBadRequest, err: err}
 	}
-	zones, err := buildZoneTable(config.Zones)
-	if err != nil {
-		return reloadSummary{}, &reloadError{status: http.StatusInternalServerError, err: err}
-	}
+	zones := newZoneTable(config.Zones)
 
 	d.stateMu.RLock()
 	oldZones := d.zones

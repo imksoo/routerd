@@ -28,7 +28,6 @@ type TunnelInterfaceController struct {
 	Router *api.Router
 	Bus    *bus.Bus
 	Store  Store
-	DryRun bool
 	Logger *slog.Logger
 }
 
@@ -100,7 +99,7 @@ func (c TunnelInterfaceController) cleanupStaleResources(ctx context.Context) er
 			desired[resource.Metadata.Name] = struct{}{}
 		}
 	}
-	if !c.DryRun && platform.CurrentOS() == platform.OSLinux {
+	if platform.CurrentOS() == platform.OSLinux {
 		for _, kind := range []string{"ipip", "gre"} {
 			out, err := c.run(ctx, "ip", "-j", "link", "show", "type", kind)
 			if err != nil {
@@ -138,7 +137,7 @@ func (c TunnelInterfaceController) cleanupStaleResources(ctx context.Context) er
 			continue
 		}
 		ifname := firstNonEmpty(statusvalue.Field(item.Status, "ifname"), statusvalue.Field(item.Status, "interface"), item.Name)
-		if ifname != "" && !retained[ifname] && !c.DryRun && platform.CurrentOS() == platform.OSFreeBSD {
+		if ifname != "" && !retained[ifname] && platform.CurrentOS() == platform.OSFreeBSD {
 			observed, err := c.observeTunnel(ctx, ifname)
 			if err != nil {
 				return err
@@ -168,7 +167,7 @@ func (c TunnelInterfaceController) saveUnsupportedStatus(resource api.Resource, 
 		return err
 	}
 	desired := tunnelDesiredFromSpec(*c.Router, resource.Metadata.Name, spec)
-	status := tunnelStatus(desired, c.DryRun, map[string]any{
+	status := tunnelStatus(desired, map[string]any{
 		"phase":  "Unsupported",
 		"reason": "PlatformUnsupported",
 		"os":     string(targetOS),
@@ -185,14 +184,10 @@ func (c TunnelInterfaceController) reconcileInterface(ctx context.Context, resou
 	if err != nil {
 		return c.saveResolveError(resource, tunnelDesiredFromSpec(*c.Router, resource.Metadata.Name, spec), err)
 	}
-	status := tunnelStatus(desired, c.DryRun, map[string]any{"phase": "Pending"})
+	status := tunnelStatus(desired, map[string]any{"phase": "Pending"})
 	if pending {
 		status["reason"] = "EndpointSourcePending"
 		status["pendingSource"] = pendingReason
-		return c.Store.SaveObjectStatus(api.HybridAPIVersion, "TunnelInterface", resource.Metadata.Name, status)
-	}
-	if c.DryRun {
-		status["phase"] = "Planned"
 		return c.Store.SaveObjectStatus(api.HybridAPIVersion, "TunnelInterface", resource.Metadata.Name, status)
 	}
 	var ipipObserved ipiptunnel.Observed
@@ -279,7 +274,7 @@ func (c TunnelInterfaceController) reconcileInterface(ctx context.Context, resou
 			return c.saveApplyError(resource, desired, fmt.Errorf("IPIP tunnel %s differs after reconciliation", desired.Name))
 		}
 	}
-	status = tunnelStatus(desired, c.DryRun, map[string]any{"phase": "Up"})
+	status = tunnelStatus(desired, map[string]any{"phase": "Up"})
 	if platform.CurrentOS() == platform.OSFreeBSD && desired.Address != "" {
 		out, err := c.run(ctx, "ifconfig", desired.Name)
 		if err != nil {
@@ -304,7 +299,7 @@ func (c TunnelInterfaceController) reconcileInterface(ctx context.Context, resou
 		event.Attributes = map[string]string{
 			"interface": desired.Name,
 			"mode":      desired.Mode,
-			"dryRun":    fmt.Sprintf("%t", c.DryRun),
+			"dryRun":    "false",
 		}
 		return c.Bus.Publish(ctx, event)
 	}
@@ -312,7 +307,7 @@ func (c TunnelInterfaceController) reconcileInterface(ctx context.Context, resou
 }
 
 func (c TunnelInterfaceController) saveResolveError(resource api.Resource, desired tunnelDesired, err error) error {
-	status := tunnelStatus(desired, c.DryRun, map[string]any{
+	status := tunnelStatus(desired, map[string]any{
 		"phase":  "Error",
 		"reason": "EndpointResolveFailed",
 		"error":  err.Error(),
@@ -324,7 +319,7 @@ func (c TunnelInterfaceController) saveResolveError(resource api.Resource, desir
 }
 
 func (c TunnelInterfaceController) saveApplyError(resource api.Resource, desired tunnelDesired, applyErr error) error {
-	status := tunnelStatus(desired, c.DryRun, map[string]any{
+	status := tunnelStatus(desired, map[string]any{
 		"phase":  "Error",
 		"reason": "ApplyFailed",
 		"error":  applyErr.Error(),
@@ -425,7 +420,7 @@ func (c TunnelInterfaceController) statusSourceAPIVersion(kind, name string) str
 	switch kind {
 	case "TunnelInterface", "OverlayPeer", "HybridRoute", "CloudProviderProfile":
 		return api.HybridAPIVersion
-	case "RouterdCluster", "ServiceUnit", "NetworkAdoption":
+	case "ServiceUnit", "NetworkAdoption":
 		return api.SystemAPIVersion
 	default:
 		return api.NetAPIVersion
@@ -456,7 +451,7 @@ func statusSourceLabel(source api.StatusValueSourceSpec) string {
 	return strings.TrimSpace(source.Resource) + "." + field
 }
 
-func tunnelStatus(desired tunnelDesired, dryRun bool, extra map[string]any) map[string]any {
+func tunnelStatus(desired tunnelDesired, extra map[string]any) map[string]any {
 	status := map[string]any{
 		"interface": desired.Name,
 		"ifname":    desired.Name,
@@ -465,7 +460,7 @@ func tunnelStatus(desired tunnelDesired, dryRun bool, extra map[string]any) map[
 		"remote":    desired.Remote,
 		"mtu":       desired.MTU,
 		"ttl":       desired.TTL,
-		"dryRun":    dryRun,
+		"dryRun":    false,
 	}
 	if desired.Key != 0 {
 		status["key"] = desired.Key

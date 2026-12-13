@@ -136,7 +136,6 @@ func resourceProvidesTable() map[string][]ProvidedFieldSpec {
 		"PPPoESession":                    withCommon(s("interface", "Logical interface"), s("device", "PPP device"), s("currentAddress", "Current IPv4 address"), s("peerAddress", "PPP peer address"), s("gateway", "PPP gateway"), ss("dnsServers", "DNS servers"), t("connectedAt", "Connection time"), b("dryRun", "Dry-run status")),
 		"Package":                         withCommon(ss("packages", "Package names"), b("dryRun", "Dry-run status")),
 		"PortForward":                     withCommon(s("listenAddress", "Resolved listen address"), o("target", "Resolved target"), b("dryRun", "Dry-run status")),
-		"RouterdCluster":                  withCommon(s("leader", "Current leader"), t("leaseExpiresAt", "Lease expiry time")),
 		"SelfAddressPolicy":               withCommon(s("address", "Selected address"), s("source", "Selected source")),
 		"SAMNodeSet":                      withCommon(i("nodeCount", "SAM fabric node count")),
 		"SAMEnrollmentPolicy":             withCommon(i("acceptedClaims", "Enrollment claims that can be materialized"), i("skippedClaims", "Enrollment claims skipped by policy, expiry, revocation, or authorization"), ss("leafIDs", "Accepted leaf identities")),

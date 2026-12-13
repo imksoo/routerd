@@ -29,7 +29,6 @@ var errUnsupportedConntrackProtocol = errors.New("unsupported conntrack protocol
 type NAT44SessionSyncController struct {
 	Router  *api.Router
 	Store   Store
-	DryRun  bool
 	workers nat44SessionSyncWorkers
 }
 
@@ -85,7 +84,7 @@ func (c *NAT44SessionSyncController) Reconcile(ctx context.Context) error {
 		active[key] = true
 		if err != nil {
 			c.workers.stop(key)
-			if saveErr := c.save(resource.APIVersion, resource.Kind, resource.Metadata.Name, map[string]any{"phase": "Error", "reason": "InvalidSpec", "error": err.Error(), "dryRun": c.DryRun}); saveErr != nil {
+			if saveErr := c.save(resource.APIVersion, resource.Kind, resource.Metadata.Name, map[string]any{"phase": "Error", "reason": "InvalidSpec", "error": err.Error(), "dryRun": false}); saveErr != nil {
 				return saveErr
 			}
 			continue
@@ -99,7 +98,7 @@ func (c *NAT44SessionSyncController) Reconcile(ctx context.Context) error {
 		}
 		if pending != "" {
 			c.workers.stop(key)
-			if err := c.save(job.APIVersion, job.Kind, job.Name, map[string]any{"phase": "Pending", "reason": "SNATAddressPending", "pending": pending, "dryRun": c.DryRun}); err != nil {
+			if err := c.save(job.APIVersion, job.Kind, job.Name, map[string]any{"phase": "Pending", "reason": "SNATAddressPending", "pending": pending, "dryRun": false}); err != nil {
 				return err
 			}
 			continue
@@ -227,21 +226,9 @@ func nat44SessionSyncNATRuleName(ref string) string {
 }
 
 func (c NAT44SessionSyncController) reconcileEventStreamJob(ctx context.Context, job nat44SessionSyncJob) error {
-	if c.DryRun {
-		return c.save(job.APIVersion, job.Kind, job.Name, map[string]any{
-			"phase":            "Rendered",
-			"reason":           "DryRun",
-			"mode":             "event-stream",
-			"snatAddresses":    job.SNATAddresses,
-			"snatAddressCount": len(job.SNATAddresses),
-			"targetCount":      len(job.Targets),
-			"targets":          nat44SessionSyncTargetStatuses(job.Targets),
-			"dryRun":           true,
-		})
-	}
 	if len(job.SNATAddresses) == 0 {
 		c.workers.stop(nat44SessionSyncWorkerKey(job.APIVersion, job.Kind, job.Name))
-		return c.save(job.APIVersion, job.Kind, job.Name, map[string]any{"phase": "Pending", "reason": "NoSNATAddresses", "mode": "event-stream", "dryRun": c.DryRun})
+		return c.save(job.APIVersion, job.Kind, job.Name, map[string]any{"phase": "Pending", "reason": "NoSNATAddresses", "mode": "event-stream", "dryRun": false})
 	}
 	c.workers.ensure(ctx, c, job)
 	return nil
@@ -565,7 +552,7 @@ func newNAT44SessionSyncWorker(ctx context.Context, controller NAT44SessionSyncC
 			"snatAddressCount": len(job.SNATAddresses),
 			"targetCount":      len(job.Targets),
 			"targets":          nat44SessionSyncTargetStatuses(job.Targets),
-			"dryRun":           controller.DryRun,
+			"dryRun":           false,
 		},
 	}
 }
@@ -724,7 +711,7 @@ func (w *nat44SessionSyncWorker) resync() error {
 		"syncedAt":         now.Format(time.RFC3339Nano),
 		"lastResyncAt":     now.Format(time.RFC3339Nano),
 		"queuedEventCount": 0,
-		"dryRun":           w.controller.DryRun,
+		"dryRun":           false,
 		"phase":            phase,
 		"scriptBytes":      len(nat44SessionSyncRestoreScript(entries, nil)),
 	}

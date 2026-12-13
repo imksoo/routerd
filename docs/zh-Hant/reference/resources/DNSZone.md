@@ -74,7 +74,7 @@
 | `spec.dhcpDerived` | *選填* | object | 選用 DHCP 租約衍生記錄設定，啟用區域可由執行時租約事件更新，並非 RFC 2136 DDNS。 |
 | `spec.dhcpDerived.sources` | *選填* | array | 預設空值停用即時租約事件與保存主機快照匯入。任意非空清單會啟用，但目前不依字串篩選來源或驗證 DHCP 資源參照；所有收到的租約事件皆提供給各啟用區域。 |
 | `spec.dhcpDerived.ttl` | *選填* | integer; minimum=0 | DHCP 衍生正向記錄 TTL 秒數；省略或 0 為 60，與區域 TTL 無關。PTR 回應使用區域 TTL。 |
-| `spec.dhcpDerived.leaseFile` | *選填* | string | 建立或重新載入區域時讀取的 dnsmasq 租約檔案。省略時，只有 RouterdCluster 領導節點提供的區域設有 sources 且本機有 DHCP 伺服器時，才會讀取該伺服器的租約檔案。不持續監看。 |
+| `spec.dhcpDerived.leaseFile` | *選填* | string | 建構或重新載入區域時讀取的選用 dnsmasq 租約檔案。空值不匯入，與即時事件啟用分開，並非持續監看檔案。 |
 
 實作: [pkg/api/specs.go](https://github.com/imksoo/routerd/blob/main/pkg/api/specs.go) · [pkg/config/validate_dns.go](https://github.com/imksoo/routerd/blob/main/pkg/config/validate_dns.go) · [pkg/config/diagnostics.go](https://github.com/imksoo/routerd/blob/main/pkg/config/diagnostics.go) · [pkg/controller/dnsresolver/controller.go](https://github.com/imksoo/routerd/blob/main/pkg/controller/dnsresolver/controller.go) · [cmd/routerd-dns-resolver/zone.go](https://github.com/imksoo/routerd/blob/main/cmd/routerd-dns-resolver/zone.go)
 

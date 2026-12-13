@@ -15,7 +15,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -35,31 +34,22 @@ type Store interface {
 }
 
 type Controller struct {
-	Router *api.Router
-	Bus    *bus.Bus
-	Store  Store
-	DryRun bool
-
+	Router        *api.Router
+	Bus           *bus.Bus
+	Store         Store
 	RuntimeDir    string
 	StateDir      string
 	DHCPHostsPath string
-	DHCPLeaseFile string
-	ClusterLeader bool
-	// A generation owns one serial DNS controller. Each resolver can become ready independently.
-	leasesSynced map[string]bool
 }
 
-func (c *Controller) HandleEvent(ctx context.Context, event daemonapi.DaemonEvent) error {
+func (c Controller) HandleEvent(ctx context.Context, event daemonapi.DaemonEvent) error {
 	if action, ok := daemonapi.DHCPLeaseActionFromEventType(event.Type); ok {
-		if c.DryRun {
-			return nil
-		}
 		return c.forwardLeaseEvent(ctx, action, event)
 	}
 	return c.Reconcile(ctx)
 }
 
-func (c *Controller) Reconcile(ctx context.Context) error {
+func (c Controller) Reconcile(ctx context.Context) error {
 	if c.Router == nil || c.Store == nil {
 		return nil
 	}
@@ -97,22 +87,20 @@ func (c *Controller) Reconcile(ctx context.Context) error {
 			message = "WaitingForDependencies"
 		}
 		changed := false
-		pendingReload := c.DryRun && c.reloadPending(resource.Metadata.Name)
-		if !c.DryRun {
-			changed, err = c.ensureRunning(ctx, resource.Metadata.Name, config)
-			if err != nil {
-				var reloadErr resolverReloadError
-				if errors.As(err, &reloadErr) {
-					pendingReload = true
-					phase = "Degraded"
-					message = err.Error()
-				} else {
-					phase = "Pending"
-					if err := c.saveStatus(resource.Metadata.Name, spec, phase, err.Error(), waiting, c.reloadPending(resource.Metadata.Name)); err != nil {
-						return err
-					}
+		pendingReload := false
+		changed, err = c.ensureRunning(ctx, resource.Metadata.Name, config)
+		if err != nil {
+			var reloadErr resolverReloadError
+			if errors.As(err, &reloadErr) {
+				pendingReload = true
+				phase = "Degraded"
+				message = err.Error()
+			} else {
+				phase = "Pending"
+				if err := c.saveStatus(resource.Metadata.Name, spec, phase, err.Error(), waiting, c.reloadPending(resource.Metadata.Name)); err != nil {
 					return err
 				}
+				return err
 			}
 		}
 		if err := c.saveStatus(resource.Metadata.Name, spec, phase, message, waiting, pendingReload); err != nil {
@@ -162,13 +150,6 @@ func (c Controller) runtimeConfig(name string, spec api.DNSResolverSpec) (dnsres
 		runtimeZone := dnsresolver.RuntimeZone{Name: resource.Metadata.Name, Spec: zoneSpec}
 		if len(zoneSpec.DHCPDerived.Sources) > 0 {
 			runtimeZone.DHCPHostRecords = append([]dnsresolver.RuntimeDHCPHostRecord(nil), dhcpHostRecords...)
-		}
-		if c.ClusterLeader && servedZones[resource.Metadata.Name] {
-			dhcp := &runtimeZone.Spec.DHCPDerived
-			if dhcp.LeaseFile == "" && len(dhcp.Sources) > 0 {
-				dhcp.LeaseFile = c.DHCPLeaseFile
-			}
-			runtimeZone.AuthoritativeLeases = dhcp.LeaseFile != ""
 		}
 		config.Zones = append(config.Zones, runtimeZone)
 	}
@@ -548,7 +529,7 @@ func (c Controller) expandZoneSpec(spec api.DNSZoneSpec) (api.DNSZoneSpec, []map
 	return spec, pending, nil
 }
 
-func (c *Controller) ensureRunning(ctx context.Context, name string, config dnsresolver.RuntimeConfig) (bool, error) {
+func (c Controller) ensureRunning(ctx context.Context, name string, config dnsresolver.RuntimeConfig) (bool, error) {
 	runtimeDir, stateDir := c.dirs()
 	configPath := filepath.Join(stateDir, "dns-resolver", name, "config.json")
 	if err := os.MkdirAll(filepath.Dir(configPath), 0755); err != nil {
@@ -566,20 +547,11 @@ func (c *Controller) ensureRunning(ctx context.Context, name string, config dnsr
 		}
 		changed = true
 	}
-	syncLeases := c.ClusterLeader && !c.leasesSynced[name] && slices.ContainsFunc(config.Zones, func(zone dnsresolver.RuntimeZone) bool {
-		return zone.AuthoritativeLeases
-	})
-	if !changed && !syncLeases && !c.reloadPending(name) {
+	if !changed && !c.reloadPending(name) {
 		return false, nil
 	}
 	if err := c.reloadResolver(ctx, filepath.Join(runtimeDir, "dns-resolver", name+".sock")); err != nil {
 		return false, err
-	}
-	if syncLeases {
-		if c.leasesSynced == nil {
-			c.leasesSynced = make(map[string]bool)
-		}
-		c.leasesSynced[name] = true
 	}
 	return true, nil
 }

@@ -8,7 +8,6 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
-	"time"
 
 	"github.com/imksoo/routerd/pkg/api"
 	"github.com/imksoo/routerd/pkg/platform"
@@ -74,34 +73,6 @@ func validateSystemResource(res api.Resource, targetOS platform.OS) (bool, error
 			if err := validateObservabilitySink(res.ID(), i, sink); err != nil {
 				return true, err
 			}
-		}
-	case "RouterdCluster":
-		if res.APIVersion != api.SystemAPIVersion {
-			return true, fmt.Errorf("%s must use apiVersion %s", res.ID(), api.SystemAPIVersion)
-		}
-		spec, err := res.RouterdClusterSpec()
-		if err != nil {
-			return true, err
-		}
-		if len(compactStrings(spec.Peers)) < 2 {
-			return true, fmt.Errorf("%s spec.peers must contain at least 2 peers", res.ID())
-		}
-		ttl := 30 * time.Second
-		if strings.TrimSpace(spec.LeaseTTL) != "" {
-			var err error
-			ttl, err = time.ParseDuration(spec.LeaseTTL)
-			if err != nil {
-				return true, fmt.Errorf("%s spec.leaseTTL is invalid: %w", res.ID(), err)
-			}
-		}
-		if ttl < 5*time.Second || ttl > 10*time.Minute {
-			return true, fmt.Errorf("%s spec.leaseTTL must be between 5s and 10m", res.ID())
-		}
-		if strings.TrimSpace(spec.LeasePath) == "" {
-			return true, fmt.Errorf("%s spec.leasePath is required", res.ID())
-		}
-		if strings.ContainsAny(spec.LeasePath, "\n\r") || !strings.HasPrefix(strings.TrimSpace(spec.LeasePath), "/") {
-			return true, fmt.Errorf("%s spec.leasePath must be an absolute path", res.ID())
 		}
 	case "Sysctl":
 		if res.APIVersion != api.SystemAPIVersion {

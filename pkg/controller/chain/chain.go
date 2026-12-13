@@ -52,7 +52,6 @@ import (
 	"github.com/imksoo/routerd/pkg/dynamicconfig"
 	"github.com/imksoo/routerd/pkg/egressroute"
 	"github.com/imksoo/routerd/pkg/eventrule"
-	"github.com/imksoo/routerd/pkg/ha"
 	"github.com/imksoo/routerd/pkg/healthcheck"
 	"github.com/imksoo/routerd/pkg/lifecycle"
 	"github.com/imksoo/routerd/pkg/logstore"
@@ -736,8 +735,8 @@ func ipv4RouteControllerStatusSubscriptions(router *api.Router) []bus.Subscripti
 	return withDynamicConfigPartSubscriptions(withMobilityPlanSubscriptions(statusSubscriptionsWithWhen(router, []string{"ClusterNetworkRoute"}, "DSLiteTunnel", "TunnelInterface", "EgressRoutePolicy", "VirtualAddress", "DHCPv4Client", "SAMTransportProfile")))
 }
 
-func pathMTUStatusSubscriptions(router *api.Router) []bus.Subscription {
-	return withDynamicConfigPartSubscriptions(withMobilityPlanSubscriptions(statusSubscriptionsWithWhen(router, []string{"VXLANTunnel"}, "DSLiteTunnel", "PPPoESession", "WireGuardInterface", "TunnelInterface", "Interface", "Bridge", "VXLANTunnel", "FirewallZone", "DHCPv6Server", "IPv6RouterAdvertisement")))
+func pathMTUStatusSubscriptions() []bus.Subscription {
+	return withDynamicConfigPartSubscriptions(withMobilityPlanSubscriptions(statusSubscriptions("DSLiteTunnel", "PPPoESession", "WireGuardInterface", "TunnelInterface", "Interface", "Bridge", "VXLANTunnel", "FirewallZone", "DHCPv6Server", "IPv6RouterAdvertisement")))
 }
 
 func hybridRouteStatusSubscriptions() []bus.Subscription {
@@ -836,7 +835,6 @@ type Runner struct {
 	Bus         *bus.Bus
 	Store       *routerstate.SQLiteStore
 	Opts        Options
-	HADecision  *ha.Decision
 	CancelServe context.CancelFunc
 
 	arpObserverMu          sync.Mutex
@@ -1166,7 +1164,6 @@ type controllerGeneration struct {
 	router      *api.Router
 	ctx         context.Context
 	cancel      context.CancelFunc
-	decision    ha.Decision
 	controllers []framework.Controller
 }
 
@@ -1182,20 +1179,9 @@ func (r *Runner) prepareControllerGeneration(ctx, requestCtx context.Context, lo
 	}
 	defer stopRequestCancel()
 	router := r.currentRouter()
-	decision, _, err := AcquireClusterLease(generationCtx, router, store)
-	if err != nil {
-		cancel()
-		return nil, err
-	}
-	if decision.Lease != nil {
-		go decision.Lease.Heartbeat(generationCtx, func(err error) {
-			logger.Error("routerd cluster lease heartbeat failed; fencing generation", "error", err)
-			cancel()
-		})
-	}
-	controllers := r.frameworkControllers(generationCtx, logger, store, true, decision)
+	controllers := r.frameworkControllers(generationCtx, logger, store, true)
 	bootstrap := framework.Runner{Bus: r.Bus, MutationGate: gate, Logger: logger, Interval: 30 * time.Second, Observer: r.Opts.ControllerObserver}
-	err = bootstrap.Bootstrap(generationCtx, controllers...)
+	err := bootstrap.Bootstrap(generationCtx, controllers...)
 	if !stopRequestCancel() {
 		<-requestCanceled
 	}
@@ -1204,13 +1190,12 @@ func (r *Runner) prepareControllerGeneration(ctx, requestCtx context.Context, lo
 	}
 	if err != nil {
 		cancel()
-		return nil, errors.Join(err, decision.Lease.Close())
+		return nil, err
 	}
 	return &controllerGeneration{
 		router:      router,
 		ctx:         generationCtx,
 		cancel:      cancel,
-		decision:    decision,
 		controllers: controllers,
 	}, nil
 }
@@ -1222,7 +1207,9 @@ func (r *Runner) runControllerGenerations(ctx context.Context, logger *slog.Logg
 	var pending *generationReload
 	var reloadErr error
 	defer func() {
-		closeControllerGeneration(generation)
+		if generation != nil {
+			generation.cancel()
+		}
 		r.clearRuntimeGeneration(true)
 		r.fenceRuntime(err != nil && ctx.Err() == nil)
 		r.markRuntimeReady()
@@ -1231,40 +1218,10 @@ func (r *Runner) runControllerGenerations(ctx context.Context, logger *slog.Logg
 		}
 	}()
 	for ctx.Err() == nil {
-		if generation == nil {
-			select {
-			case request := <-reloads:
-				pending = &request
-				generation, reloadErr = r.prepareRuntimeReload(ctx, logger, store, request)
-				if generation == nil {
-					return runtimeStoppedError(reloadErr)
-				}
-			default:
-				generation, err = r.prepareControllerGeneration(ctx, nil, logger, store.withDeclaredRouter(r.currentRouter()), r.Opts.MutationGate)
-				if err != nil {
-					return err
-				}
-			}
-		}
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
 		if r.RuntimeMutationError() != nil {
 			return ErrRuntimeMutationStopped
 		}
-		if generation.ctx.Err() != nil {
-			closeControllerGeneration(generation)
-			generation = nil
-			r.clearRuntimeGeneration(false)
-			if pending != nil {
-				return context.Canceled
-			}
-			continue
-		}
-		if generation.decision.Standby() {
-			retry := time.AfterFunc(generation.decision.RetryAfter, generation.cancel)
-			context.AfterFunc(generation.ctx, func() { retry.Stop() })
-		} else if err := r.startClientDaemonSources(generation.ctx, logger, generation.router); err != nil {
+		if err := r.startClientDaemonSources(generation.ctx, logger, generation.router); err != nil {
 			return err
 		}
 		loop := framework.Runner{Bus: r.Bus, MutationGate: r.Opts.MutationGate, Logger: logger, Interval: 30 * time.Second, Observer: r.Opts.ControllerObserver}
@@ -1275,8 +1232,6 @@ func (r *Runner) runControllerGenerations(ctx context.Context, logger *slog.Logg
 		if !r.publishRuntimeGeneration(generation) {
 			generation.cancel()
 			<-loopDone
-			closeControllerGeneration(generation)
-			generation = nil
 			return runtimeStoppedError(ctx.Err())
 		}
 		r.markRuntimeReady()
@@ -1290,15 +1245,7 @@ func (r *Runner) runControllerGenerations(ctx context.Context, logger *slog.Logg
 			r.clearRuntimeGeneration(false)
 			generation.cancel()
 			<-loopDone
-			closeControllerGeneration(generation)
-			generation = nil
 			return ctx.Err()
-		case <-generation.ctx.Done():
-			r.clearRuntimeGeneration(false)
-			<-loopDone
-			closeControllerGeneration(generation)
-			generation = nil
-			r.clearRuntimeGeneration(false)
 		case request := <-reloads:
 			if request.ctx != nil && request.ctx.Err() != nil {
 				r.acknowledgeRuntimeReload(request, request.ctx.Err())
@@ -1308,8 +1255,6 @@ func (r *Runner) runControllerGenerations(ctx context.Context, logger *slog.Logg
 			r.clearRuntimeGeneration(false)
 			generation.cancel()
 			<-loopDone
-			closeControllerGeneration(generation)
-			r.clearRuntimeGeneration(false)
 			generation, reloadErr = r.prepareRuntimeReload(ctx, logger, store, request)
 			if generation == nil {
 				return runtimeStoppedError(reloadErr)
@@ -1343,17 +1288,7 @@ func (r *Runner) prepareRuntimeReload(ctx context.Context, logger *slog.Logger, 
 	return rollback, err
 }
 
-func closeControllerGeneration(generation *controllerGeneration) {
-	if generation == nil {
-		return
-	}
-	generation.cancel()
-	if err := generation.decision.Lease.Close(); err != nil {
-		slog.Error("close routerd cluster lease", "error", err)
-	}
-}
-
-func (r *Runner) ReconcileOnce(ctx context.Context) (err error) {
+func (r *Runner) ReconcileOnce(ctx context.Context) error {
 	if r.currentRouter() == nil || r.Bus == nil || r.Store == nil {
 		return fmt.Errorf("router, bus, and store are required")
 	}
@@ -1361,65 +1296,46 @@ func (r *Runner) ReconcileOnce(ctx context.Context) (err error) {
 	defer cancel()
 	logger := slog.Default()
 	store := (eventedStore{SQLiteStore: r.Store, Bus: r.Bus}).withDeclaredRouter(r.currentRouter())
-	decision := r.HADecision
-	if decision == nil {
-		// serve --once owns its lease. apply has already acquired one before
-		// entering the chain and holds it through the final config commit.
-		acquired, _, acquireErr := AcquireClusterLease(ctx, r.currentRouter(), store)
-		if acquireErr != nil {
-			return acquireErr
-		}
-		defer func() {
-			if closeErr := acquired.Lease.Close(); closeErr != nil {
-				err = errors.Join(err, closeErr)
-			}
-		}()
-		decision = &acquired
-	}
-	controllers := r.frameworkControllers(ctx, logger, store, false, *decision)
+	controllers := r.frameworkControllers(ctx, logger, store, false)
 	loop := framework.Runner{MutationGate: r.Opts.MutationGate, Logger: logger, Interval: 30 * time.Second, Observer: r.Opts.ControllerObserver}
 	return loop.RunOnce(ctx, controllers...)
 }
 
-func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, store eventedStore, continuous bool, haDecision ha.Decision) []framework.Controller {
+func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, store eventedStore, continuous bool) []framework.Controller {
 	opts := r.Opts
 	router := r.currentRouter()
-	// A reload or lease retry builds a fresh set of controllers. Never carry
-	// standby into the next generation through Runner.Opts.
-	standby := haDecision.Standby()
-	if standby {
-		logger.Info("routerd cluster standby", "holder", haDecision.Holder, "leasePath", haDecision.LeasePath)
-	}
-	packages := PackageController{Router: router, Bus: r.Bus, Store: store, DryRun: standby}
-	sysctl := SysctlController{Router: router, Bus: r.Bus, Store: store, DryRun: standby}
-	hostname := HostnameController{Router: router, Store: store, DryRun: standby}
-	kernelModules := KernelModuleController{Router: router, Bus: r.Bus, Store: store, DryRun: standby}
-	adoption := NetworkAdoptionController{Router: router, Bus: r.Bus, Store: store, DryRun: standby}
-	bridge := BridgeController{Router: router, Store: store, DryRun: standby}
-	vxlanTunnel := VXLANTunnelController{Router: router, DeclaredRouter: router, Store: store, DryRun: standby, StartedAt: r.startedAt(), Mu: &sync.Mutex{}}
-	serviceUnits := SystemdUnitController{Router: router, DeclaredRouter: router, Bus: r.Bus, Store: store, DryRun: standby, BGPSocketPath: opts.BGPSocketPath, BGPControlSocketPath: opts.BGPControlSocketPath, BGPStatePath: opts.BGPStatePath}
-	ntpClient := NTPClientController{Router: router, DeclaredRouter: router, Bus: r.Bus, Store: store, DryRun: standby}
-	ntpServer := NTPServerController{Router: router, DeclaredRouter: router, Bus: r.Bus, Store: store, DryRun: standby}
+	sshHostKey := SSHHostKeyController{Router: router}
+	logRetention := LogRetentionController{StatePath: r.Store.DatabasePath(), Router: router, Bus: r.Bus, Store: store}
+	packages := PackageController{Router: router, Bus: r.Bus, Store: store}
+	sysctl := SysctlController{Router: router, Bus: r.Bus, Store: store}
+	hostname := HostnameController{Router: router, Store: store}
+	kernelModules := KernelModuleController{Router: router, Bus: r.Bus, Store: store}
+	adoption := NetworkAdoptionController{Router: router, Bus: r.Bus, Store: store}
+	bridge := BridgeController{Router: router, Store: store}
+	vxlanTunnel := VXLANTunnelController{Router: router, DeclaredRouter: router, Store: store}
+	serviceUnits := SystemdUnitController{Router: router, DeclaredRouter: router, Bus: r.Bus, Store: store, BGPSocketPath: opts.BGPSocketPath, BGPControlSocketPath: opts.BGPControlSocketPath, BGPStatePath: opts.BGPStatePath}
+	ntpClient := NTPClientController{Router: router, DeclaredRouter: router, Bus: r.Bus, Store: store}
+	ntpServer := NTPServerController{Router: router, DeclaredRouter: router, Bus: r.Bus, Store: store}
 	info := DHCPv6InformationController{Router: router, Bus: r.Bus, Store: store, DaemonSockets: opts.DaemonSockets}
-	link := LinkController{Router: router, DeclaredRouter: router, Store: store, DryRun: standby}
-	tunnel := TunnelInterfaceController{Router: router, Bus: r.Bus, Store: store, DryRun: standby, Logger: logger}
-	wireGuard := WireGuardController{Router: router, Bus: r.Bus, Store: store, DryRun: standby}
-	ipv4Static := IPv4StaticAddressController{Router: router, WhenRouter: router, Bus: r.Bus, Store: store, DryRun: standby, Logger: logger}
+	link := LinkController{Router: router, DeclaredRouter: router, Store: store}
+	tunnel := TunnelInterfaceController{Router: router, Bus: r.Bus, Store: store, Logger: logger}
+	wireGuard := WireGuardController{Router: router, Bus: r.Bus, Store: store}
+	ipv4Static := IPv4StaticAddressController{Router: router, WhenRouter: router, Bus: r.Bus, Store: store, Logger: logger}
 	// Static cleanup reads DHCP lease status, which is saved after kernel changes.
 	var ipv4AddressMu sync.Mutex
-	lan := LANAddressController{Router: router, DeclaredRouter: router, Bus: r.Bus, Store: store, DryRun: standby, Logger: logger}
-	dslite := DSLiteTunnelController{Router: router, DeclaredRouter: router, Bus: r.Bus, Store: store, DryRun: standby, ResolverPort: opts.DnsmasqPort}
-	route := IPv4RouteController{Router: router, Bus: r.Bus, Store: store, DryRun: standby}
+	lan := LANAddressController{Router: router, DeclaredRouter: router, Bus: r.Bus, Store: store, Logger: logger}
+	dslite := DSLiteTunnelController{Router: router, DeclaredRouter: router, Bus: r.Bus, Store: store, ResolverPort: opts.DnsmasqPort}
+	route := IPv4RouteController{Router: router, Bus: r.Bus, Store: store}
 	hybridRoute := HybridRouteController{Router: router, EffectiveRouter: router, Store: store}
-	policyRoute := IPv4PolicyRouteController{Router: router, DeclaredRouter: router, Bus: r.Bus, Store: store, DryRun: standby, ForceApply: !continuous, NftCommand: opts.NftCommand, Logger: logger}
-	pathMTU := PathMTUController{Router: router, OS: platform.CurrentOS(), Bus: r.Bus, Store: store, DryRun: standby, NftCommand: opts.NftCommand, Path: opts.PathMTUPath, ForceFragmentPath: opts.ForceFragmentPath}
-	dhcpv6 := DHCPv6ServerController{Router: router, Bus: r.Bus, Store: store, DryRun: standby, Command: opts.DnsmasqCommand, ConfigPath: opts.DnsmasqConfig, PIDFile: opts.DnsmasqPID}
-	dhcp4Client := dhcpv4client.Controller{Router: router, Bus: r.Bus, Store: store, DaemonSockets: opts.DaemonSockets, DryRun: standby, Logger: logger}
-	pppoeSession := pppoesession.Controller{Bus: r.Bus, Store: store, DaemonSockets: opts.DaemonSockets, DryRun: standby}
+	policyRoute := IPv4PolicyRouteController{Router: router, DeclaredRouter: router, Bus: r.Bus, Store: store, ForceApply: !continuous, NftCommand: opts.NftCommand, Logger: logger}
+	pathMTU := PathMTUController{Router: router, OS: platform.CurrentOS(), Bus: r.Bus, Store: store, NftCommand: opts.NftCommand, Path: opts.PathMTUPath, ForceFragmentPath: opts.ForceFragmentPath}
+	dhcpv6 := DHCPv6ServerController{Router: router, Bus: r.Bus, Store: store, Command: opts.DnsmasqCommand, ConfigPath: opts.DnsmasqConfig, PIDFile: opts.DnsmasqPID}
+	dhcp4Client := dhcpv4client.Controller{Router: router, Bus: r.Bus, Store: store, DaemonSockets: opts.DaemonSockets, Logger: logger}
+	pppoeSession := pppoesession.Controller{Bus: r.Bus, Store: store, DaemonSockets: opts.DaemonSockets}
 	defaults, features := platform.Current()
-	dnsResolver := dnsresolvercontroller.Controller{Bus: r.Bus, Store: store, DryRun: standby, ClusterLeader: haDecision.Enabled && haDecision.Leader, RuntimeDir: defaults.RuntimeDir, StateDir: defaults.StateDir, DHCPHostsPath: dnsmasqHostsFile(opts.DnsmasqConfig)}
-	eventFederation := eventfederationcontroller.Controller{Router: router, Bus: r.Bus, Store: store, DryRun: standby, RuntimeDir: defaults.RuntimeDir, StateDir: defaults.StateDir}
-	leaseSync := FileSyncController{Router: router, Store: store, DryRun: standby, Logger: logger}
+	dnsResolver := dnsresolvercontroller.Controller{Router: router, Bus: r.Bus, Store: store, RuntimeDir: defaults.RuntimeDir, StateDir: defaults.StateDir, DHCPHostsPath: dnsmasqHostsFile(opts.DnsmasqConfig)}
+	eventFederation := eventfederationcontroller.Controller{Router: router, Bus: r.Bus, Store: store, RuntimeDir: defaults.RuntimeDir, StateDir: defaults.StateDir}
+	leaseSync := FileSyncController{Router: router, Store: store, Logger: logger}
 	bgpDaemon := bgpcontroller.DefaultDaemonSpec()
 	if strings.TrimSpace(opts.BGPSocketPath) != "" {
 		bgpDaemon.SocketPath = strings.TrimSpace(opts.BGPSocketPath)
@@ -1434,7 +1350,6 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 		Router: router,
 		Bus:    r.Bus,
 		Store:  store,
-		DryRun: standby,
 	}
 
 	mobilityData := mobilityStore{eventedStore: store}
@@ -1443,13 +1358,13 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 	rules := eventrule.Controller{Router: router, Bus: r.Bus, Store: store, Events: r.Store, Logger: logger, MutationGate: opts.MutationGate}
 	derivedEvents := derived.Controller{Router: router, Bus: r.Bus, Store: store, Logger: logger}
 	observabilityPipeline := observabilitypipeline.Controller{Router: router, Bus: r.Bus, Store: store, Events: r.Store}
-	nat := nat44.Controller{Router: router, Bus: r.Bus, Store: store, DryRun: standby, NftablesPath: opts.NftablesPath, NftCommand: opts.NftCommand}
-	ingressService := ingressservicecontroller.Controller{Router: router, Store: store, DryRun: standby, Resolver: ingressServiceDNSResolver(router, store)}
-	bfd := bfdcontroller.Controller{Router: router, Store: store, DryRun: standby, RuntimeDir: defaults.RuntimeDir}
-	bgp := bgpcontroller.Controller{Router: router, Bus: r.Bus, Store: store, DryRun: standby, Logger: logger, Daemon: bgpDaemon, MutationGate: opts.MutationGate}
-	vrrp := vrrpcontroller.Controller{Router: router, Store: store, DryRun: standby, Logger: logger}
-	ipAddressSet := IPAddressSetController{Router: router, Store: store, DryRun: standby, NftCommand: opts.NftCommand, RuntimeDir: defaults.RuntimeDir}
-	firewall := firewallcontroller.Controller{Router: router, Bus: r.Bus, Store: store, DryRun: standby, ForceApply: !continuous, NftablesPath: stringutil.FirstNonEmpty(opts.FirewallPath, "/run/routerd/firewall.nft"), NftCommand: opts.NftCommand}
+	nat := nat44.Controller{Router: router, Bus: r.Bus, Store: store, NftablesPath: opts.NftablesPath, NftCommand: opts.NftCommand}
+	ingressService := ingressservicecontroller.Controller{Router: router, Store: store, Resolver: ingressServiceDNSResolver(router, store)}
+	bfd := bfdcontroller.Controller{Router: router, Store: store, RuntimeDir: defaults.RuntimeDir}
+	bgp := bgpcontroller.Controller{Router: router, Bus: r.Bus, Store: store, Logger: logger, Daemon: bgpDaemon, MutationGate: opts.MutationGate}
+	vrrp := vrrpcontroller.Controller{Router: router, Store: store, Logger: logger}
+	ipAddressSet := IPAddressSetController{Router: router, Store: store, NftCommand: opts.NftCommand, RuntimeDir: defaults.RuntimeDir}
+	firewall := firewallcontroller.Controller{Router: router, Bus: r.Bus, Store: store, ForceApply: !continuous, NftablesPath: stringutil.FirstNonEmpty(opts.FirewallPath, "/run/routerd/firewall.nft"), NftCommand: opts.NftCommand}
 	conntrackObs := conntrackobserver.Controller{Router: router, Bus: r.Bus, Store: store, Interval: opts.ConntrackInterval, Logger: logger}
 	if features.HasPF && !features.HasIproute2 {
 		conntrackObs.SnapshotSource = "pf"
@@ -1479,6 +1394,7 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 	dynamicViewForReconcile := func() (dynamicRouteSAMView, error) {
 		return r.effectiveDynamicRouteSAMView(store, time.Now().UTC(), platform.CurrentOS())
 	}
+	var controllers []framework.Controller
 	if continuous {
 		if r.controllerEnabled("event-rule") {
 			rules.Start(ctx)
@@ -1489,12 +1405,9 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 		if r.controllerEnabled("conntrack-observer") {
 			conntrackObs.Start(ctx)
 		}
-		if !standby && r.controllerEnabled("bgp") {
+		if r.controllerEnabled("bgp") {
 			bgp.Start(ctx)
 		}
-	}
-	var controllers []framework.Controller
-	if continuous {
 		controllers = append(controllers,
 			framework.Controller{Name: "observability-pipeline", Every: 30 * time.Second, Subs: observabilityPipelineStatusSubscriptions(router), PeriodicFunc: func(ctx context.Context) error {
 				effective, err := effectiveForReconcile()
@@ -1513,7 +1426,7 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 			}
 			return daemonStatusSync.ReconcileEvent(ctx, event)
 		}, PeriodicFunc: daemonStatusSync.Reconcile},
-		framework.Controller{Name: "dhcp-lease-sync", Every: 30 * time.Second, Subs: statusSubscriptionsWithWhen(router, []string{"DHCPv4ServerLeaseSync", "DHCPv6ServerLeaseSync", "DHCPv6PrefixDelegationLeaseSync"}, "DHCPv4ServerLeaseSync", "DHCPv6ServerLeaseSync", "DHCPv6PrefixDelegationLeaseSync", "VirtualAddress", "RouterdCluster"), PeriodicFunc: func(ctx context.Context) error {
+		framework.Controller{Name: "dhcp-lease-sync", Every: 30 * time.Second, Subs: statusSubscriptionsWithWhen(router, []string{"DHCPv4ServerLeaseSync", "DHCPv6ServerLeaseSync", "DHCPv6PrefixDelegationLeaseSync"}, "DHCPv4ServerLeaseSync", "DHCPv6ServerLeaseSync", "DHCPv6PrefixDelegationLeaseSync", "VirtualAddress"), PeriodicFunc: func(ctx context.Context) error {
 			effective, err := effectiveForReconcile()
 			if err != nil {
 				return err
@@ -1524,9 +1437,9 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 		}},
 	)
 	if continuous {
-		nat44SessionSync := NAT44SessionSyncController{Store: store, DryRun: standby}
+		nat44SessionSync := NAT44SessionSyncController{Store: store}
 		controllers = append(controllers,
-			framework.Controller{Name: "nat44-session-sync", Every: 30 * time.Second, Subs: statusSubscriptionsWithWhen(router, []string{"NAT44SessionSync"}, "NAT44SessionSync", "NAT44Rule", "VirtualAddress", "RouterdCluster"), PeriodicFunc: func(ctx context.Context) error {
+			framework.Controller{Name: "nat44-session-sync", Every: 30 * time.Second, Subs: statusSubscriptionsWithWhen(router, []string{"NAT44SessionSync"}, "NAT44SessionSync", "NAT44Rule", "VirtualAddress"), PeriodicFunc: func(ctx context.Context) error {
 				effective, err := effectiveForReconcile()
 				if err != nil {
 					return err
@@ -1549,14 +1462,7 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 		}},
 		framework.Controller{Name: "network-adoption", Every: 5 * time.Minute, Subs: statusSubscriptions("Interface"), PeriodicFunc: adoption.Reconcile},
 		framework.Controller{Name: "sysctl", Every: 5 * time.Minute, Subs: []bus.Subscription{{Topics: []string{"routerd.controller.bootstrap", "routerd.system.network_adoption.applied"}}}, PeriodicFunc: sysctl.Reconcile},
-	)
-	if !standby {
-		sshHostKey := SSHHostKeyController{Router: router}
-		controllers = append(controllers,
-			framework.Controller{Name: "ssh-host-key", Every: 5 * time.Minute, Subs: bootstrapSubscriptions(), PeriodicFunc: sshHostKey.Reconcile},
-		)
-	}
-	controllers = append(controllers,
+		framework.Controller{Name: "ssh-host-key", Every: 5 * time.Minute, Subs: bootstrapSubscriptions(), PeriodicFunc: sshHostKey.Reconcile},
 		framework.Controller{Name: "hostname", Every: 5 * time.Minute, Subs: bootstrapSubscriptions(), PeriodicFunc: hostname.Reconcile},
 		framework.Controller{Name: "bridge", Every: 30 * time.Second, Subs: withDynamicConfigPartSubscriptions(statusSubscriptions("Interface", "VXLANTunnel", "VXLANSegment")), PeriodicFunc: func(ctx context.Context) error {
 			effective, err := effectiveDynamicForReconcile()
@@ -1567,7 +1473,7 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 			current.Router = effective
 			return current.Reconcile(ctx)
 		}},
-		framework.Controller{Name: "vxlan-tunnel", Every: 30 * time.Second, Subs: withDynamicConfigPartSubscriptions(statusSubscriptionsWithWhen(router, []string{"VXLANTunnel"}, "Bridge", "WireGuardInterface")), NextAfter: vxlanTunnel.NextExpiryAfter, PeriodicFunc: func(ctx context.Context) error {
+		framework.Controller{Name: "vxlan-tunnel", Every: 30 * time.Second, Subs: withDynamicConfigPartSubscriptions(statusSubscriptions("Bridge", "WireGuardInterface")), PeriodicFunc: func(ctx context.Context) error {
 			effective, err := effectiveDynamicForReconcile()
 			if err != nil {
 				return err
@@ -1585,14 +1491,7 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 			current.Router = effective
 			return current.Reconcile(ctx)
 		}},
-	)
-	if !standby {
-		logRetention := LogRetentionController{StatePath: r.Store.DatabasePath(), Router: router, Bus: r.Bus, Store: store}
-		controllers = append(controllers,
-			framework.Controller{Name: "log-retention", Every: time.Hour, Subs: bootstrapSubscriptions(), PeriodicFunc: logRetention.Reconcile},
-		)
-	}
-	controllers = append(controllers,
+		framework.Controller{Name: "log-retention", Every: time.Hour, Subs: bootstrapSubscriptions(), PeriodicFunc: logRetention.Reconcile},
 		framework.Controller{Name: "ntp-client", Every: 5 * time.Minute, Subs: statusSubscriptions("DHCPv4Client", "DHCPv6Information"), PeriodicFunc: func(ctx context.Context) error {
 			effective, err := effectiveForReconcile()
 			if err != nil {
@@ -1621,32 +1520,28 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 			return current.Reconcile(ctx)
 		}},
 	)
-	if !standby {
-		mobilityTransport := mobilitycontroller.TransportController{
-			Router:        router,
-			Bus:           r.Bus,
-			Store:         mobilityData,
-			PeerGroupSync: mobilitycontroller.NewPeerGroupSyncClient(r.Store),
-			OS:            platform.CurrentOS(),
-		}
-		mobilityEnrollmentClient := mobilitycontroller.SAMEnrollmentClientController{
-			Router: router,
-			Store:  mobilityData,
-		}
-		controllers = append(controllers,
-			framework.Controller{Name: "sam-enrollment-client", Every: time.Minute, Subs: statusSubscriptions("SAMEnrollmentClient", "SAMEnrollmentClaim"), NextAfter: mobilityEnrollmentClient.NextReconcileAfter, PeriodicFunc: mobilityEnrollmentClient.Reconcile},
-			framework.Controller{Name: "sam-transport", Every: 30 * time.Second, Subs: samTransportStatusSubscriptions(), PeriodicFunc: func(ctx context.Context) error {
-				effective, err := effectiveDynamicForReconcile()
-				if err != nil {
-					return err
-				}
-				current := mobilityTransport
-				current.Router = effective
-				return current.Reconcile(ctx)
-			}},
-		)
+	mobilityTransport := mobilitycontroller.TransportController{
+		Router:        router,
+		Bus:           r.Bus,
+		Store:         mobilityData,
+		PeerGroupSync: mobilitycontroller.NewPeerGroupSyncClient(r.Store),
+		OS:            platform.CurrentOS(),
+	}
+	mobilityEnrollmentClient := mobilitycontroller.SAMEnrollmentClientController{
+		Router: router,
+		Store:  mobilityData,
 	}
 	controllers = append(controllers,
+		framework.Controller{Name: "sam-enrollment-client", Every: time.Minute, Subs: statusSubscriptions("SAMEnrollmentClient", "SAMEnrollmentClaim"), NextAfter: mobilityEnrollmentClient.NextReconcileAfter, PeriodicFunc: mobilityEnrollmentClient.Reconcile},
+		framework.Controller{Name: "sam-transport", Every: 30 * time.Second, Subs: samTransportStatusSubscriptions(), PeriodicFunc: func(ctx context.Context) error {
+			effective, err := effectiveDynamicForReconcile()
+			if err != nil {
+				return err
+			}
+			current := mobilityTransport
+			current.Router = effective
+			return current.Reconcile(ctx)
+		}},
 		framework.Controller{Name: "tunnel", Every: 30 * time.Second, Subs: withDynamicConfigPartSubscriptions(statusSubscriptions("TunnelInterface", "SAMTransportProfile")), PeriodicFunc: func(ctx context.Context) error {
 			effective, err := effectiveDynamicForReconcile()
 			if err != nil {
@@ -1678,7 +1573,7 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 			return current.Reconcile(ctx)
 		}},
 		framework.Controller{Name: "dhcpv6-information", Every: 30 * time.Second, Subs: append(statusSubscriptions("DHCPv6PrefixDelegation"), bus.Subscription{Topics: []string{daemonapi.EventDHCPv6InfoReplyReceived}}), ReconcileFunc: func(ctx context.Context, event daemonapi.DaemonEvent) error {
-			request := !standby && (event.Type == "routerd.controller.bootstrap" || becamePhase(event, daemonapi.ResourcePhaseBound))
+			request := event.Type == "routerd.controller.bootstrap" || becamePhase(event, daemonapi.ResourcePhaseBound)
 			for _, resource := range router.Spec.Resources {
 				if resource.Kind == "DHCPv6PrefixDelegation" {
 					if err := info.reconcile(ctx, resource.Metadata.Name, request); err != nil {
@@ -1741,26 +1636,20 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 			current.Lowerings = view.HybridLowerings
 			return current.Reconcile()
 		}},
-	)
-	if !standby {
-		controllers = append(controllers,
-			framework.Controller{Name: "sam", Every: 30 * time.Second, Subs: samStatusSubscriptions(), PeriodicFunc: func(ctx context.Context) error {
-				view, err := dynamicViewForReconcile()
-				if err != nil {
-					return err
-				}
-				current := SAMController{Router: view.EffectiveRouter, LocalCaptureIntents: view.MobilityDataplane.Captures}
-				// Remove stale routes before SAM capture so FreeBSD routeguard can
-				// remove a proxy neighbor after its tunnel route is gone.
-				routeTeardown := route
-				routeTeardown.Router = view.RouteRouter
-				routeTeardown.MobilityDataplane = view.MobilityDataplane
-				return reconcileSAMAfterRouteTeardown(ctx, routeTeardown, current)
-			}},
-		)
-	}
-	controllers = append(controllers,
-		framework.Controller{Name: "path-mtu", Subs: pathMTUStatusSubscriptions(router), PeriodicFunc: func(ctx context.Context) error {
+		framework.Controller{Name: "sam", Every: 30 * time.Second, Subs: samStatusSubscriptions(), PeriodicFunc: func(ctx context.Context) error {
+			view, err := dynamicViewForReconcile()
+			if err != nil {
+				return err
+			}
+			current := SAMController{Router: view.EffectiveRouter, LocalCaptureIntents: view.MobilityDataplane.Captures}
+			// Remove stale routes before SAM capture so FreeBSD routeguard can
+			// remove a proxy neighbor after its tunnel route is gone.
+			routeTeardown := route
+			routeTeardown.Router = view.RouteRouter
+			routeTeardown.MobilityDataplane = view.MobilityDataplane
+			return reconcileSAMAfterRouteTeardown(ctx, routeTeardown, current)
+		}},
+		framework.Controller{Name: "path-mtu", Subs: pathMTUStatusSubscriptions(), PeriodicFunc: func(ctx context.Context) error {
 			view, err := dynamicViewForReconcile()
 			if err != nil {
 				return err
@@ -1796,14 +1685,17 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 			if err != nil {
 				return err
 			}
-			dnsResolver.Router = effective
-			if dnsResolver.ClusterLeader {
-				dnsResolver.DHCPLeaseFile, err = DNSMasqLeaseFile(effective, defaults.DnsmasqLeaseFile())
-				if err != nil {
-					return err
-				}
+			current := dnsResolver
+			current.Router = effective
+			return current.HandleEvent(ctx, event)
+		}, PeriodicFunc: func(ctx context.Context) error {
+			effective, err := effectiveForReconcile()
+			if err != nil {
+				return err
 			}
-			return dnsResolver.HandleEvent(ctx, event)
+			current := dnsResolver
+			current.Router = effective
+			return current.Reconcile(ctx)
 		}},
 		framework.Controller{Name: "event-federation", Subs: withDynamicConfigPartSubscriptions([]bus.Subscription{{Topics: []string{"routerd.resource.status.changed"}}}), PeriodicFunc: func(ctx context.Context) error {
 			effective, err := effectiveDynamicForReconcile()
@@ -1816,82 +1708,78 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 		}},
 		framework.Controller{Name: "event-subscription", Every: 5 * time.Second, Subs: []bus.Subscription{{Topics: []string{"routerd.resource.status.changed"}}}, PeriodicFunc: eventSubscription.Reconcile},
 	)
-	if !standby {
-		mobilityDiscovery := mobilitycontroller.DiscoveryController{
-			Router:           router,
-			Bus:              r.Bus,
-			Store:            mobilityData,
-			ProbeARP:         r.probearpObservers,
-			ARPProbeRequests: mobilitycontroller.NewARPProbeRequestTracker(),
-			StartedAt:        r.startedAt(),
-		}
-		mobility := mobilitycontroller.Controller{
-			Router:    router,
-			Bus:       r.Bus,
-			Store:     mobilityData,
-			BGPPaths:  bgpdaemon.NewControlClient(bgpDaemon.ControlSocketPath),
-			StartedAt: r.startedAt(),
-		}
-		mobilityShard := mobilitycontroller.ShardController{
-			Router: router,
-			Store:  mobilityData,
-		}
+	mobilityDiscovery := mobilitycontroller.DiscoveryController{
+		Router:           router,
+		Bus:              r.Bus,
+		Store:            mobilityData,
+		ProbeARP:         r.probearpObservers,
+		ARPProbeRequests: mobilitycontroller.NewARPProbeRequestTracker(),
+		StartedAt:        r.startedAt(),
+	}
+	mobility := mobilitycontroller.Controller{
+		Router:    router,
+		Bus:       r.Bus,
+		Store:     mobilityData,
+		BGPPaths:  bgpdaemon.NewControlClient(bgpDaemon.ControlSocketPath),
+		StartedAt: r.startedAt(),
+	}
+	mobilityShard := mobilitycontroller.ShardController{
+		Router: router,
+		Store:  mobilityData,
+	}
 
-		providerAction := provideractioncontroller.Controller{
-			Router: router,
-			Bus:    r.Bus,
-			Store:  r.Store,
-			Logger: logger,
-		}
-		controllers = append(controllers,
-			framework.Controller{Name: "mobility-discovery", Every: 30 * time.Second, Subs: withDynamicConfigPartSubscriptions([]bus.Subscription{{Topics: []string{"routerd.resource.status.changed", daemonapi.EventDHCPLeaseAdded, daemonapi.EventDHCPLeaseRenewed, daemonapi.EventDHCPLeaseRemoved, mobilitycontroller.OnPremARPObservedEvent, mobilitycontroller.OnPremARPProbeHitEvent, mobilitycontroller.OnPremARPRequestObservedEvent, mobilitycontroller.OnPremPVESVNetObservedEvent, provideraction.ProviderCaptureChangedEvent}}}), ReconcileFunc: func(ctx context.Context, event daemonapi.DaemonEvent) error {
-				effective, err := effectiveDynamicForReconcile()
-				if err != nil {
-					return err
-				}
-				current := mobilityDiscovery
-				current.Router = effective
-				return current.HandleEvent(ctx, event)
-			}, PeriodicFunc: func(ctx context.Context) error {
-				effective, err := effectiveDynamicForReconcile()
-				if err != nil {
-					return err
-				}
-				current := mobilityDiscovery
-				current.Router = effective
-				return current.Reconcile(ctx)
-			}},
-			framework.Controller{Name: "mobility-arp-request", Every: time.Second, PeriodicFunc: func(ctx context.Context) error {
-				effective, err := effectiveDynamicForReconcile()
-				if err != nil {
-					return err
-				}
-				current := mobilityDiscovery
-				current.Router = effective
-				return current.ReconcileARPProbeRequests(ctx)
-			}},
-			framework.Controller{Name: "mobility", Every: 5 * time.Second, Subs: withDynamicConfigPartSubscriptions([]bus.Subscription{{Topics: []string{"routerd.resource.status.changed", mobilitycontroller.OwnershipChangedEvent}}}), PeriodicFunc: func(ctx context.Context) error {
-				effective, err := effectiveDynamicForReconcile()
-				if err != nil {
-					return err
-				}
-				current := mobility
-				current.Router = effective
-				return current.Reconcile(ctx)
-			}},
-			framework.Controller{Name: "mobility-shard", Every: 30 * time.Second, Subs: dynamicConfigPartSubscriptions(), PeriodicFunc: func(ctx context.Context) error {
-				effective, err := effectiveDynamicForReconcile()
-				if err != nil {
-					return err
-				}
-				current := mobilityShard
-				current.Router = effective
-				return current.Reconcile(ctx)
-			}},
-			framework.Controller{Name: "provider-action-execution", Every: 5 * time.Second, Subs: []bus.Subscription{{Topics: []string{"routerd.resource.status.changed"}}}, PeriodicFunc: providerAction.Reconcile},
-		)
+	providerAction := provideractioncontroller.Controller{
+		Router: router,
+		Bus:    r.Bus,
+		Store:  r.Store,
+		Logger: logger,
 	}
 	controllers = append(controllers,
+		framework.Controller{Name: "mobility-discovery", Every: 30 * time.Second, Subs: withDynamicConfigPartSubscriptions([]bus.Subscription{{Topics: []string{"routerd.resource.status.changed", daemonapi.EventDHCPLeaseAdded, daemonapi.EventDHCPLeaseRenewed, daemonapi.EventDHCPLeaseRemoved, mobilitycontroller.OnPremARPObservedEvent, mobilitycontroller.OnPremARPProbeHitEvent, mobilitycontroller.OnPremARPRequestObservedEvent, mobilitycontroller.OnPremPVESVNetObservedEvent, provideraction.ProviderCaptureChangedEvent}}}), ReconcileFunc: func(ctx context.Context, event daemonapi.DaemonEvent) error {
+			effective, err := effectiveDynamicForReconcile()
+			if err != nil {
+				return err
+			}
+			current := mobilityDiscovery
+			current.Router = effective
+			return current.HandleEvent(ctx, event)
+		}, PeriodicFunc: func(ctx context.Context) error {
+			effective, err := effectiveDynamicForReconcile()
+			if err != nil {
+				return err
+			}
+			current := mobilityDiscovery
+			current.Router = effective
+			return current.Reconcile(ctx)
+		}},
+		framework.Controller{Name: "mobility-arp-request", Every: time.Second, PeriodicFunc: func(ctx context.Context) error {
+			effective, err := effectiveDynamicForReconcile()
+			if err != nil {
+				return err
+			}
+			current := mobilityDiscovery
+			current.Router = effective
+			return current.ReconcileARPProbeRequests(ctx)
+		}},
+		framework.Controller{Name: "mobility", Every: 5 * time.Second, Subs: withDynamicConfigPartSubscriptions([]bus.Subscription{{Topics: []string{"routerd.resource.status.changed", mobilitycontroller.OwnershipChangedEvent}}}), PeriodicFunc: func(ctx context.Context) error {
+			effective, err := effectiveDynamicForReconcile()
+			if err != nil {
+				return err
+			}
+			current := mobility
+			current.Router = effective
+			return current.Reconcile(ctx)
+		}},
+		framework.Controller{Name: "mobility-shard", Every: 30 * time.Second, Subs: dynamicConfigPartSubscriptions(), PeriodicFunc: func(ctx context.Context) error {
+			effective, err := effectiveDynamicForReconcile()
+			if err != nil {
+				return err
+			}
+			current := mobilityShard
+			current.Router = effective
+			return current.Reconcile(ctx)
+		}},
+		framework.Controller{Name: "provider-action-execution", Every: 5 * time.Second, Subs: []bus.Subscription{{Topics: []string{"routerd.resource.status.changed"}}}, PeriodicFunc: providerAction.Reconcile},
 		framework.Controller{Name: "egress-route-policy", Every: 15 * time.Second, Subs: statusSubscriptionsWithWhen(router, []string{"EgressRoutePolicy"}, "HealthCheck", "DSLiteTunnel", "Interface", "DHCPv4Client", "PPPoESession"), PeriodicFunc: func(ctx context.Context) error {
 			effective, err := effectiveForReconcile()
 			if err != nil {
@@ -1946,11 +1834,6 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 		}},
 		// Keep client lifecycle after VRRP has observed the kernel-owned VIP.
 		framework.Controller{Name: "client-service-unit", Every: 5 * time.Second, Subs: withDynamicConfigPartSubscriptions(serviceUnitStatusSubscriptions(router)), PeriodicFunc: func(ctx context.Context) error {
-			if standby {
-				// Stop only routerd-managed local clients, even if the new
-				// configuration cannot yet resolve its dynamic dependencies.
-				return (SystemdUnitController{}).cleanupClientDaemonUnits(ctx, nil)
-			}
 			effective, err := effectiveForReconcile()
 			if err != nil {
 				return err
@@ -1987,7 +1870,7 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 		current.Router = effective
 		return current.Reconcile(ctx)
 	}})
-	if continuous && !standby {
+	if continuous {
 		controllers = append(controllers, framework.Controller{Name: "arp-observer-sync", Every: 30 * time.Second, Subs: []bus.Subscription{{Topics: []string{"routerd.resource.status.changed"}}}, PeriodicFunc: func(ctx context.Context) error {
 			return r.reconcileARPObserverDaemons(ctx, logger)
 		}})
@@ -2043,49 +1926,6 @@ func (r *Runner) filterControllers(controllers []framework.Controller) []framewo
 		}
 		return !r.controllerEnabled(name)
 	})
-}
-
-// AcquireClusterLease records the decision before allowing any controller to
-// run. The caller owns the returned lease until its apply or generation ends.
-func AcquireClusterLease(ctx context.Context, router *api.Router, store routerstate.ObjectStatusStore) (ha.Decision, string, error) {
-	for _, resource := range router.Spec.Resources {
-		if resource.APIVersion != api.SystemAPIVersion || resource.Kind != "RouterdCluster" {
-			continue
-		}
-		name := resource.Metadata.Name
-		spec, err := resource.RouterdClusterSpec()
-		if err != nil {
-			return ha.Decision{}, name, err
-		}
-		cfg := ha.Config{Name: name, Identity: spec.Identity, Peers: spec.Peers, LeasePath: spec.LeasePath}
-		if strings.TrimSpace(spec.LeaseTTL) != "" {
-			cfg.TTL, err = time.ParseDuration(spec.LeaseTTL)
-			if err != nil {
-				return ha.Decision{}, name, err
-			}
-		}
-		decision, err := ha.Acquire(ctx, cfg)
-		if err != nil {
-			return ha.Decision{}, name, err
-		}
-		phase := "Standby"
-		if decision.Leader {
-			phase = "Leader"
-		}
-		if err := store.SaveObjectStatus(api.SystemAPIVersion, "RouterdCluster", name, map[string]any{
-			"phase":      phase,
-			"identity":   decision.Identity,
-			"holder":     decision.Holder,
-			"leasePath":  decision.LeasePath,
-			"expiresAt":  decision.ExpiresAt.Format(time.RFC3339Nano),
-			"reason":     decision.Reason,
-			"observedAt": time.Now().UTC().Format(time.RFC3339Nano),
-		}); err != nil {
-			return ha.Decision{}, name, errors.Join(fmt.Errorf("save RouterdCluster/%s status: %w", name, err), decision.Lease.Close())
-		}
-		return decision, name, nil
-	}
-	return ha.Decision{Leader: true}, "", nil
 }
 
 func ingressServiceDNSResolver(router *api.Router, store Store) *net.Resolver {
@@ -2610,7 +2450,6 @@ type LANAddressController struct {
 	DeclaredRouter *api.Router
 	Bus            *bus.Bus
 	Store          Store
-	DryRun         bool
 	Logger         *slog.Logger
 }
 
@@ -2618,7 +2457,6 @@ type LinkController struct {
 	Router         *api.Router
 	DeclaredRouter *api.Router
 	Store          Store
-	DryRun         bool
 }
 
 func (c LinkController) Reconcile(ctx context.Context) error {
@@ -2650,7 +2488,7 @@ func (c LinkController) Reconcile(ctx context.Context) error {
 		} else if ifi, err := net.InterfaceByName(ifname); err == nil {
 			needsUp := spec.AdminUp && ifi.Flags&net.FlagUp == 0
 			needsMTU := mtu != 0 && ifi.MTU != mtu
-			if (needsUp || needsMTU) && !c.DryRun {
+			if needsUp || needsMTU {
 				if err := configureInterface(ctx, ifname, needsUp, mtu, needsMTU); err != nil {
 					status["reason"] = "ConfigureFailed"
 					status["error"] = err.Error()
@@ -2666,9 +2504,6 @@ func (c LinkController) Reconcile(ctx context.Context) error {
 				if (needsUp && ifi.Flags&net.FlagUp == 0) || (needsMTU && ifi.MTU != mtu) {
 					return fmt.Errorf("Interface/%s configuration did not converge on %s: flags=%s mtu=%d", resource.Metadata.Name, ifname, ifi.Flags, ifi.MTU)
 				}
-			}
-			if c.DryRun && (needsUp || needsMTU) {
-				status["reason"] = "ConfigurationPlanned"
 			}
 			status["index"] = ifi.Index
 			status["mtu"] = ifi.MTU
@@ -2769,7 +2604,6 @@ type IPv4StaticAddressController struct {
 	Bus               *bus.Bus
 	Store             Store
 	MobilityDataplane dynamicconfig.MobilityDataplanePlan
-	DryRun            bool
 	Logger            *slog.Logger
 }
 
@@ -3079,7 +2913,7 @@ func (c IPv4StaticAddressController) Reconcile(ctx context.Context) error {
 					"reason":    "WhenFalse",
 					"interface": spec.Interface,
 					"address":   spec.Address,
-					"dryRun":    c.DryRun,
+					"dryRun":    false,
 				}); err != nil {
 					return err
 				}
@@ -3093,7 +2927,7 @@ func (c IPv4StaticAddressController) Reconcile(ctx context.Context) error {
 				"reason":    "InterfaceMissing",
 				"interface": spec.Interface,
 				"address":   spec.Address,
-				"dryRun":    c.DryRun,
+				"dryRun":    false,
 			}); err != nil {
 				return err
 			}
@@ -3104,16 +2938,16 @@ func (c IPv4StaticAddressController) Reconcile(ctx context.Context) error {
 			"interface": spec.Interface,
 			"ifname":    ifname,
 			"address":   spec.Address,
-			"dryRun":    c.DryRun,
+			"dryRun":    false,
 		}
-		if !c.DryRun && !interfaceDevicePresent(ctx, ifname) {
+		if !interfaceDevicePresent(ctx, ifname) {
 			if err := c.Store.SaveObjectStatus(api.NetAPIVersion, "IPv4StaticAddress", resource.Metadata.Name, map[string]any{
 				"phase":     "Pending",
 				"reason":    "InterfaceNotPresent",
 				"interface": spec.Interface,
 				"ifname":    ifname,
 				"address":   spec.Address,
-				"dryRun":    c.DryRun,
+				"dryRun":    false,
 			}); err != nil {
 				return err
 			}
@@ -3122,13 +2956,11 @@ func (c IPv4StaticAddressController) Reconcile(ctx context.Context) error {
 		previous := c.Store.ObjectStatus(api.NetAPIVersion, "IPv4StaticAddress", resource.Metadata.Name)
 		changed := statusChanged(previous, status)
 		addressPresent := true
-		if !c.DryRun {
-			addressPresent, err = ipv4AddressPresent(ctx, ifname, spec.Address)
-			if err != nil {
-				return fmt.Errorf("observe IPv4StaticAddress %s: %w", resource.Metadata.Name, err)
-			}
+		addressPresent, err = ipv4AddressPresent(ctx, ifname, spec.Address)
+		if err != nil {
+			return fmt.Errorf("observe IPv4StaticAddress %s: %w", resource.Metadata.Name, err)
 		}
-		if !c.DryRun && (changed || !addressPresent) {
+		if changed || !addressPresent {
 			name, args := ipv4StaticAddressApplyCommand(platform.CurrentOS(), ifname, spec.Address)
 			if err := runCommandContext(ctx, name, args...); err != nil {
 				if saveErr := c.Store.SaveObjectStatus(api.NetAPIVersion, "IPv4StaticAddress", resource.Metadata.Name, map[string]any{
@@ -3138,7 +2970,7 @@ func (c IPv4StaticAddressController) Reconcile(ctx context.Context) error {
 					"ifname":    ifname,
 					"address":   spec.Address,
 					"error":     err.Error(),
-					"dryRun":    c.DryRun,
+					"dryRun":    false,
 				}); saveErr != nil {
 					return saveErr
 				}
@@ -3151,7 +2983,7 @@ func (c IPv4StaticAddressController) Reconcile(ctx context.Context) error {
 		if (changed || !addressPresent) && c.Bus != nil {
 			event := daemonapi.NewEvent(daemonapi.DaemonRef{Name: "routerd", Kind: "routerd", Instance: "controller"}, "routerd.lan.ipv4_address.applied", daemonapi.SeverityInfo)
 			event.Resource = &daemonapi.ResourceRef{APIVersion: api.NetAPIVersion, Kind: "IPv4StaticAddress", Name: resource.Metadata.Name}
-			event.Attributes = map[string]string{"address": spec.Address, "interface": spec.Interface, "ifname": ifname, "dryRun": fmt.Sprintf("%t", c.DryRun)}
+			event.Attributes = map[string]string{"address": spec.Address, "interface": spec.Interface, "ifname": ifname, "dryRun": "false"}
 			if err := c.Bus.Publish(ctx, event); err != nil {
 				return err
 			}
@@ -3167,7 +2999,7 @@ func (c IPv4StaticAddressController) Reconcile(ctx context.Context) error {
 }
 
 func (c IPv4StaticAddressController) cleanupRemovedIPv4StaticAddresses() error {
-	if c.DryRun || c.Store == nil {
+	if c.Store == nil {
 		return nil
 	}
 	statuses, err := c.Store.ListObjectStatuses()
@@ -3736,7 +3568,7 @@ func (c LANAddressController) reconcile(ctx context.Context, pdName string) erro
 			"address":      addr,
 			"interface":    spec.Interface,
 			"prefixSource": pdName,
-			"dryRun":       c.DryRun,
+			"dryRun":       false,
 		}
 		dsliteSource := platform.CurrentOS() == platform.OSLinux && delegatedAddressUsedByDSLite(sourceRouter, resource.Metadata.Name)
 		if dsliteSource {
@@ -3759,14 +3591,12 @@ func (c LANAddressController) reconcile(ctx context.Context, pdName string) erro
 		} else if spec.PrefixLength == 128 {
 			addressPresentFn = ipv6AddressPresentWithPrefix
 		}
-		if !c.DryRun {
-			addressPresent = addressPresentFn(ctx, ifname, addr)
-		}
+		addressPresent = addressPresentFn(ctx, ifname, addr)
 		addressDeprecated := true
-		if !c.DryRun && dsliteSource {
+		if dsliteSource {
 			addressDeprecated = ipv6DeprecatedAddressPresentWithPrefix(ctx, ifname, addr)
 		}
-		if !c.DryRun && (currentChanged || !addressPresent || !addressDeprecated) {
+		if currentChanged || !addressPresent || !addressDeprecated {
 			if !addressPresent {
 				for _, stale := range ipv6StaticAddressDeleteCandidates(addr) {
 					deleteName, deleteArgs := ipv6StaticAddressDeleteCommand(platform.CurrentOS(), ifname, stale)
@@ -3803,54 +3633,52 @@ func (c LANAddressController) reconcile(ctx context.Context, pdName string) erro
 				continue
 			}
 		}
-		if !c.DryRun {
-			desiredPrevious := make(map[string]bool, len(previousAddresses))
-			managedPrevious := make(map[string]time.Time)
-			for _, previous := range previousDelegatedAddressesFromStatus(previousStatus) {
-				managedPrevious[previous.Address] = previous.ExpiresAt
+		desiredPrevious := make(map[string]bool, len(previousAddresses))
+		managedPrevious := make(map[string]time.Time)
+		for _, previous := range previousDelegatedAddressesFromStatus(previousStatus) {
+			managedPrevious[previous.Address] = previous.ExpiresAt
+		}
+		for _, previous := range previousAddresses {
+			desiredPrevious[previous.Address] = true
+		}
+		for _, stale := range previousDelegatedAddressesFromStatus(previousStatus) {
+			if stale.Address == "" || stale.Address == addr || desiredPrevious[stale.Address] {
+				continue
 			}
-			for _, previous := range previousAddresses {
-				desiredPrevious[previous.Address] = true
-			}
-			for _, stale := range previousDelegatedAddressesFromStatus(previousStatus) {
-				if stale.Address == "" || stale.Address == addr || desiredPrevious[stale.Address] {
-					continue
-				}
-				var deleteErr error
-				for _, candidate := range ipv6StaticAddressDeleteCandidates(stale.Address) {
-					name, args := ipv6StaticAddressDeleteCommand(platform.CurrentOS(), ifname, candidate)
-					if err := runCommandContext(ctx, name, args...); err != nil {
-						deleteErr = err
-						if c.Logger != nil {
-							c.Logger.Debug("delete expired previous IPv6 delegated address skipped", "resource", resource.Metadata.Name, "address", candidate, "interface", ifname, "error", err)
-						}
-					}
-				}
-				if deleteErr != nil {
-					if err := checkIPv6Removal(ifname, stale.Address, deleteErr); err != nil {
-						return err
+			var deleteErr error
+			for _, candidate := range ipv6StaticAddressDeleteCandidates(stale.Address) {
+				name, args := ipv6StaticAddressDeleteCommand(platform.CurrentOS(), ifname, candidate)
+				if err := runCommandContext(ctx, name, args...); err != nil {
+					deleteErr = err
+					if c.Logger != nil {
+						c.Logger.Debug("delete expired previous IPv6 delegated address skipped", "resource", resource.Metadata.Name, "address", candidate, "interface", ifname, "error", err)
 					}
 				}
 			}
-			for _, previous := range previousAddresses {
-				validSeconds := remainingIPv6ValidLifetime(now, previous.ExpiresAt)
-				if validSeconds == 0 {
-					continue
+			if deleteErr != nil {
+				if err := checkIPv6Removal(ifname, stale.Address, deleteErr); err != nil {
+					return err
 				}
-				present := addressPresentFn(ctx, ifname, previous.Address)
-				if expiresAt, ok := managedPrevious[previous.Address]; ok && expiresAt.Equal(previous.ExpiresAt) && present {
-					continue
-				}
-				if platform.CurrentOS() == platform.OSFreeBSD && present {
-					name, args := ipv6StaticAddressDeleteCommand(platform.CurrentOS(), ifname, previous.Address)
-					if err := runCommandContext(ctx, name, args...); err != nil {
-						return err
-					}
-				}
-				name, args := ipv6DeprecatedAddressApplyCommand(platform.CurrentOS(), ifname, previous.Address, validSeconds)
+			}
+		}
+		for _, previous := range previousAddresses {
+			validSeconds := remainingIPv6ValidLifetime(now, previous.ExpiresAt)
+			if validSeconds == 0 {
+				continue
+			}
+			present := addressPresentFn(ctx, ifname, previous.Address)
+			if expiresAt, ok := managedPrevious[previous.Address]; ok && expiresAt.Equal(previous.ExpiresAt) && present {
+				continue
+			}
+			if platform.CurrentOS() == platform.OSFreeBSD && present {
+				name, args := ipv6StaticAddressDeleteCommand(platform.CurrentOS(), ifname, previous.Address)
 				if err := runCommandContext(ctx, name, args...); err != nil {
 					return err
 				}
+			}
+			name, args := ipv6DeprecatedAddressApplyCommand(platform.CurrentOS(), ifname, previous.Address, validSeconds)
+			if err := runCommandContext(ctx, name, args...); err != nil {
+				return err
 			}
 		}
 		if err := c.Store.SaveObjectStatus(api.NetAPIVersion, "IPv6DelegatedAddress", resource.Metadata.Name, status); err != nil {
@@ -3859,7 +3687,7 @@ func (c LANAddressController) reconcile(ctx context.Context, pdName string) erro
 		if (changed || !addressPresent || !addressDeprecated) && c.Bus != nil {
 			event := daemonapi.NewEvent(daemonapi.DaemonRef{Name: "routerd", Kind: "routerd", Instance: "controller"}, "routerd.lan.address.applied", daemonapi.SeverityInfo)
 			event.Resource = &daemonapi.ResourceRef{APIVersion: api.NetAPIVersion, Kind: "IPv6DelegatedAddress", Name: resource.Metadata.Name}
-			event.Attributes = map[string]string{"address": addr, "interface": spec.Interface, "dryRun": fmt.Sprintf("%t", c.DryRun)}
+			event.Attributes = map[string]string{"address": addr, "interface": spec.Interface, "dryRun": "false"}
 			if err := c.Bus.Publish(ctx, event); err != nil {
 				return err
 			}
@@ -4014,7 +3842,7 @@ func (c LANAddressController) vrrpVMACConfigured(logical string) bool {
 }
 
 func (c LANAddressController) ensureStagingVMAC(ctx context.Context, logical string) error {
-	if c.DryRun || c.stagingVMACPresent(logical) {
+	if c.stagingVMACPresent(logical) {
 		return nil
 	}
 	entry, owner, ok := c.vrrpVMACOwner(logical)
@@ -4221,7 +4049,7 @@ func (c LANAddressController) cleanupWhenFalseIPv6DelegatedAddresses(ctx context
 				addresses = append(addresses, tracked.Address)
 			}
 		}
-		if len(addresses) > 0 && !c.DryRun {
+		if len(addresses) > 0 {
 			ifname := interfaceIfName(declared, spec.Interface)
 			if ifname == "" {
 				ifname = spec.Interface
@@ -4253,7 +4081,7 @@ func (c LANAddressController) cleanupWhenFalseIPv6DelegatedAddresses(ctx context
 			"reason":       reason,
 			"interface":    spec.Interface,
 			"prefixSource": pdName,
-			"dryRun":       c.DryRun,
+			"dryRun":       false,
 		}
 		if err := c.Store.SaveObjectStatus(api.NetAPIVersion, "IPv6DelegatedAddress", resource.Metadata.Name, status); err != nil {
 			return err
@@ -4395,22 +4223,15 @@ func writeDnsmasqConfig(router *api.Router, store Store, path, pidFile, leaseFil
 
 func dnsmasqLeaseFile(router *api.Router) (string, error) {
 	defaults, _ := platform.Current()
-	path, err := DNSMasqLeaseFile(router, defaults.DnsmasqLeaseFile())
-	if err == nil && path == "" {
-		// RA and relay-only configurations still render a dnsmasq lease path.
-		path = defaults.DnsmasqLeaseFile()
-	}
-	return path, err
+	return DNSMasqLeaseFile(router, defaults.DnsmasqLeaseFile())
 }
 
-// DNSMasqLeaseFile selects the shared server path for callbacks and DNS recovery.
-// No local DHCP server means there is no lease file to import.
+// DNSMasqLeaseFile shares explicit lease-file selection with callback recovery.
 func DNSMasqLeaseFile(router *api.Router, fallback string) (string, error) {
+	declared := ""
 	if router == nil {
-		return "", nil
+		router = &api.Router{}
 	}
-	var declared string
-	var hasServer bool
 	for _, resource := range router.Spec.Resources {
 		var leaseFile string
 		switch resource.Kind {
@@ -4429,7 +4250,6 @@ func DNSMasqLeaseFile(router *api.Router, fallback string) (string, error) {
 		default:
 			continue
 		}
-		hasServer = true
 		if leaseFile == "" {
 			continue
 		}
@@ -4438,7 +4258,7 @@ func DNSMasqLeaseFile(router *api.Router, fallback string) (string, error) {
 		}
 		declared = leaseFile
 	}
-	if !hasServer || declared != "" {
+	if declared != "" {
 		return declared, nil
 	}
 	return fallback, nil
@@ -5212,11 +5032,11 @@ func ensureSystemdDnsmasqService(ctx context.Context, systemdDir, command, confi
 	command = dnsmasqCommandPath(command)
 	servicePath := filepath.Join(systemdDir, service)
 	defaults, _ := platform.Current()
-	watcherChanged, err := writeFileIfChanged(filepath.Join(systemdDir, "routerd-dhcp-fingerprint-watcher.service"), render.DHCPFingerprintWatcherSystemdUnit(defaults.StateDir), 0644, false)
+	watcherChanged, err := writeFileIfChanged(filepath.Join(systemdDir, "routerd-dhcp-fingerprint-watcher.service"), render.DHCPFingerprintWatcherSystemdUnit(defaults.StateDir), 0644)
 	if err != nil {
 		return err
 	}
-	unitChanged, err := writeFileIfChanged(servicePath, render.DnsmasqServiceUnitWithPID(configPath, pidFile, command), 0644, false)
+	unitChanged, err := writeFileIfChanged(servicePath, render.DnsmasqServiceUnitWithPID(configPath, pidFile, command), 0644)
 	if err != nil {
 		return err
 	}

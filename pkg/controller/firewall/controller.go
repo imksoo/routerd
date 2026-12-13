@@ -26,7 +26,6 @@ type Controller struct {
 	Router       *api.Router
 	Bus          *bus.Bus
 	Store        Store
-	DryRun       bool
 	ForceApply   bool
 	NftablesPath string
 	NftCommand   string
@@ -65,7 +64,7 @@ func (c Controller) Reconcile(ctx context.Context) error {
 			return err
 		}
 	}
-	changed, err := backend.Apply(ctx, ruleset, c.DryRun)
+	changed, err := backend.Apply(ctx, ruleset)
 	if err != nil {
 		_ = c.saveErrorStatuses(ctx, ruleset.Backend, ruleset.Path, "ApplyFailed", err)
 		return err
@@ -77,7 +76,7 @@ func (c Controller) saveErrorStatuses(ctx context.Context, backend, path, reason
 	status := map[string]any{
 		"phase":        "Error",
 		"backend":      backend,
-		"dryRun":       c.DryRun,
+		"dryRun":       false,
 		"reason":       reason,
 		"error":        applyErr.Error(),
 		"rulesetPath":  path,
@@ -94,7 +93,7 @@ func (c Controller) saveErrorStatuses(ctx context.Context, backend, path, reason
 	}
 	if c.Bus != nil {
 		event := daemonapi.NewEvent(daemonapi.DaemonRef{Name: "routerd", Kind: "routerd", Instance: "controller"}, "routerd.firewall.rules.error", daemonapi.SeverityError)
-		event.Attributes = map[string]string{"backend": backend, "nftablesPath": path, "dryRun": fmt.Sprintf("%t", c.DryRun), "reason": reason, "error": applyErr.Error()}
+		event.Attributes = map[string]string{"backend": backend, "nftablesPath": path, "dryRun": "false", "reason": reason, "error": applyErr.Error()}
 		_ = c.Bus.Publish(ctx, event)
 	}
 	return nil
@@ -104,7 +103,7 @@ func (c Controller) savePolicyStatuses(ctx context.Context, backend, path string
 	status := map[string]any{
 		"phase":         "Applied",
 		"backend":       backend,
-		"dryRun":        c.DryRun,
+		"dryRun":        false,
 		"changed":       changed,
 		"rules":         firewallRuleCount(c.Router),
 		"internalHoles": internalHoles,
@@ -120,9 +119,9 @@ func (c Controller) savePolicyStatuses(ctx context.Context, backend, path string
 			return err
 		}
 	}
-	if changed && !c.DryRun && c.Bus != nil {
+	if changed && c.Bus != nil {
 		event := daemonapi.NewEvent(daemonapi.DaemonRef{Name: "routerd", Kind: "routerd", Instance: "controller"}, RulesAppliedEvent, daemonapi.SeverityInfo)
-		event.Attributes = map[string]string{"backend": backend, "nftablesPath": path, "dryRun": fmt.Sprintf("%t", c.DryRun), "internalHoles": fmt.Sprintf("%d", internalHoles)}
+		event.Attributes = map[string]string{"backend": backend, "nftablesPath": path, "dryRun": "false", "internalHoles": fmt.Sprintf("%d", internalHoles)}
 		_ = c.Bus.Publish(ctx, event)
 	}
 	return nil

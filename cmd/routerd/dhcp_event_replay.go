@@ -21,12 +21,21 @@ import (
 // Only an action consistent with that authoritative state may reach live DNS or
 // mobility consumers. Everything else is still journaled with its original time.
 func dhcpReplayDisposition(router *api.Router, fallback string, req dhcpeventqueue.LeaseEvent, now time.Time) (string, error) {
+	hasDHCP := false
+	if router != nil {
+		for _, r := range router.Spec.Resources {
+			if r.Kind == "DHCPv4Server" || r.Kind == "DHCPv6Server" {
+				hasDHCP = true
+				break
+			}
+		}
+	}
+	if !hasDHCP {
+		return "history-only-no-dhcp-source", nil
+	}
 	path, err := controllerchain.DNSMasqLeaseFile(router, fallback)
 	if err != nil {
 		return "", err
-	}
-	if path == "" {
-		return "history-only-no-dhcp-source", nil
 	}
 	f, err := os.Open(path)
 	if err != nil {

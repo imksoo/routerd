@@ -25,7 +25,6 @@ type Store interface {
 type Controller struct {
 	Router     *api.Router
 	Store      Store
-	DryRun     bool
 	OS         platform.OS
 	RuntimeDir string
 }
@@ -67,19 +66,6 @@ func (c Controller) Reconcile(ctx context.Context) error {
 	}
 	config := RenderFRRConfig(sessions)
 	configPath := c.configPath()
-	if c.DryRun {
-		for name, sessions := range byBFD {
-			if err := c.saveStatus(name, "Planned", sessions, nil, map[string]any{
-				"backend":    "frr-bfdd",
-				"applyWith":  "vtysh",
-				"configPath": configPath,
-				"dryRun":     true,
-			}); err != nil {
-				return err
-			}
-		}
-		return nil
-	}
 	current, readErr := os.ReadFile(configPath)
 	observedJSON, observeErr := exec.CommandContext(ctx, c.vtysh(), "-c", "show bfd peers json").CombinedOutput()
 	if readErr != nil || string(current) != config || observeErr != nil || !matchesFRRBFDConfig(observedJSON, sessions) {

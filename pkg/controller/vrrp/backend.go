@@ -88,7 +88,7 @@ func (keepalivedBackend) Apply(ctx context.Context, c *Controller, aliases map[s
 			break
 		}
 	}
-	if (changed || retry) && !c.DryRun {
+	if changed || retry {
 		if changed {
 			if err := seedGracefulElectionStates(ctx, c, aliases); err != nil {
 				return backendResult{}, err
@@ -120,7 +120,7 @@ func (keepalivedBackend) Apply(ctx context.Context, c *Controller, aliases map[s
 		return result, nil
 	}
 	roles := observeKeepalivedRoles(ctx, c, aliases, serviceActive)
-	if !serviceActive && !c.DryRun {
+	if !serviceActive {
 		now := time.Now().UTC().Format(time.RFC3339Nano)
 		reason := "keepalived.service inactive"
 		action, err := reloadOrRestartSystemdKeepalived(ctx, c, path, serviceActive)
@@ -157,9 +157,6 @@ func completeKeepalivedResult(ctx context.Context, c *Controller, aliases map[st
 // The keepalived notify hooks provide the fast transition path; this sync is
 // the idempotent reconciliation path and runs before role status is published.
 func syncFailoverVMACs(ctx context.Context, c *Controller, aliases map[string]string, roles map[string]string) error {
-	if c.DryRun {
-		return nil
-	}
 	for _, resource := range c.Router.Spec.Resources {
 		spec, ok, err := vrrpResourceSpec(resource)
 		if err != nil || !ok || spec.Mode != "vrrp" {
@@ -234,11 +231,6 @@ func reconcileGracefulActivations(ctx context.Context, c *Controller, aliases ma
 			timeout = parsed
 		}
 		status := gracefulActivationStatus{State: "Standby", Timeout: timeout}
-		if c.DryRun {
-			status.State = "DryRun"
-			statuses[resource.Metadata.Name] = status
-			continue
-		}
 		ifname := aliases[spec.Interface]
 		address, renderErr := renderVirtualAddress(c.Router, spec)
 		if renderErr != nil || ifname == "" {
@@ -540,31 +532,29 @@ func (carpBackend) Apply(ctx context.Context, c *Controller, aliases map[string]
 		return backendResult{}, nil
 	}
 	changed := false
-	if !c.DryRun {
-		kldload := "kldload"
-		_, _ = c.run(ctx, kldload, "carp")
-		sysctl := "sysctl"
-		wantedPreempt := config.PreemptSysctlValue()
-		currentPreempt, currentErr := c.run(ctx, sysctl, "-n", "net.inet.carp.preempt")
-		if currentErr != nil || strings.TrimSpace(string(currentPreempt)) != wantedPreempt {
-			if out, err := c.run(ctx, sysctl, "net.inet.carp.preempt="+wantedPreempt); err != nil {
-				return backendResult{}, c.saveError("", changed, nil, "CARPPreemptSysctlFailed", fmt.Errorf("%s net.inet.carp.preempt=%s: %w: %s", sysctl, wantedPreempt, err, strings.TrimSpace(string(out))))
-			}
-			changed = true
+	kldload := "kldload"
+	_, _ = c.run(ctx, kldload, "carp")
+	sysctl := "sysctl"
+	wantedPreempt := config.PreemptSysctlValue()
+	currentPreempt, currentErr := c.run(ctx, sysctl, "-n", "net.inet.carp.preempt")
+	if currentErr != nil || strings.TrimSpace(string(currentPreempt)) != wantedPreempt {
+		if out, err := c.run(ctx, sysctl, "net.inet.carp.preempt="+wantedPreempt); err != nil {
+			return backendResult{}, c.saveError("", changed, nil, "CARPPreemptSysctlFailed", fmt.Errorf("%s net.inet.carp.preempt=%s: %w: %s", sysctl, wantedPreempt, err, strings.TrimSpace(string(out))))
 		}
-		ifconfig := "ifconfig"
-		commands := config.IfconfigCommands()
-		for i, iface := range config.Interfaces {
-			out, err := c.run(ctx, ifconfig, iface.Interface)
-			if err == nil && carpInterfaceConfigured(string(out), iface) {
-				continue
-			}
-			args := append([]string(nil), commands[i]...)
-			if out, err := c.run(ctx, ifconfig, args...); err != nil {
-				return backendResult{}, c.saveError("", changed, nil, "CARPApplyFailed", fmt.Errorf("%s %s: %w: %s", ifconfig, strings.Join(args, " "), err, strings.TrimSpace(string(out))))
-			}
-			changed = true
+		changed = true
+	}
+	ifconfig := "ifconfig"
+	commands := config.IfconfigCommands()
+	for i, iface := range config.Interfaces {
+		out, err := c.run(ctx, ifconfig, iface.Interface)
+		if err == nil && carpInterfaceConfigured(string(out), iface) {
+			continue
 		}
+		args := append([]string(nil), commands[i]...)
+		if out, err := c.run(ctx, ifconfig, args...); err != nil {
+			return backendResult{}, c.saveError("", changed, nil, "CARPApplyFailed", fmt.Errorf("%s %s: %w: %s", ifconfig, strings.Join(args, " "), err, strings.TrimSpace(string(out))))
+		}
+		changed = true
 	}
 	return backendResult{Changed: changed, Roles: observeCARPRoles(ctx, c, config)}, nil
 }

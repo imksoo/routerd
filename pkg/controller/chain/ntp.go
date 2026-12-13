@@ -5,10 +5,8 @@ package chain
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"net/netip"
-	"os"
 	"strings"
 
 	"github.com/imksoo/routerd/pkg/api"
@@ -23,8 +21,7 @@ type NTPClientController struct {
 	Bus            interface {
 		Publish(context.Context, daemonapi.DaemonEvent) error
 	}
-	Store  Store
-	DryRun bool
+	Store Store
 }
 
 func (c NTPClientController) Reconcile(ctx context.Context) error {
@@ -99,7 +96,7 @@ func (c NTPClientController) Reconcile(ctx context.Context) error {
 				"provider": provider,
 				"source":   source,
 				"servers":  servers,
-				"dryRun":   c.DryRun,
+				"dryRun":   false,
 			}); err != nil {
 				return err
 			}
@@ -107,7 +104,7 @@ func (c NTPClientController) Reconcile(ctx context.Context) error {
 		}
 		configPath := c.ntpConfigPath(provider, defaults)
 		data := renderNTPConfig(provider, servers, compactNTPList(spec.FallbackServers))
-		changed, err := writeFileIfChanged(configPath, data, 0o644, c.DryRun)
+		changed, err := writeFileIfChanged(configPath, data, 0o644)
 		if err != nil {
 			if saveErr := c.Store.SaveObjectStatus(api.SystemAPIVersion, "NTPClient", resource.Metadata.Name, map[string]any{
 				"phase":    "Error",
@@ -115,19 +112,15 @@ func (c NTPClientController) Reconcile(ctx context.Context) error {
 				"error":    err.Error(),
 				"provider": provider,
 				"servers":  servers,
-				"dryRun":   c.DryRun,
+				"dryRun":   false,
 			}); saveErr != nil {
 				return saveErr
 			}
 			return err
 		}
-		timesyncdDisabled := false
-		if !c.DryRun {
-			var err error
-			timesyncdDisabled, err = c.applyNTPService(ctx, resource.Metadata.Name, provider, configPath, changed)
-			if err != nil {
-				return c.saveNTPCommandError(resource.Metadata.Name, provider, servers, "ServiceApplyFailed", err)
-			}
+		timesyncdDisabled, err := c.applyNTPService(ctx, resource.Metadata.Name, provider, configPath, changed)
+		if err != nil {
+			return c.saveNTPCommandError(resource.Metadata.Name, provider, servers, "ServiceApplyFailed", err)
 		}
 		status := map[string]any{
 			"phase":      "Applied",
@@ -136,7 +129,7 @@ func (c NTPClientController) Reconcile(ctx context.Context) error {
 			"servers":    servers,
 			"configPath": configPath,
 			"changed":    changed,
-			"dryRun":     c.DryRun,
+			"dryRun":     false,
 		}
 		if timesyncdDisabled {
 			status["disabledUnit"] = "systemd-timesyncd.service"
@@ -176,11 +169,11 @@ func (c NTPClientController) cleanupWhenFalseNTPClients(ctx context.Context) err
 		}
 		provider := firstNonEmpty(spec.Provider, defaultNTPProvider())
 		configPath := c.ntpConfigPath(provider, defaults)
-		changed, err := removeNTPClientConfig(configPath, c.DryRun)
+		changed, err := removeFileIfExists(configPath)
 		if err != nil {
 			return c.saveNTPCommandError(resource.Metadata.Name, provider, nil, "WhenFalseCleanupFailed", err)
 		}
-		if changed && !c.DryRun {
+		if changed {
 			if err := c.reloadNTPClientProvider(ctx, provider); err != nil {
 				return c.saveNTPCommandError(resource.Metadata.Name, provider, nil, "WhenFalseCleanupReloadFailed", err)
 			}
@@ -191,27 +184,12 @@ func (c NTPClientController) cleanupWhenFalseNTPClients(ctx context.Context) err
 			"provider":   provider,
 			"configPath": configPath,
 			"changed":    changed,
-			"dryRun":     c.DryRun,
+			"dryRun":     false,
 		}); err != nil {
 			return err
 		}
 	}
 	return nil
-}
-
-func removeNTPClientConfig(path string, dryRun bool) (bool, error) {
-	if dryRun {
-		_, err := os.Stat(path)
-		return err == nil, nil
-	}
-	err := os.Remove(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	return true, nil
 }
 
 func (c NTPClientController) reloadNTPClientProvider(ctx context.Context, provider string) error {
@@ -335,7 +313,7 @@ func (c NTPClientController) saveNTPCommandError(name, provider string, servers 
 		"error":    err.Error(),
 		"provider": provider,
 		"servers":  servers,
-		"dryRun":   c.DryRun,
+		"dryRun":   false,
 	}); saveErr != nil {
 		return saveErr
 	}
@@ -465,8 +443,7 @@ type NTPServerController struct {
 	Bus            interface {
 		Publish(context.Context, daemonapi.DaemonEvent) error
 	}
-	Store  Store
-	DryRun bool
+	Store Store
 }
 
 func (c NTPServerController) Reconcile(ctx context.Context) error {
@@ -521,7 +498,7 @@ func (c NTPServerController) Reconcile(ctx context.Context) error {
 					"reason":   "NoListenAddresses",
 					"provider": provider,
 					"source":   source,
-					"dryRun":   c.DryRun,
+					"dryRun":   false,
 				}); err != nil {
 					return err
 				}
@@ -538,42 +515,38 @@ func (c NTPServerController) Reconcile(ctx context.Context) error {
 				"provider":   provider,
 				"source":     source,
 				"allowCIDRs": allowCIDRs,
-				"dryRun":     c.DryRun,
+				"dryRun":     false,
 			}); err != nil {
 				return err
 			}
 			continue
 		}
 		data := renderNTPServerConfig(provider, servers, allowCIDRs, listenAddresses)
-		changed, err := writeFileIfChanged(configPath, data, 0o644, c.DryRun)
+		changed, err := writeFileIfChanged(configPath, data, 0o644)
 		if err != nil {
 			if saveErr := c.Store.SaveObjectStatus(api.SystemAPIVersion, "NTPServer", resource.Metadata.Name, map[string]any{
 				"phase":    "Error",
 				"reason":   "WriteFailed",
 				"error":    err.Error(),
 				"provider": provider,
-				"dryRun":   c.DryRun,
+				"dryRun":   false,
 			}); saveErr != nil {
 				return saveErr
 			}
 			return err
 		}
-		timesyncdDisabled := false
-		if !c.DryRun {
-			var err error
-			timesyncdDisabled, err = c.applyNTPServer(ctx, resource.Metadata.Name, provider, configPath, changed)
-			if err != nil {
-				if saveErr := c.Store.SaveObjectStatus(api.SystemAPIVersion, "NTPServer", resource.Metadata.Name, map[string]any{
-					"phase":    "Error",
-					"reason":   "ServiceApplyFailed",
-					"error":    err.Error(),
-					"provider": provider,
-					"dryRun":   c.DryRun,
-				}); saveErr != nil {
-					return saveErr
-				}
-				return err
+		timesyncdDisabled, err := c.applyNTPServer(ctx, resource.Metadata.Name, provider, configPath, changed)
+		if err != nil {
+			if saveErr := c.Store.SaveObjectStatus(api.SystemAPIVersion, "NTPServer", resource.Metadata.Name, map[string]any{
+				"phase":    "Error",
+				"reason":   "ServiceApplyFailed",
+				"error":    err.Error(),
+				"provider": provider,
+				"dryRun":   false,
+			}); saveErr != nil {
+				return saveErr
 			}
+			return err
 		}
 		status := map[string]any{
 			"phase":           "Applied",
@@ -584,7 +557,7 @@ func (c NTPServerController) Reconcile(ctx context.Context) error {
 			"allowCIDRs":      allowCIDRs,
 			"configPath":      configPath,
 			"changed":         changed,
-			"dryRun":          c.DryRun,
+			"dryRun":          false,
 		}
 		if timesyncdDisabled {
 			status["disabledUnit"] = "systemd-timesyncd.service"
@@ -625,11 +598,11 @@ func (c NTPServerController) cleanupWhenFalseNTPServers(ctx context.Context) err
 			continue
 		}
 		configPath := c.serverConfigPath(provider)
-		changed, err := writeFileIfChanged(configPath, renderNTPServerConfig(provider, nil, nil, nil), 0o644, c.DryRun)
+		changed, err := writeFileIfChanged(configPath, renderNTPServerConfig(provider, nil, nil, nil), 0o644)
 		if err != nil {
 			return c.saveWhenFalseNTPServerStatus(resource.Metadata.Name, provider, configPath, changed, "CleanupWriteFailed", err)
 		}
-		if changed && !c.DryRun {
+		if changed {
 			if err := c.reloadNTPServerProvider(ctx, provider); err != nil {
 				return c.saveWhenFalseNTPServerStatus(resource.Metadata.Name, provider, configPath, changed, "CleanupReloadFailed", err)
 			}
@@ -648,7 +621,7 @@ func (c NTPServerController) saveWhenFalseNTPServerStatus(name, provider, config
 		"provider":   provider,
 		"configPath": configPath,
 		"changed":    changed,
-		"dryRun":     c.DryRun,
+		"dryRun":     false,
 	}
 	if reason != "" {
 		status["phase"] = "Error"

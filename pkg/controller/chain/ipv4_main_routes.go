@@ -56,7 +56,7 @@ func ipv4MainPrefix(s string) (string, error) {
 // cleanupIPv4MainRoutes reconciles boot/static routes against the current
 // effective configuration and live protocol state, without previous ownership.
 func (c IPv4RouteController) cleanupIPv4MainRoutes(ctx context.Context) error {
-	if c.DryRun || c.Router == nil || c.Store == nil {
+	if c.Router == nil || c.Store == nil {
 		return nil
 	}
 	osName := platform.CurrentOS()

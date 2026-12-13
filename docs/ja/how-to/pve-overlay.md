@@ -65,6 +65,21 @@ spec:
 
 ```yaml
 apiVersion: net.routerd.net/v1alpha1
+kind: Interface
+metadata:
+  name: lan0
+spec:
+  ifname: lan0
+---
+apiVersion: net.routerd.net/v1alpha1
+kind: Bridge
+metadata:
+  name: legacy-bridge
+spec:
+  ifname: br-legacy
+  members: [lan0]
+---
+apiVersion: net.routerd.net/v1alpha1
 kind: VXLANTunnel
 metadata:
   name: vx-bridge1
@@ -76,7 +91,10 @@ spec:
   underlayInterface: wg-cluster
   udpPort: 4789
   mtu: 1370
+  bridge: legacy-bridge
 ```
+
+`lan0` には延伸する LAN 専用のポートまたは TAP を指定します。物理アンダーレイはこのブリッジに接続しません。ループを防ぐため、同じ LAN を転送する終端は各拠点で 1 台にします。
 
 VXLAN は 50 バイトのヘッダー (外側 Ethernet 14 + 外側 IPv4 20 + UDP 8 + VXLAN 8) を加えるため、1420 の WireGuard 内では内側の MTU が 1370 になります。
 カプセル化を重ねるときは、MTU を明示し、自動計算に任せないでください。

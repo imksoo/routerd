@@ -1564,30 +1564,8 @@ func validateResourceWhens(res api.Resource) error {
 		if err := validateResourceWhen(item.path, item.when); err != nil {
 			return err
 		}
-		if res.Kind == "VXLANTunnel" && resourceWhenAcceptsUnknown(item.when) {
-			return fmt.Errorf("%s must not accept unknown state", item.path)
-		}
 	}
 	return nil
-}
-
-func resourceWhenAcceptsUnknown(when api.ResourceWhenSpec) bool {
-	for _, match := range when.State {
-		if strings.EqualFold(match.Status, string(routerstate.StatusUnknown)) || strings.EqualFold(match.Equals, "unknown") {
-			return true
-		}
-		for _, value := range match.In {
-			if strings.EqualFold(value, "unknown") {
-				return true
-			}
-		}
-	}
-	for _, child := range append(append([]api.ResourceWhenSpec(nil), when.All...), when.Any...) {
-		if resourceWhenAcceptsUnknown(child) {
-			return true
-		}
-	}
-	return false
 }
 
 type resourceWhenRef struct {

@@ -17,7 +17,6 @@ import (
 type HostnameController struct {
 	Router *api.Router
 	Store  Store
-	DryRun bool
 }
 
 func (c HostnameController) Reconcile(ctx context.Context) error {
@@ -58,7 +57,7 @@ func (c HostnameController) Reconcile(ctx context.Context) error {
 		}
 	}
 	changed := current != desired || static != desired
-	if changed && !c.DryRun {
+	if changed {
 		commands := [][]string{{"hostnamectl", "set-hostname", "--", desired}}
 		if platform.CurrentOS() == platform.OSFreeBSD {
 			commands = [][]string{{"sysrc", "hostname=" + desired}, {"hostname", desired}}
@@ -88,12 +87,12 @@ func (c HostnameController) Reconcile(ctx context.Context) error {
 	}
 	if c.Store != nil {
 		if err := c.Store.SaveObjectStatus(selected.APIVersion, selected.Kind, selected.Metadata.Name, map[string]any{
-			"phase": phase, "desired": desired, "current": current, "static": static, "changed": changed, "dryRun": c.DryRun,
+			"phase": phase, "desired": desired, "current": current, "static": static, "changed": changed, "dryRun": false,
 		}); err != nil {
 			return err
 		}
 	}
-	if phase == "Drifted" && !c.DryRun {
+	if phase == "Drifted" {
 		return fmt.Errorf("hostname remains %q (static %q), want %q", current, static, desired)
 	}
 	return nil
@@ -104,7 +103,7 @@ func (c HostnameController) fail(resource *api.Resource, desired string, err err
 		return err
 	}
 	return errors.Join(err, c.Store.SaveObjectStatus(resource.APIVersion, resource.Kind, resource.Metadata.Name, map[string]any{
-		"phase": "Error", "desired": desired, "error": err.Error(), "dryRun": c.DryRun,
+		"phase": "Error", "desired": desired, "error": err.Error(), "dryRun": false,
 	}))
 }
 

@@ -19,8 +19,7 @@ type PackageController struct {
 	Bus    interface {
 		Publish(context.Context, daemonapi.DaemonEvent) error
 	}
-	Store  Store
-	DryRun bool
+	Store Store
 }
 
 func (c PackageController) Reconcile(ctx context.Context) error {
@@ -63,20 +62,6 @@ func (c PackageController) Reconcile(ctx context.Context) error {
 			}
 		}
 		changed := len(missing) > 0
-		if changed && c.DryRun {
-			if err := c.Store.SaveObjectStatus(api.SystemAPIVersion, "Package", resource.Metadata.Name, map[string]any{
-				"phase":   "Pending",
-				"reason":  "DryRun",
-				"os":      set.OS,
-				"manager": manager,
-				"missing": missing,
-				"names":   set.Names,
-				"dryRun":  true,
-			}); err != nil {
-				return err
-			}
-			continue
-		}
 		if changed {
 			name, args := packageInstallCommand(manager, missing)
 			if out, err := runOutputCommandContext(ctx, name, args...); err != nil {
@@ -98,7 +83,7 @@ func (c PackageController) Reconcile(ctx context.Context) error {
 			"manager": manager,
 			"names":   set.Names,
 			"changed": changed,
-			"dryRun":  c.DryRun,
+			"dryRun":  false,
 		}); err != nil {
 			return err
 		}
