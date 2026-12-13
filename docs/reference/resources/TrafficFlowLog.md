@@ -8,7 +8,7 @@ Record connection snapshots in a SQLite flow database, optionally enriching them
 
 ## Conditions and references
 
-- The observer selects the first decodable TrafficFlowLog resource, even if disabled; a later enabled resource does not override it. Configure one resource for predictable recording.
+- Declare at most one TrafficFlowLog, including disabled resources. When enabled, recording, queries and retention use the same database.
 - On each successful observation, normally every 30 seconds, all observed keys determine which flows have ended. At most 10000 entries provide details and metrics. A failed observation leaves the log unchanged.
 - DPI enrichment reads the first enabled FirewallEventLog database when available, matching connection tuples against cached classification within one hour. Enrichment is not guaranteed by either include flag; both false also do not prevent enrichment if that cache is available. Use LogRetention signal trafficFlows to manage flow retention.
 
@@ -36,7 +36,7 @@ Required children of optional objects apply only when their parent is used. Othe
 | YAML | Presence | Type / constraints | Field meaning and default |
 | --- | --- | --- | --- |
 | `spec.enabled` | *Optional* | boolean | Default false. True enables recording for the selected resource; it does not make an unavailable connection source work. |
-| `spec.path` | **Conditionally required** | string | SQLite database path on the router. Required when enabled by normal validation. The reader has an internal /var/lib/routerd/traffic-flows.db fallback, but it does not waive that enabled-path requirement. |
+| `spec.path` | **Conditionally required** | string | When enabled, specify a SQLite path without leading or trailing whitespace. If disabled or absent, queries and retention can still use the default database for existing history. |
 | `spec.source` | *Optional* | string; enum=["", "conntrack"] | Only omitted/conntrack is accepted; effective label defaults to conntrack. It does not select a different collector or allow arbitrary backend names. |
 | `spec.includeApplicationLayer` | *Optional* | boolean | Default false. With enabled true, adds Linux DPI observation rules when FirewallEventLog is also enabled and reports the shared nDPI agent in applicationLayer status. It does not start DPI services by itself or guarantee classification. |
 | `spec.includeTLSSNI` | *Optional* | boolean | Default false. With enabled true, requests the same FirewallEventLog-backed observation path. It does not start DPI services, decrypt TLS, guarantee SNI capture, or independently control stored-field redaction. |

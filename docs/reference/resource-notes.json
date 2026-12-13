@@ -4075,10 +4075,10 @@
     ],
     "rules": [
       [
-        "The observer selects the first decodable TrafficFlowLog resource, even if disabled; a later enabled resource does not override it. Configure one resource for predictable recording.",
-        "監視処理は無効なものも含め、最初にデコードできたTrafficFlowLogを選びます。後続の有効なリソースでは上書きしません。記録対象を確定するため1件で設定してください。",
-        "觀察器選擇第一個可解碼的 TrafficFlowLog，即使它已停用；後續啟用的資源不會覆蓋。請設定單一資源以確定記錄行為。",
-        "观察器选择第一个可解码的 TrafficFlowLog，即使它已禁用；后续启用的资源不会覆盖。请配置单个资源以确定记录行为。"
+        "Declare at most one TrafficFlowLog, including disabled resources. When enabled, recording, queries and retention use the same database.",
+        "無効な宣言を含め、TrafficFlowLogは1件までです。有効な場合は、記録・参照・保持処理で同じDBを使います。",
+        "TrafficFlowLog 最多可宣告一個，包含停用的資源。啟用時，記錄、查詢和保留處理使用同一個資料庫。",
+        "TrafficFlowLog 最多可声明一个，包括停用的资源。启用后，记录、查询和保留处理使用同一个数据库。"
       ],
       [
         "On each successful observation, normally every 30 seconds, all observed keys determine which flows have ended. At most 10000 entries provide details and metrics. A failed observation leaves the log unchanged.",
@@ -4101,10 +4101,10 @@
         "默认 false。true 启用所选资源的记录，不会使不可用的连接来源变为可用。"
       ],
       "path": [
-        "SQLite database path on the router. Required when enabled by normal validation. The reader has an internal /var/lib/routerd/traffic-flows.db fallback, but it does not waive that enabled-path requirement.",
-        "ルーター上のSQLite DBパスです。通常の設定検証ではenabled時に必須です。読み取り側には/var/lib/routerd/traffic-flows.dbの内部既定値がありますが、enabled時の指定要件は免除されません。",
-        "路由器上的 SQLite 資料庫路徑，正常驗證在 enabled 時必填。讀取器有內部 /var/lib/routerd/traffic-flows.db 後備值，但不免除啟用時的路徑要求。",
-        "路由器上的 SQLite 数据库路径，正常验证在 enabled 时必填。读取器有内部 /var/lib/routerd/traffic-flows.db 后备值，但不免除启用时的路径要求。"
+        "When enabled, specify a SQLite path without leading or trailing whitespace. If disabled or absent, queries and retention can still use the default database for existing history.",
+        "有効時は前後に空白のないSQLiteのパスを指定します。無効または未宣言でも、既定DBの履歴は参照・保持処理の対象になります。",
+        "啟用時須指定前後不含空白的 SQLite 路徑。停用或未宣告時，預設資料庫中的歷史記錄仍可查詢並適用保留規則。",
+        "启用时须指定首尾不含空白的 SQLite 路径。停用或未声明时，默认数据库中的历史记录仍可查询并适用保留规则。"
       ],
       "source": [
         "Only omitted/conntrack is accepted; effective label defaults to conntrack. It does not select a different collector or allow arbitrary backend names.",

@@ -31,17 +31,25 @@ func DNSQueryPath(router *api.Router, fallback string) string {
 	return DNSQueryPaths(router, fallback)[0]
 }
 
-func TrafficFlowPath(router *api.Router, fallback string) string {
+// TrafficFlowConfig returns the single validated TrafficFlowLog, or a disabled zero value.
+func TrafficFlowConfig(router *api.Router) (string, api.TrafficFlowLogSpec) {
 	if router != nil {
 		for _, res := range router.Spec.Resources {
-			if res.APIVersion != api.NetAPIVersion || res.Kind != "TrafficFlowLog" {
-				continue
-			}
-			spec, err := res.TrafficFlowLogSpec()
-			if err == nil && spec.Enabled && strings.TrimSpace(spec.Path) != "" {
-				return spec.Path
+			if res.APIVersion == api.NetAPIVersion && res.Kind == "TrafficFlowLog" {
+				spec, err := res.TrafficFlowLogSpec()
+				if err == nil {
+					return res.Metadata.Name, spec
+				}
 			}
 		}
+	}
+	return "", api.TrafficFlowLogSpec{}
+}
+
+func TrafficFlowPath(router *api.Router, fallback string) string {
+	_, spec := TrafficFlowConfig(router)
+	if spec.Enabled {
+		return spec.Path
 	}
 	return fallback
 }

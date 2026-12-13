@@ -54,6 +54,9 @@ func validateFirewallResource(res api.Resource, targetOS platform.OS) (bool, err
 		if spec.Enabled && strings.TrimSpace(spec.Path) == "" {
 			return true, fmt.Errorf("%s spec.path is required when enabled is true", res.ID())
 		}
+		if spec.Enabled && spec.Path != strings.TrimSpace(spec.Path) {
+			return true, fmt.Errorf("%s spec.path must not have leading or trailing whitespace", res.ID())
+		}
 		switch spec.Source {
 		case "", "conntrack":
 		default:

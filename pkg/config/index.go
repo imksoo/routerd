@@ -117,6 +117,7 @@ func newRouterIndex(router *api.Router) *RouterIndex {
 }
 
 func (idx *RouterIndex) build(router *api.Router, targetOS platform.OS, allowRuntimePayloads bool) error {
+	var trafficFlowLog string
 	for _, res := range router.Spec.Resources {
 		if err := validateResource(router, res, targetOS, allowRuntimePayloads, idx); err != nil {
 			return err
@@ -125,6 +126,12 @@ func (idx *RouterIndex) build(router *api.Router, targetOS platform.OS, allowRun
 			return fmt.Errorf("duplicate resource %s", res.ID())
 		}
 		idx.Seen[res.ID()] = true
+		if res.Kind == "TrafficFlowLog" {
+			if trafficFlowLog != "" {
+				return fmt.Errorf("%s conflicts with %s: only one TrafficFlowLog is allowed", res.ID(), trafficFlowLog)
+			}
+			trafficFlowLog = res.ID()
+		}
 		if res.APIVersion == api.NetAPIVersion && res.Kind == "Interface" {
 			idx.BaseInterfaces[res.Metadata.Name] = true
 			idx.Interfaces[res.Metadata.Name] = true

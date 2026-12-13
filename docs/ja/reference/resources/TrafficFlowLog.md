@@ -8,7 +8,7 @@
 
 ## 指定条件と参照関係
 
-- 監視処理は無効なものも含め、最初にデコードできたTrafficFlowLogを選びます。後続の有効なリソースでは上書きしません。記録対象を確定するため1件で設定してください。
+- 無効な宣言を含め、TrafficFlowLogは1件までです。有効な場合は、記録・参照・保持処理で同じDBを使います。
 - 通常30秒ごとに接続一覧を取得します。成功時は全件のキーで終了を判定し、明細とメトリクスは最大10000件を使います。取得に失敗した回はログを更新しません。
 - DPI補完は最初の有効なFirewallEventLogのDBが利用できる場合に、接続情報に一致する1時間以内の分類キャッシュを使います。includeの各フラグは補完成功を保証せず、両方falseでも利用可能なキャッシュから補完します。フローの保持期間はLogRetentionのtrafficFlowsで管理します。
 
@@ -36,7 +36,7 @@
 | YAML | 指定要否 | 型・制約 | 項目の意味と既定値 |
 | --- | --- | --- | --- |
 | `spec.enabled` | *任意* | boolean | 既定はfalseです。trueは選ばれたリソースの記録を有効にしますが、取得不能な接続情報を利用可能にする指定ではありません。 |
-| `spec.path` | **条件付き必須** | string | ルーター上のSQLite DBパスです。通常の設定検証ではenabled時に必須です。読み取り側には/var/lib/routerd/traffic-flows.dbの内部既定値がありますが、enabled時の指定要件は免除されません。 |
+| `spec.path` | **条件付き必須** | string | 有効時は前後に空白のないSQLiteのパスを指定します。無効または未宣言でも、既定DBの履歴は参照・保持処理の対象になります。 |
 | `spec.source` | *任意* | string; enum=["", "conntrack"] | 省略またはconntrackのみを指定でき、実効ラベルの既定はconntrackです。別の収集処理や任意のバックエンドを選ぶ項目ではありません。 |
 | `spec.includeApplicationLayer` | *任意* | boolean | 既定はfalseです。enabledとともにtrueにすると、FirewallEventLogも有効な場合にLinuxのDPI観測ルールを追加し、共有nDPIエージェントの状態をapplicationLayerに記録します。この項目だけではDPIサービスを起動せず、分類結果も保証しません。 |
 | `spec.includeTLSSNI` | *任意* | boolean | 既定はfalseです。enabledとともにtrueにすると、FirewallEventLogを使う同じ観測経路を要求します。DPIサービスの起動、TLS復号、SNI取得、保存項目の秘匿化を独立して制御する項目ではありません。 |

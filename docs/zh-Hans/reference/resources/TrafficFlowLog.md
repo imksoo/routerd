@@ -8,7 +8,7 @@
 
 ## 指定条件与引用关系
 
-- 观察器选择第一个可解码的 TrafficFlowLog，即使它已禁用；后续启用的资源不会覆盖。请配置单个资源以确定记录行为。
+- TrafficFlowLog 最多可声明一个，包括停用的资源。启用后，记录、查询和保留处理使用同一个数据库。
 - 通常每 30 秒获取连接列表。成功时使用所有连接的键判断哪些连接已结束，明细和指标最多使用 10000 条。获取失败时不更新记录。
 - DPI 补充会读取第一个启用的 FirewallEventLog 数据库，使用一小时内符合连接组合的分类缓存。include 标志不保证成功补充；两者均 false 时仍可使用可用缓存。保留期限由 LogRetention 的 trafficFlows 管理。
 
@@ -36,7 +36,7 @@
 | YAML | 指定要求 | 类型与限制 | 字段含义与默认值 |
 | --- | --- | --- | --- |
 | `spec.enabled` | *选填* | boolean | 默认 false。true 启用所选资源的记录，不会使不可用的连接来源变为可用。 |
-| `spec.path` | **条件必填** | string | 路由器上的 SQLite 数据库路径，正常验证在 enabled 时必填。读取器有内部 /var/lib/routerd/traffic-flows.db 后备值，但不免除启用时的路径要求。 |
+| `spec.path` | **条件必填** | string | 启用时须指定首尾不含空白的 SQLite 路径。停用或未声明时，默认数据库中的历史记录仍可查询并适用保留规则。 |
 | `spec.source` | *选填* | string; enum=["", "conntrack"] | 仅接受省略或 conntrack，实际标签默认 conntrack。不用于选择其他采集器或任意后端名称。 |
 | `spec.includeApplicationLayer` | *选填* | boolean | 默认 false。与 enabled 同为 true 时，仅在 FirewallEventLog 也启用时添加 Linux DPI 观察规则，并在 applicationLayer 状态记录共享 nDPI 代理程序。此字段本身不启动 DPI 服务，也不保证分类结果。 |
 | `spec.includeTLSSNI` | *选填* | boolean | 默认 false。与 enabled 同为 true 时，请求使用 FirewallEventLog 的同一观察流程。此字段不会启动 DPI 服务、解密 TLS、保证采集 SNI，或独立控制存储字段的脱敏。 |

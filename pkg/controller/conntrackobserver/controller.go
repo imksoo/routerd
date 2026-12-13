@@ -185,13 +185,9 @@ func (c *Controller) recordUnavailable(snapshotErr error) error {
 }
 
 func (c *Controller) recordTrafficFlows(ctx context.Context, count int) error {
-	resource, spec, ok := trafficFlowLogSpec(c.Router)
-	if !ok || !spec.Enabled {
+	name, spec := logstore.TrafficFlowConfig(c.Router)
+	if !spec.Enabled {
 		return nil
-	}
-	path := strings.TrimSpace(spec.Path)
-	if path == "" {
-		path = "/var/lib/routerd/traffic-flows.db"
 	}
 	entries, err := observe.ConnectionEntries()
 	if err != nil {
@@ -213,7 +209,7 @@ func (c *Controller) recordTrafficFlows(ctx context.Context, count int) error {
 		table.LimitEntries(detailLimit)
 		entries = table.Entries
 	}
-	log, err := logstore.OpenTrafficFlowLog(path)
+	log, err := logstore.OpenTrafficFlowLog(spec.Path)
 	if err != nil {
 		return err
 	}
@@ -245,7 +241,7 @@ func (c *Controller) recordTrafficFlows(ctx context.Context, count int) error {
 	}
 	status := map[string]any{
 		"phase":       "Observed",
-		"path":        path,
+		"path":        spec.Path,
 		"source":      stringutil.FirstNonEmpty(spec.Source, "conntrack"),
 		"activeFlows": len(flows),
 		"count":       count,
@@ -254,7 +250,7 @@ func (c *Controller) recordTrafficFlows(ctx context.Context, count int) error {
 	if spec.IncludeApplicationLayer {
 		status["applicationLayer"] = probeApplicationLayerStatus(ctx, defaultNDPIAgentSocket)
 	}
-	return c.Store.SaveObjectStatus(resource.APIVersion, "TrafficFlowLog", resource.Metadata.Name, status)
+	return c.Store.SaveObjectStatus(api.NetAPIVersion, "TrafficFlowLog", name, status)
 }
 
 const defaultNDPIAgentSocket = "/run/routerd/ndpi-agent/default.sock"
@@ -327,23 +323,6 @@ func probeApplicationLayerStatus(ctx context.Context, socket string) api.Traffic
 	status.Message = stringutil.FirstNonEmpty(body.Reason, "libndpi backend is unavailable")
 	status.ProbeError = status.Message
 	return status
-}
-
-func trafficFlowLogSpec(router *api.Router) (api.Resource, api.TrafficFlowLogSpec, bool) {
-	if router == nil {
-		return api.Resource{}, api.TrafficFlowLogSpec{}, false
-	}
-	for _, resource := range router.Spec.Resources {
-		if resource.Kind != "TrafficFlowLog" {
-			continue
-		}
-		spec, err := resource.TrafficFlowLogSpec()
-		if err != nil {
-			continue
-		}
-		return resource, spec, true
-	}
-	return api.Resource{}, api.TrafficFlowLogSpec{}, false
 }
 
 func firewallLogPath(router *api.Router) string {
