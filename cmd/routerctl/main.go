@@ -110,7 +110,7 @@ func usage(w io.Writer) {
 	fmt.Fprintln(w, "  federation deliveries summary [--group <name>] [--peer <name>] [--type <type>] [--include-expired] [--state-file <path>] [-o table|json|yaml]")
 	fmt.Fprintln(w, "  ledger integrity-check [--state-file <path>] [-o table|json]")
 	fmt.Fprintln(w, "  ledger vacuum [--state-file <path>]")
-	fmt.Fprintln(w, "  ledger backup <dest-path> [--state-file <path>]")
+	fmt.Fprintln(w, "  ledger backup [--state-file <path>] <dest-path>")
 	fmt.Fprintln(w, "  ledger prune-events --older-than <duration> [--state-file <path>] [--dry-run]")
 	fmt.Fprintln(w, "  get <subject|kind[/name]> [--socket <path>] [--limit <n>] [-o table|json|yaml]")
 	fmt.Fprintln(w, "  get events|ledger|connections|dns-queries|traffic-flows|firewall-logs [--socket <path>] [-o table|json|yaml]")

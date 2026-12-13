@@ -153,7 +153,7 @@ func ledgerBackupCommand(args []string, stdout io.Writer) error {
 		return errors.New("ledger backup requires <dest-path>")
 	}
 	dest := fs.Arg(0)
-	store, err := openLedgerState(*statePath)
+	store, err := openLedgerStateReadOnly(*statePath)
 	if err != nil {
 		return err
 	}
@@ -206,7 +206,11 @@ func ledgerPruneEventsCommand(args []string, stdout io.Writer) error {
 		return errors.New("--older-than must be positive")
 	}
 	cutoff := time.Now().Add(-duration).UTC()
-	store, err := openLedgerState(*statePath)
+	open := openLedgerState
+	if *dryRun {
+		open = openLedgerStateReadOnly
+	}
+	store, err := open(*statePath)
 	if err != nil {
 		return err
 	}
@@ -339,6 +343,6 @@ func ledgerUsage(w io.Writer) {
 	fmt.Fprintln(w, "subcommands:")
 	fmt.Fprintln(w, "  integrity-check [--state-file <path>] [-o table|json]")
 	fmt.Fprintln(w, "  vacuum [--state-file <path>]")
-	fmt.Fprintln(w, "  backup <dest-path> [--state-file <path>]")
+	fmt.Fprintln(w, "  backup [--state-file <path>] <dest-path>")
 	fmt.Fprintln(w, "  prune-events --older-than <duration> [--state-file <path>] [--dry-run]")
 }

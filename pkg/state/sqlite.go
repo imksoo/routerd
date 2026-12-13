@@ -1286,15 +1286,24 @@ func (s *SQLiteStore) BackupTo(dest string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
-		return nil
+		return sql.ErrConnDone
 	}
-	if _, err := os.Stat(dest); err == nil {
-		return fmt.Errorf("backup destination %s already exists", dest)
-	} else if !errors.Is(err, os.ErrNotExist) {
+	path, err := filepath.Abs(dest)
+	if err != nil {
 		return err
 	}
-	_, err := s.db.Exec(`VACUUM INTO ?`, dest)
-	return err
+	// VACUUM INTO accepts an empty file. Protect it before writing any state.
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return err
+	}
+	if err = file.Close(); err == nil {
+		_, err = s.db.Exec(`VACUUM INTO ?`, path)
+	}
+	if err != nil {
+		return errors.Join(err, os.Remove(path))
+	}
+	return nil
 }
 
 func (s *SQLiteStore) CountEventsOlderThan(cutoff time.Time) (int64, error) {
