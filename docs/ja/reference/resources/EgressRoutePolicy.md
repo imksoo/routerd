@@ -55,12 +55,10 @@
         [ healthCheck: <string> ]
         [ interface: <string> ]
         [ mark: <integer> ]
-        [ metric: <integer> ]
         [ name: <string> ]
         [ preferredSource: ("" | "interface") ]
         [ priority: <integer> ]
         [ routeMetric: <integer> ]
-        [ routeTable: <integer> ]
         [ source: <string> ]
         [ table: <integer> ]
         [ targets:
@@ -75,12 +73,10 @@
               [ healthCheck: <string> ]
               [ interface: <string> ]
               [ mark: <integer> ]
-              [ metric: <integer> ]
               [ name: <string> ]
               [ outboundInterface: <string> ]
               [ priority: <integer> ]
               [ routeMetric: <integer> ]
-              [ routeTable: <integer> ]
               [ table: <integer> ]
         ]
         [ weight: <integer> ]
@@ -168,12 +164,10 @@
 | `spec.candidates[].gatewayFrom` | **条件付き必須** | object | 既存resource・提供fieldの状態参照です。staticはgateway・gatewayFromの片方必須で、DHCPモードもこれを使えますがinterfaceから自動発見しません。助言はoptional trueでも設定参照の未解決を未準備とし、明示適用はstatic・DHCPの未解決をエラーにするためoptionalは一般回避ではありません。targetsと併用禁止です。 |
 | `spec.candidates[].gatewaySource` | *任意* | string; enum=["", "static", "dhcpv4", "dhcpv6", "none"] | 既定noneでデバイス既定経路となりgateway指定禁止です。staticは固定・参照の片方、dhcpv4はIPv4・固定なし・明示gatewayFromの有効値が必要です。dhcpv6はIPv6で検証許可しても通常IPv4適用は非対応で、hostTraffic別経路もstatic必須です。追加プール候補では禁止です。 |
 | `spec.candidates[].preferredSource` | *任意* | string; enum=["", "interface"] | 空・interfaceです。hostTrafficでinterface必須となり、候補上のtentative・deprecatedでない最初のグローバルIPv6を使います。通常IPv4転送・追加プールでは使いません。 |
-| `spec.candidates[].table` | **条件付き必須** | integer; minimum=0; maximum=4294967295 | Linux経路表番号でスキーマ0～4294967295、既定0は未設定です。非0のrouteTableと排他です。有効な直接制御は正のtable・priority・markが必要でhostTrafficだけmark 0です。targets候補は禁止、FreeBSDは0必須です。 |
-| `spec.candidates[].routeTable` | **条件付き必須** | integer; minimum=0; maximum=4294967295 | tableが0の場合の別名で、両方非0は拒否します。範囲・条件はtableと同じです。 |
+| `spec.candidates[].table` | **条件付き必須** | integer; minimum=0; maximum=4294967295 | Linuxの経路表番号です。範囲は0～4294967295で、0は未設定です。直接転送には正のtable・priority・markが必要です。hostTrafficではmarkを0にします。targetsを持つ候補では省略します。FreeBSDでは省略または0です。 |
 | `spec.candidates[].priority` | **条件付き必須** | integer; minimum=0; maximum=32765 | 直接mark・table・priorityを設定する場合のip rule優先度1～32765です。既定0は有効な適用規則になりません。候補選択の小さい値優先の同点判定にも使い、追加プール候補でも直接table・markなしで指定できます。FreeBSDは0必須です。 |
 | `spec.candidates[].mark` | **条件付き必須** | integer; minimum=0; maximum=4294967295 | Linuxのpacket・fwmark識別子でスキーマ0～4294967295です。直接転送は正のmark・table・priorityが必要で、既定0なら直接経路表適用を飛ばします。hostTrafficは0、追加プール候補とFreeBSDは直接非0禁止です。 |
-| `spec.candidates[].routeMetric` | *任意* | integer; minimum=0 | 0以上の優先メトリックです。非0のmetricと排他で、有効0ならhostTrafficを含むLinux適用は50にします。助言状態は設定0を表示する場合があります。targetsは禁止、FreeBSDは0必須です。 |
-| `spec.candidates[].metric` | *任意* | integer; minimum=0 | routeMetricが0の場合の別名です。両方非0は不可で、Linux適用時の有効既定は同じ50です。 |
+| `spec.candidates[].routeMetric` | *任意* | integer; minimum=0 | 0以上の経路メトリックです。Linuxでは省略または0の場合、hostTrafficを含め50で適用します。選択状況の表示では0になる場合があります。targetsを持つ候補では省略します。FreeBSDでは省略または0です。 |
 | `spec.candidates[].weight` | *任意* | integer; minimum=0 | 0以上で既定0です。助言・priority選択は大きいほど優先します。割合・ECMP重み・対象別hash重みではなく、mark・hashの比例配分には使いません。FreeBSDは0必須です。 |
 | `spec.candidates[].healthCheck` | *任意* | string | 既存HealthCheckの任意裸名で、空なら監視条件なしです。選択には新しいHealthyまたは異常閾値前のFailingと、max(2分,3×interval+timeout)以内のlastCheckedAtが必要です。同じmark経由の監視なら異常時でも監視用表を適用し得ますが通信適格性とは別です。hostTrafficは使わずFreeBSDは禁止です。 |
 | `spec.candidates[].targets` | **条件付き必須** | array | 任意の追加対象プールでhash・priorityだけです。直接interface・device・deviceFrom・gateway・gatewayFrom・gatewaySource・table・routeTable・mark・routeMetric・metricと排他です。Linuxは対象別の正table・priority・markとhashFieldsが必要、FreeBSDは候補1件・異なる固定経路先2件以上でLinux番号なしです。 |
@@ -185,12 +179,10 @@
 | `spec.candidates[].targets[].gateway` | *任意* | string | familyと合う固定値で、gatewaySource staticが必要かつgatewayFromと排他です。DHCPの固定値は禁止し、FreeBSD対象ではこの固定IPv4が必須です。 |
 | `spec.candidates[].targets[].gatewayFrom` | *任意* | object | 共通resource・field参照でoptional trueでも存在・提供fieldを検証します。staticは固定値・参照の片方必須です。Linuxは先頭値を使いoptionalはgateway欠落回避にはなりません。FreeBSDは動的gateway自体を禁止します。 |
 | `spec.candidates[].targets[].gatewaySource` | *任意* | string; enum=["", "static", "dhcpv4", "dhcpv6", "none"] | 既定noneでgateway・gatewayFrom禁止、デバイス経路です。staticはgateway・gatewayFromの片方必須です。dhcpv4/6は同系統・固定なしですが自動取得せずgatewayFromを指定します。通常実行時はnone・static・dhcpv4だけ対応し、FreeBSDはstatic必須です。 |
-| `spec.candidates[].targets[].table` | *任意* | integer; minimum=0; maximum=4294967295 | Linuxは全対象で正の表番号が必須で、スキーマ上限4294967295、非0routeTableと排他です。自動採番・予約表・一意検証はありません。FreeBSDは省略・0でPF route-toを使います。 |
-| `spec.candidates[].targets[].routeTable` | *任意* | integer; minimum=0; maximum=4294967295 | tableが0の場合の別名です。両方非0は拒否し、Linux正値・FreeBSD 0の条件は同じです。 |
+| `spec.candidates[].targets[].table` | *任意* | integer; minimum=0; maximum=4294967295 | Linuxではターゲットごとに1～4294967295の経路表番号を明示します。FreeBSDでは省略または0とし、PFのroute-toを使います。 |
 | `spec.candidates[].targets[].priority` | *任意* | integer; minimum=0; maximum=32765 | Linuxの対象ip rule優先度1～32765が必須です。自動採番はなく、候補選択のpriorityとは別です。FreeBSDは省略・0です。 |
 | `spec.candidates[].targets[].mark` | *任意* | integer; minimum=0; maximum=4294967295 | Linuxの対象fwmarkは正値必須でスキーマ上限4294967295です。hashバケットとip ruleに使い、自動採番・衝突検証はありません。FreeBSDは省略・0です。 |
-| `spec.candidates[].targets[].routeMetric` | *任意* | integer; minimum=0 | 0以上のLinuxメトリックでmetricより優先します。両方非0は不可で、有効な省略・0は適用時50です。FreeBSDは省略・0必須です。 |
-| `spec.candidates[].targets[].metric` | *任意* | integer; minimum=0 | routeMetricが0の場合の別名です。同じ条件・Linux有効既定50を適用します。 |
+| `spec.candidates[].targets[].routeMetric` | *任意* | integer; minimum=0 | 0以上のLinux経路メトリックです。省略または0の場合、経路の適用時に50を使います。FreeBSDでは省略または0です。 |
 | `spec.candidates[].targets[].healthCheck` | *任意* | string | 既存HealthCheckの任意裸名で、既定監視条件なしです。候補と同じ鮮度・閾値を使い、異常対象は新規hash対応から外します。既存conntrackマークは復元するため全通信を終了せず、同markの監視用表は残り得ます。FreeBSDは禁止です。 |
 
 実装: [pkg/api/specs.go](https://github.com/imksoo/routerd/blob/main/pkg/api/specs.go) · [pkg/config/validate_route.go](https://github.com/imksoo/routerd/blob/main/pkg/config/validate_route.go) · [pkg/config/validate.go](https://github.com/imksoo/routerd/blob/main/pkg/config/validate.go) · [pkg/config/diagnostics.go](https://github.com/imksoo/routerd/blob/main/pkg/config/diagnostics.go) · [pkg/egressroute/selection.go](https://github.com/imksoo/routerd/blob/main/pkg/egressroute/selection.go) · [pkg/controller/chain/policyroute.go](https://github.com/imksoo/routerd/blob/main/pkg/controller/chain/policyroute.go) · [pkg/controller/chain/phase_status.go](https://github.com/imksoo/routerd/blob/main/pkg/controller/chain/phase_status.go) · [pkg/resourcequery/when.go](https://github.com/imksoo/routerd/blob/main/pkg/resourcequery/when.go) · [pkg/resourcequery/resourcequery.go](https://github.com/imksoo/routerd/blob/main/pkg/resourcequery/resourcequery.go) · [pkg/render/nftables.go](https://github.com/imksoo/routerd/blob/main/pkg/render/nftables.go) · [pkg/render/pf.go](https://github.com/imksoo/routerd/blob/main/pkg/render/pf.go)

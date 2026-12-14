@@ -102,4 +102,3 @@ spec:
         name: home
       spec:
         logDeny: true
-        sameRoleAccept: true

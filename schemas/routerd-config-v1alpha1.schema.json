@@ -10325,10 +10325,6 @@
                               "minimum": 0,
                               "type": "integer"
                             },
-                            "metric": {
-                              "minimum": 0,
-                              "type": "integer"
-                            },
                             "name": {
                               "type": "string"
                             },
@@ -10346,11 +10342,6 @@
                               "type": "integer"
                             },
                             "routeMetric": {
-                              "minimum": 0,
-                              "type": "integer"
-                            },
-                            "routeTable": {
-                              "maximum": 4294967295,
                               "minimum": 0,
                               "type": "integer"
                             },
@@ -10411,10 +10402,6 @@
                                     "minimum": 0,
                                     "type": "integer"
                                   },
-                                  "metric": {
-                                    "minimum": 0,
-                                    "type": "integer"
-                                  },
                                   "name": {
                                     "type": "string"
                                   },
@@ -10427,11 +10414,6 @@
                                     "type": "integer"
                                   },
                                   "routeMetric": {
-                                    "minimum": 0,
-                                    "type": "integer"
-                                  },
-                                  "routeTable": {
-                                    "maximum": 4294967295,
                                     "minimum": 0,
                                     "type": "integer"
                                   },
@@ -10927,9 +10909,6 @@
                         },
                         "type": "array"
                       },
-                      "outboundInterface": {
-                        "type": "string"
-                      },
                       "snatAddress": {
                         "type": "string"
                       },
@@ -10954,67 +10933,11 @@
                         ],
                         "type": "object"
                       },
-                      "sourceCIDRs": {
-                        "items": {
-                          "type": "string"
-                        },
-                        "type": "array"
-                      },
                       "sourceRanges": {
                         "items": {
                           "type": "string"
                         },
                         "type": "array"
-                      },
-                      "translation": {
-                        "additionalProperties": false,
-                        "properties": {
-                          "address": {
-                            "type": "string"
-                          },
-                          "addresses": {
-                            "items": {
-                              "type": "string"
-                            },
-                            "type": "array"
-                          },
-                          "portMapping": {
-                            "additionalProperties": false,
-                            "properties": {
-                              "end": {
-                                "maximum": 65535,
-                                "minimum": 1,
-                                "type": "integer"
-                              },
-                              "start": {
-                                "maximum": 65535,
-                                "minimum": 1,
-                                "type": "integer"
-                              },
-                              "type": {
-                                "enum": [
-                                  "auto",
-                                  "preserve",
-                                  "range"
-                                ],
-                                "type": "string"
-                              }
-                            },
-                            "type": "object"
-                          },
-                          "type": {
-                            "enum": [
-                              "interfaceAddress",
-                              "address",
-                              "pool"
-                            ],
-                            "type": "string"
-                          }
-                        },
-                        "required": [
-                          "type"
-                        ],
-                        "type": "object"
                       },
                       "type": {
                         "enum": [
@@ -11468,12 +11391,6 @@
                   "spec": {
                     "additionalProperties": false,
                     "properties": {
-                      "allowSourceCIDRs": {
-                        "items": {
-                          "type": "string"
-                        },
-                        "type": "array"
-                      },
                       "interfaces": {
                         "items": {
                           "type": "string"
@@ -12555,9 +12472,6 @@
                     "properties": {
                       "logDeny": {
                         "type": "boolean"
-                      },
-                      "sameRoleAccept": {
-                        "type": "boolean"
                       }
                     },
                     "type": "object"
@@ -12843,11 +12757,6 @@
                       },
                       "log": {
                         "type": "boolean"
-                      },
-                      "port": {
-                        "maximum": 65535,
-                        "minimum": 0,
-                        "type": "integer"
                       },
                       "protocol": {
                         "enum": [

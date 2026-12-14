@@ -137,11 +137,6 @@ func TestValidateManagementAccessRejectsInvalidSpec(t *testing.T) {
 			spec: api.ManagementAccessSpec{Interfaces: []string{"PPPoESession/wan"}},
 			want: "must reference an Interface name or Interface/<name>",
 		},
-		{
-			name: "invalid cidr",
-			spec: api.ManagementAccessSpec{Interfaces: []string{"mgmt0"}, AllowSourceCIDRs: []string{"192.168.100.1"}},
-			want: "spec.allowSourceCIDRs[0] is invalid",
-		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1096,9 +1091,7 @@ func TestValidateNAT44RuleRequiresValidCIDR(t *testing.T) {
 				TypeMeta: api.TypeMeta{APIVersion: api.NetAPIVersion, Kind: "NAT44Rule"},
 				Metadata: api.ObjectMeta{Name: "lan-to-wan"},
 				Spec: api.NAT44RuleSpec{
-					OutboundInterface: "wan",
-					SourceCIDRs:       []string{"not-a-cidr"},
-					Translation:       api.IPv4NATTranslationSpec{Type: "interfaceAddress"},
+					Type: "masquerade", EgressInterface: "wan", SourceRanges: []string{"not-a-cidr"},
 				},
 			},
 		}},
@@ -1338,7 +1331,7 @@ func TestValidateFirewallRuleAddressSetRef(t *testing.T) {
 				FromZone:           "lan",
 				ToZone:             "wan",
 				Protocol:           "tcp",
-				Port:               443,
+				DestinationPorts:   []api.FirewallPort{"443"},
 				DestinationSetRefs: []string{"IPAddressSet/cloud-service"},
 				Action:             "accept",
 			}},
@@ -1477,70 +1470,6 @@ func TestValidateNAT44FlowDNATPinhole(t *testing.T) {
 	}
 	if err := Validate(router); err == nil || !strings.Contains(err.Error(), "references missing Interface") {
 		t.Fatalf("expected missing interface error, got %v", err)
-	}
-}
-
-func TestValidateNAT44RuleRejectsInvalidPortRange(t *testing.T) {
-	router := &api.Router{
-		TypeMeta: api.TypeMeta{APIVersion: api.RouterAPIVersion, Kind: "Router"},
-		Metadata: api.ObjectMeta{Name: "test"},
-		Spec: api.RouterSpec{Resources: []api.Resource{
-			{
-				TypeMeta: api.TypeMeta{APIVersion: api.NetAPIVersion, Kind: "Interface"},
-				Metadata: api.ObjectMeta{Name: "wan"},
-				Spec:     api.InterfaceSpec{IfName: "ens18", Managed: false},
-			},
-			{
-				TypeMeta: api.TypeMeta{APIVersion: api.NetAPIVersion, Kind: "NAT44Rule"},
-				Metadata: api.ObjectMeta{Name: "lan-to-wan"},
-				Spec: api.NAT44RuleSpec{
-					OutboundInterface: "wan",
-					SourceCIDRs:       []string{"192.168.10.0/24"},
-					Translation: api.IPv4NATTranslationSpec{
-						Type: "interfaceAddress",
-						PortMapping: api.IPv4NATPortMappingSpec{
-							Type:  "range",
-							Start: 65535,
-							End:   1024,
-						},
-					},
-				},
-			},
-		}},
-	}
-
-	if err := Validate(router); err == nil {
-		t.Fatal("expected invalid NAT port range to be rejected")
-	}
-}
-
-func TestValidateNAT44RuleRejectsMixedShapes(t *testing.T) {
-	router := &api.Router{
-		TypeMeta: api.TypeMeta{APIVersion: api.RouterAPIVersion, Kind: "Router"},
-		Metadata: api.ObjectMeta{Name: "test"},
-		Spec: api.RouterSpec{Resources: []api.Resource{
-			{
-				TypeMeta: api.TypeMeta{APIVersion: api.NetAPIVersion, Kind: "Interface"},
-				Metadata: api.ObjectMeta{Name: "wan"},
-				Spec:     api.InterfaceSpec{IfName: "ens18", Managed: false},
-			},
-			{
-				TypeMeta: api.TypeMeta{APIVersion: api.NetAPIVersion, Kind: "NAT44Rule"},
-				Metadata: api.ObjectMeta{Name: "lan-to-wan"},
-				Spec: api.NAT44RuleSpec{
-					Type:              "masquerade",
-					EgressInterface:   "wan",
-					SourceRanges:      []string{"192.168.10.0/24"},
-					OutboundInterface: "wan",
-					SourceCIDRs:       []string{"192.168.10.0/24"},
-					Translation:       api.IPv4NATTranslationSpec{Type: "interfaceAddress"},
-				},
-			},
-		}},
-	}
-
-	if err := Validate(router); err == nil || !strings.Contains(err.Error(), "must not mix") {
-		t.Fatalf("expected mixed NAT44Rule shape to be rejected, got %v", err)
 	}
 }
 

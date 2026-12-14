@@ -38,11 +38,6 @@ func validateFirewallResource(res api.Resource, targetOS platform.OS) (bool, err
 			}
 			seen[name] = true
 		}
-		for i, cidr := range spec.AllowSourceCIDRs {
-			if _, err := netip.ParsePrefix(strings.TrimSpace(cidr)); err != nil {
-				return true, fmt.Errorf("%s spec.allowSourceCIDRs[%d] is invalid: %w", res.ID(), i, err)
-			}
-		}
 	case "TrafficFlowLog":
 		if res.APIVersion != api.NetAPIVersion {
 			return true, fmt.Errorf("%s must use apiVersion %s", res.ID(), api.NetAPIVersion)
@@ -66,12 +61,6 @@ func validateFirewallResource(res api.Resource, targetOS platform.OS) (bool, err
 		spec, err := res.NAT44RuleSpec()
 		if err != nil {
 			return true, err
-		}
-		if spec.OutboundInterface != "" || len(spec.SourceCIDRs) > 0 || spec.Translation.Type != "" {
-			if err := validateNAT44SourceNATShape(res.ID(), spec); err != nil {
-				return true, err
-			}
-			break
 		}
 		switch spec.Type {
 		case "masquerade", "snat":
@@ -729,9 +718,6 @@ func validateFirewallResource(res api.Resource, targetOS platform.OS) (bool, err
 		case "", "tcp", "udp", "icmp", "icmpv6", "ipv6-icmp", "ipip":
 		default:
 			return true, fmt.Errorf("%s spec.protocol must be tcp, udp, icmp, icmpv6, ipv6-icmp, or ipip", res.ID())
-		}
-		if spec.Port != 0 && len(spec.DestinationPorts) > 0 {
-			return true, fmt.Errorf("%s spec.port and spec.destinationPorts are mutually exclusive", res.ID())
 		}
 		if err := validateFirewallRulePorts(res.ID(), spec); err != nil {
 			return true, err

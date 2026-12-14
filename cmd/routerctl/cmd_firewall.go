@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/imksoo/routerd/pkg/api"
@@ -96,6 +97,23 @@ func firewallZonesForCLI(router *api.Router) []firewallZoneCLI {
 	return out
 }
 
+func firewallDestinationPortMatches(ports []api.FirewallPort, port int) bool {
+	for _, candidate := range ports {
+		first, last, ranged := strings.Cut(strings.TrimSpace(string(candidate)), "-")
+		start, _ := strconv.Atoi(strings.TrimSpace(first))
+		if !ranged && port == start {
+			return true
+		}
+		if ranged {
+			end, _ := strconv.Atoi(strings.TrimSpace(last))
+			if port >= start && port <= end {
+				return true
+			}
+		}
+	}
+	return len(ports) == 0
+}
+
 func firewallDecisionForCLI(router *api.Router, from, to, proto string, dport int) (string, string) {
 	for _, res := range router.Spec.Resources {
 		if res.APIVersion != api.FirewallAPIVersion || res.Kind != "FirewallRule" {
@@ -108,7 +126,7 @@ func firewallDecisionForCLI(router *api.Router, from, to, proto string, dport in
 		if spec.Protocol != "" && proto != "" && spec.Protocol != proto {
 			continue
 		}
-		if spec.Port != 0 && dport != 0 && spec.Port != dport {
+		if dport != 0 && !firewallDestinationPortMatches(spec.DestinationPorts, dport) {
 			continue
 		}
 		return spec.Action, "user/" + res.Metadata.Name

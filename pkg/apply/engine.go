@@ -171,7 +171,7 @@ func (e *Engine) evaluate(router, declared *api.Router, includePlan bool) (*Resu
 		case "EgressRoutePolicy":
 			e.observeEgressRoutePolicy(res, aliases, includePlan, &rr)
 		case "NAT44Rule":
-			e.observeNAT44Rule(res, aliases, policies, includePlan, &rr)
+			e.observeNAT44Rule(res, aliases, includePlan, &rr)
 		case "NAT44FlowDNATPinhole":
 			e.observeNAT44FlowDNATPinhole(res, aliases, includePlan, &rr)
 		case "ManagementAccess":
@@ -1545,59 +1545,11 @@ func (e *Engine) observeVXLANTunnel(res api.Resource, aliases map[string]string,
 	}
 }
 
-func (e *Engine) observeNAT44SourceNATFields(spec api.NAT44RuleSpec, aliases map[string]string, policies map[string]interfacePolicy, includePlan bool, rr *ResourceResult) {
-	outIfName := aliases[spec.OutboundInterface]
-	policy := policies[spec.OutboundInterface]
-
-	rr.Observed["outboundInterface"] = spec.OutboundInterface
-	rr.Observed["outboundIfname"] = outIfName
-	rr.Observed["sourceCIDRs"] = strings.Join(spec.SourceCIDRs, ",")
-	rr.Observed["translationType"] = spec.Translation.Type
-	if spec.Translation.Address != "" {
-		rr.Observed["translationAddress"] = spec.Translation.Address
-	}
-	if len(spec.Translation.Addresses) > 0 {
-		rr.Observed["translationAddresses"] = strings.Join(spec.Translation.Addresses, ",")
-	}
-	portMapping := defaultString(spec.Translation.PortMapping.Type, "auto")
-	rr.Observed["portMapping"] = portMapping
-	if portMapping == "range" {
-		rr.Observed["portRange"] = fmt.Sprintf("%d-%d", spec.Translation.PortMapping.Start, spec.Translation.PortMapping.End)
-	}
-
-	if !includePlan {
-		return
-	}
-	if !policy.Managed {
-		rr.Plan = append(rr.Plan, "plan NAT rule for externally managed outbound interface")
-	}
-	switch spec.Translation.Type {
-	case "interfaceAddress":
-		rr.Plan = append(rr.Plan, fmt.Sprintf("ensure IPv4 source NAT for %s via interface address on %s", strings.Join(spec.SourceCIDRs, ","), outIfName))
-	case "address":
-		rr.Plan = append(rr.Plan, fmt.Sprintf("ensure IPv4 source NAT for %s to %s via %s", strings.Join(spec.SourceCIDRs, ","), spec.Translation.Address, outIfName))
-	case "pool":
-		rr.Plan = append(rr.Plan, fmt.Sprintf("ensure IPv4 source NAT for %s to pool %s via %s", strings.Join(spec.SourceCIDRs, ","), strings.Join(spec.Translation.Addresses, ","), outIfName))
-	}
-	switch portMapping {
-	case "auto":
-		rr.Plan = append(rr.Plan, "use automatic source port mapping")
-	case "preserve":
-		rr.Plan = append(rr.Plan, "preserve source ports when supported")
-	case "range":
-		rr.Plan = append(rr.Plan, fmt.Sprintf("map source ports to %d-%d", spec.Translation.PortMapping.Start, spec.Translation.PortMapping.End))
-	}
-}
-
-func (e *Engine) observeNAT44Rule(res api.Resource, aliases map[string]string, policies map[string]interfacePolicy, includePlan bool, rr *ResourceResult) {
+func (e *Engine) observeNAT44Rule(res api.Resource, aliases map[string]string, includePlan bool, rr *ResourceResult) {
 	spec, err := res.NAT44RuleSpec()
 	if err != nil {
 		rr.Phase = "Blocked"
 		rr.Warnings = append(rr.Warnings, err.Error())
-		return
-	}
-	if spec.OutboundInterface != "" || len(spec.SourceCIDRs) > 0 || spec.Translation.Type != "" {
-		e.observeNAT44SourceNATFields(spec, aliases, policies, includePlan, rr)
 		return
 	}
 	if spec.EgressInterface != "" {
@@ -1717,7 +1669,7 @@ func (e *Engine) observeEgressRoutePolicy(res api.Resource, aliases map[string]s
 			rr.Plan = append(rr.Plan, fmt.Sprintf("candidate %s priority %d via %s gatewaySource=%s", defaultString(candidate.Name, candidate.EffectiveInterface()), candidate.Priority, aliases[candidate.EffectiveInterface()], defaultString(candidate.GatewaySource, "none")))
 			continue
 		}
-		rr.Plan = append(rr.Plan, fmt.Sprintf("candidate %s marks packets with 0x%x and routes via table %d", defaultString(candidate.Name, candidate.EffectiveInterface()), candidate.Mark, candidate.EffectiveTable()))
+		rr.Plan = append(rr.Plan, fmt.Sprintf("candidate %s marks packets with 0x%x and routes via table %d", defaultString(candidate.Name, candidate.EffectiveInterface()), candidate.Mark, candidate.Table))
 	}
 }
 
@@ -1769,7 +1721,6 @@ func (e *Engine) observeFirewallPolicy(res api.Resource, includePlan bool, rr *R
 		return
 	}
 	rr.Observed["logDeny"] = fmt.Sprintf("%t", spec.LogDeny)
-	rr.Observed["sameRoleAccept"] = fmt.Sprintf("%t", spec.SameRoleAccept)
 	if includePlan {
 		rr.Plan = append(rr.Plan, "ensure stateful firewall policy matrix for untrust/trust/mgmt roles")
 		rr.Plan = append(rr.Plan, "allow established/related traffic, loopback, and required ICMPv6")
@@ -1786,13 +1737,10 @@ func (e *Engine) observeFirewallRule(res api.Resource, includePlan bool, rr *Res
 	rr.Observed["fromZone"] = spec.FromZone
 	rr.Observed["toZone"] = spec.ToZone
 	rr.Observed["protocol"] = spec.Protocol
-	if spec.Port != 0 {
-		rr.Observed["port"] = fmt.Sprintf("%d", spec.Port)
-	}
 	rr.Observed["action"] = spec.Action
 	rr.Observed["srcCIDRs"] = strings.Join(spec.SourceCIDRs, ",")
 	if includePlan {
-		rr.Plan = append(rr.Plan, fmt.Sprintf("%s %s/%d from %s to %s", spec.Action, defaultString(spec.Protocol, "any"), spec.Port, spec.FromZone, spec.ToZone))
+		rr.Plan = append(rr.Plan, fmt.Sprintf("%s %s from %s to %s", spec.Action, defaultString(spec.Protocol, "any"), spec.FromZone, spec.ToZone))
 	}
 }
 

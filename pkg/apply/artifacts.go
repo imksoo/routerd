@@ -584,7 +584,7 @@ func egressRoutePolicyHasTargetCandidates(spec api.EgressRoutePolicySpec) bool {
 }
 
 func egressPolicyTargetArtifacts(target api.EgressRoutePolicyTarget, aliases map[string]string) []resource.Intent {
-	table := target.EffectiveTable()
+	table := target.Table
 	if target.Priority == 0 || target.Mark == 0 || table == 0 {
 		return nil
 	}
@@ -619,11 +619,9 @@ func egressTargetFromCandidate(candidate api.EgressRoutePolicyCandidate) api.Egr
 		Name:        candidate.Name,
 		Interface:   candidate.EffectiveInterface(),
 		Table:       candidate.Table,
-		RouteTable:  candidate.RouteTable,
 		Priority:    candidate.Priority,
 		Mark:        candidate.Mark,
 		RouteMetric: candidate.RouteMetric,
-		Metric:      candidate.Metric,
 		HealthCheck: candidate.HealthCheck,
 	}
 }

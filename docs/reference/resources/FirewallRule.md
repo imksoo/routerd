@@ -10,7 +10,7 @@ Declare a named accept/drop/reject rule for a zone path, with address/protocol/p
 
 - fromZone, toZone and action are required. Zone names must exist or be self. Although fromZone=self passes validation, these renderers do not generate a self-origin chain from it: local outbound traffic follows the OS/output policy instead.
 - Rules are sorted by metadata.name, not YAML order. Existing state, IPv6 control traffic and generated service/ingress allowances can be accepted earlier. PF also emits broad implicit passes before explicit rules; for forwarded PF rules toZone does not add an output-interface/destination-zone match, so specify destinationCIDRs when destination scope is needed.
-- port and destinationPorts are mutually exclusive. Any source/destination port requires tcp or udp. A range must be the only entry in its list; numeric ports and start-end strings are accepted. ICMP type selectors require their matching protocol.
+- Any source/destination port requires tcp or udp. A range must be the only entry in its list; numeric ports and start-end strings are accepted. ICMP type selectors require their matching protocol.
 - On Linux, source CIDRs are alternatives; destinationCIDRs and destinationSetRefs form a union; excluded sets are then subtracted. Source/destination/protocol families must be compatible. PF currently ignores address-set references, rateLimit and connLimit despite validation accepting them.
 - Linux rateLimit matches traffic OVER the configured rate, and connLimit matches counts OVER maxPerSource; the rule action is applied to the excess. Use a suitable drop/reject action for limiting. With both enabled they produce separate alternatives, not an AND of both thresholds.
 
@@ -45,7 +45,6 @@ This is explanatory notation, not YAML to copy. Unbracketed fields are required 
     [ icmpType: <string> ]
     [ icmpv6Type: <string> ]
     [ log: <boolean> ]
-    [ port: <integer> ]
     [ protocol: ("" | "tcp" | "udp" | "icmp" | "icmpv6" | "ipv6-icmp" | "ipip") ]
     [ rateLimit:
         [ burst: <integer> ]
@@ -77,9 +76,8 @@ Required children of optional objects apply only when their parent is used. Othe
 | `spec.destinationSetRefs` | *Optional* | array | Optional existing IPAddressSet/<name> references, default empty; current PF does not enforce them. Linux references the enabled IPv4/IPv6 nftables sets. |
 | `spec.excludeDestinationSetRefs` | *Optional* | array | Optional existing IPAddressSet/<name> references subtracted from Linux destination matches. Default empty; current PF ignores them. |
 | `spec.protocol` | *Optional* | string; enum=["", "tcp", "udp", "icmp", "icmpv6", "ipv6-icmp", "ipip"] | Default empty means any protocol. Allowed tcp, udp, icmp, icmpv6, ipv6-icmp, ipip. Here ipip is IPv4 encapsulation in IPv6 (IPv6 next-header 4), not an IPv4-underlay tunnel protocol rule. |
-| `spec.port` | *Optional* | integer; minimum=0; maximum=65535 | Optional single destination port, default 0 means absent. Positive 1–65535 requires tcp/udp and excludes destinationPorts. |
 | `spec.sourcePorts` | *Optional* | array | Optional tcp/udp source-port OR list; each port 1–65535 or a sole start-end range. Default empty means any source port. |
-| `spec.destinationPorts` | *Optional* | array | Optional tcp/udp destination-port OR list with the same port/range rules. Mutually exclusive with nonzero port; default empty means unrestricted. |
+| `spec.destinationPorts` | *Optional* | array | Optional TCP/UDP destination ports with the same numeric and range constraints as sourcePorts. An empty list matches any destination port. |
 | `spec.icmpType` | *Optional* | string | Optional named IPv4 ICMP type, requires icmp. Supported: echo-reply, destination-unreachable, source-quench, redirect, echo-request, router-advertisement, router-solicitation, time-exceeded, parameter-problem, timestamp-request, timestamp-reply. Empty means all types. Camel-case key overrides the accepted YAML alias icmp-type. |
 | `spec.icmpv6Type` | *Optional* | string | Optional IPv6 ICMP name, requires icmpv6/ipv6-icmp. Supported destination-unreachable, packet-too-big, time-exceeded, parameter-problem, echo-request/reply, router-solicit/advert, neighbor-solicit/advert and their nd- aliases. Empty means all types. Overrides YAML alias icmpv6-type. |
 | `spec.action` | **Required** | string; enum=["accept", "drop", "reject"] | Required accept, drop or reject; no default. With rate/connection predicates on Linux, applies to excess traffic rather than defining an allowed quota. |

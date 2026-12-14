@@ -8,7 +8,7 @@
 
 ## 指定條件與參照關係
 
-- 沒有必填 spec 欄位。logDeny 在多個資源間取 OR。產生器的 sameRoleAccept 從 true 開始且沒有設為 false 的路徑，因此目前填 false 也無法停用相同角色間轉送。
+- 沒有必填欄位。任一原則啟用 logDeny 即記錄拒絕。同角色區域間預設允許轉送。
 - Linux nftables 與 FreeBSD PF 的隱含/明確規則順序不同。PF 在已允許路徑的明確拒絕前產生廣泛隱含允許；Linux 在該區域配對的隱含動作前產生明確規則。不可假定明確拒絕能覆蓋所有隱含、控制或狀態例外。
 
 ## 設定語法
@@ -22,7 +22,6 @@
     name: "<name>"
   spec:
     [ logDeny: <boolean> ]
-    [ sameRoleAccept: <boolean> ]
 ```
 
 ## 欄位意義與預設值
@@ -32,7 +31,6 @@
 | YAML | 指定要求 | 型別與限制 | 欄位意義與預設值 |
 | --- | --- | --- | --- |
 | `spec.logDeny` | *選填* | boolean | 預設 false，任一資源為 true 即啟用 Linux 隱含 input/forward 拒絕紀錄。明確 drop 仍需其 log 旗標。目前 PF 不讀取此選項。 |
-| `spec.sameRoleAccept` | *選填* | boolean | 解碼預設 false，但產生器有效預設固定 true，false 無效。Linux 包含 untrust 對 untrust；PF 不產生其廣泛隱含轉送允許。 |
 
 實作: [pkg/api/specs.go](https://github.com/imksoo/routerd/blob/main/pkg/api/specs.go) · [pkg/config/validate_firewall.go](https://github.com/imksoo/routerd/blob/main/pkg/config/validate_firewall.go) · [pkg/render/nftables.go](https://github.com/imksoo/routerd/blob/main/pkg/render/nftables.go) · [pkg/render/pf.go](https://github.com/imksoo/routerd/blob/main/pkg/render/pf.go)
 

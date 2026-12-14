@@ -67,4 +67,3 @@ spec:
         name: default
       spec:
         defaultAction: deny
-        sameRoleAccept: true

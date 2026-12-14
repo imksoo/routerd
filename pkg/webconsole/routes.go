@@ -137,8 +137,8 @@ func (h Handler) configuredRouteEntries(resources []routerstate.ObjectStatus) []
 					Destination: "default",
 					Gateway:     candidate.Gateway,
 					Device:      candidate.EffectiveInterface(),
-					Table:       routeMetricText(strconv.Itoa(candidate.EffectiveTable())),
-					Metric:      routeMetricText(strconv.Itoa(candidate.EffectiveMetric())),
+					Table:       routeMetricText(strconv.Itoa(candidate.Table)),
+					Metric:      routeMetricText(strconv.Itoa(candidate.RouteMetric)),
 					Phase:       stringFromMap(status, "phase"),
 					ObservedAt:  stringutil.FirstNonBlank(stringFromMap(status, "observedAt"), stringFromMap(status, "updatedAt")),
 				})

@@ -1215,7 +1215,7 @@ func nftFirewallRuleExprs(name string, spec api.FirewallRuleSpec, logging firewa
 	}
 	var common []string
 	srcPorts := firewallSourcePorts(spec)
-	dstPorts := firewallDestinationPorts(spec)
+	dstPorts := spec.DestinationPorts
 	if proto := nftFirewallProtocol(spec.Protocol); proto != "" && len(srcPorts) == 0 && len(dstPorts) == 0 {
 		common = append(common, proto)
 	}
@@ -1343,16 +1343,6 @@ func nftFirewallProtocolFamily(protocol string) string {
 
 func firewallSourcePorts(spec api.FirewallRuleSpec) []api.FirewallPort {
 	return spec.SourcePorts
-}
-
-func firewallDestinationPorts(spec api.FirewallRuleSpec) []api.FirewallPort {
-	if len(spec.DestinationPorts) > 0 {
-		return spec.DestinationPorts
-	}
-	if spec.Port != 0 {
-		return []api.FirewallPort{api.FirewallPort(strconv.Itoa(spec.Port))}
-	}
-	return nil
 }
 
 func nftPortMatch(protocol, direction string, ports []api.FirewallPort) string {
@@ -2261,7 +2251,7 @@ func egressHashTargetIdentity(target api.EgressRoutePolicyTarget) string {
 		target.Name,
 		target.EffectiveInterface(),
 		fmt.Sprintf("mark-%08x", target.Mark),
-		strconv.Itoa(target.EffectiveTable()),
+		strconv.Itoa(target.Table),
 	}, "\x1f")
 }
 
