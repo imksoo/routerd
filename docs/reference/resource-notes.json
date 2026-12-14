@@ -3163,12 +3163,6 @@
         "必填且不可為空的 Interface 名稱或 Interface/name 清單。正規化後重複會被拒絕。指的是已宣告資源，不是任意 OS 名稱。",
         "必填且不可为空的 Interface 名称或 Interface/name 列表。规范化后重复会被拒绝。指的是已声明资源，不是任意 OS 名称。"
       ],
-      "allowSourceCIDRs": [
-        "Optional IPv4/IPv6 CIDR list, default empty. Syntax is validated, but the current management check and firewall renderers do not consume it. It does not enforce a source-address access list.",
-        "IPv4・IPv6のCIDR一覧で、既定は空です。書式は検証しますが、現行の管理経路検査・ファイアウォール出力では使用しません。送信元アドレスのアクセス制限にはなりません。",
-        "選用的 IPv4/IPv6 CIDR 清單，預設為空。會驗證語法，但目前管理檢查與防火牆產生器不使用此欄位，不會強制來源位址存取限制。",
-        "可选的 IPv4/IPv6 CIDR 列表，默认为空。会验证语法，但目前管理检查与防火墙生成器不使用此字段，不会强制源地址访问限制。"
-      ],
       "requireWebConsoleBound": [
         "Default true. An enabled WebConsole explicitly listening on 0.0.0.0 or :: produces fail; false downgrades that finding to warn. With multiple ManagementAccess resources, any omitted/true value keeps this requirement enabled. A derived listen address produces only a warning; omitted listenAddress without a source is not flagged here.",
         "既定はtrueです。有効なWebConsoleが0.0.0.0または::を明示して待ち受けるとfail、falseならwarnです。複数のManagementAccessがある場合、いずれか1件の省略・trueでこの条件を有効にします。動的な待受アドレスは警告だけで、参照もないlistenAddress省略にはここでは指摘しません。",
@@ -5048,10 +5042,10 @@
     ],
     "rules": [
       [
-        "No spec field is mandatory. logDeny is ORed across resources. sameRoleAccept starts true in the renderer and no false assignment exists, so setting false does not disable same-role forwarding in the current implementation.",
-        "必須のspec項目はありません。logDenyは複数定義のORです。描画側のsameRoleAcceptはtrueで開始しfalseを代入する経路がないため、現行実装ではfalseを指定しても同じ区分間の転送を無効化できません。",
-        "沒有必填 spec 欄位。logDeny 在多個資源間取 OR。產生器的 sameRoleAccept 從 true 開始且沒有設為 false 的路徑，因此目前填 false 也無法停用相同角色間轉送。",
-        "没有必填 spec 字段。logDeny 在多个资源间取 OR。生成器的 sameRoleAccept 从 true 开始且没有设为 false 的路径，因此当前填 false 也无法禁用相同角色间转发。"
+        "No spec field is mandatory. Deny logging is enabled if any policy sets logDeny. Forwarding between zones of the same role is allowed by default.",
+        "必須項目はありません。いずれかのポリシーでlogDenyを有効にすると拒否を記録します。同じロールのゾーン間は既定で転送を許可します。",
+        "沒有必填欄位。任一原則啟用 logDeny 即記錄拒絕。同角色區域間預設允許轉送。",
+        "没有必填字段。任一策略启用 logDeny 即记录拒绝。同角色区域间默认允许转发。"
       ],
       [
         "Linux nftables and FreeBSD PF have different implicit/explicit ordering. PF emits broad implicit passes before explicit deny rules for accepted paths; Linux emits explicit zone-pair rules before that pair’s implicit action. Do not assume an explicit deny overrides every implicit/control/state exception.",
@@ -5066,12 +5060,6 @@
         "既定falseです。いずれかがtrueならLinuxの暗黙input・forward拒否ログを有効にします。明示dropにはそのルールのlogが必要です。現行PFは本項目を読みません。",
         "預設 false，任一資源為 true 即啟用 Linux 隱含 input/forward 拒絕紀錄。明確 drop 仍需其 log 旗標。目前 PF 不讀取此選項。",
         "默认 false，任一资源为 true 即启用 Linux 隐式 input/forward 拒绝日志。明确 drop 仍需其 log 标志。当前 PF 不读取此选项。"
-      ],
-      "sameRoleAccept": [
-        "Decoded default false, but effective renderer default is always true and false has no effect. This includes untrust-to-untrust in Linux. PF skips its broad untrust-to-untrust forwarding pass.",
-        "デコード時の既定はfalseですが、実効値は常にtrueでfalseの効果はありません。Linuxではuntrust同士も含みます。PFはuntrust同士の広い暗黙転送許可を出しません。",
-        "解碼預設 false，但產生器有效預設固定 true，false 無效。Linux 包含 untrust 對 untrust；PF 不產生其廣泛隱含轉送允許。",
-        "解码默认 false，但生成器有效默认固定 true，false 无效。Linux 包含 untrust 对 untrust；PF 不生成其广泛隐式转发允许。"
       ]
     },
     "sources": [
@@ -5102,8 +5090,8 @@
         "规则按 metadata.name 排序，不按 YAML 顺序。已有状态、IPv6 控制流量与生成的服务/入口允许可能先匹配。PF 也先生成广泛隐式允许；转发规则的 toZone 不形成输出接口或目标区域条件，需要目标范围时请指定 destinationCIDRs。"
       ],
       [
-        "port and destinationPorts are mutually exclusive. Any source/destination port requires tcp or udp. A range must be the only entry in its list; numeric ports and start-end strings are accepted. ICMP type selectors require their matching protocol.",
-        "portとdestinationPortsは排他です。送信元・宛先ポートの指定にはtcpまたはudpが必要です。範囲は一覧内の唯一の項目とし、数値ポート・start-end文字列を指定できます。ICMP型には対応するプロトコルが必要です。",
+        "Any source/destination port requires tcp or udp. A range must be the only entry in its list; numeric ports and start-end strings are accepted. ICMP type selectors require their matching protocol.",
+        "送信元・宛先ポートの指定にはtcpまたはudpが必要です。範囲は一覧内の唯一の項目とし、数値ポート・start-end文字列を指定できます。ICMP型には対応するプロトコルが必要です。",
         "port 與 destinationPorts 互斥。指定來源或目的連接埠需要 tcp/udp。範圍須為清單中唯一項目；接受數值連接埠與 start-end 字串。ICMP 型別需要對應協定。",
         "port 与 destinationPorts 互斥。指定源或目标端口需要 tcp/udp。范围须为列表中唯一条目；接受数值端口与 start-end 字符串。ICMP 类型需要对应协议。"
       ],
@@ -5163,12 +5151,6 @@
         "預設空為任意協定。接受 tcp、udp、icmp、icmpv6、ipv6-icmp、ipip。此處 ipip 是 IPv6 內封裝 IPv4（next-header 4），不是 IPv4 底層通道協定規則。",
         "默认空为任意协议。接受 tcp、udp、icmp、icmpv6、ipv6-icmp、ipip。此处 ipip 是 IPv6 内封装 IPv4（next-header 4），不是 IPv4 底层隧道协议规则。"
       ],
-      "port": [
-        "Optional single destination port, default 0 means absent. Positive 1–65535 requires tcp/udp and excludes destinationPorts.",
-        "任意の単一宛先ポートで、既定0は指定なしです。1～65535にはtcp・udpが必要で、destinationPortsと排他です。",
-        "選用單一目的連接埠，預設 0 為未指定。正值 1–65535 需要 tcp/udp，且與 destinationPorts 互斥。",
-        "可选单一目标端口，默认 0 为未指定。正值 1–65535 需要 tcp/udp，且与 destinationPorts 互斥。"
-      ],
       "sourcePorts": [
         "Optional tcp/udp source-port OR list; each port 1–65535 or a sole start-end range. Default empty means any source port.",
         "任意のtcp・udp送信元ポートOR一覧です。各値は1～65535か唯一のstart-end範囲とし、既定の空はポート不問です。",
@@ -5176,10 +5158,10 @@
         "可选 tcp/udp 源端口 OR 列表，各值为 1–65535 或唯一 start-end 范围。默认空为任意源端口。"
       ],
       "destinationPorts": [
-        "Optional tcp/udp destination-port OR list with the same port/range rules. Mutually exclusive with nonzero port; default empty means unrestricted.",
-        "任意のtcp・udp宛先ポートOR一覧で、送信元と同じ数値・範囲制約です。0以外のportと排他で、既定の空は制限なしです。",
-        "選用 tcp/udp 目的連接埠 OR 清單，規則與來源相同。與非零 port 互斥，預設空為不限制。",
-        "可选 tcp/udp 目标端口 OR 列表，规则与源相同。与非零 port 互斥，默认空为不限制。"
+        "Optional TCP/UDP destination ports with the same numeric and range constraints as sourcePorts. An empty list matches any destination port.",
+        "TCP・UDPの宛先ポートの一覧です。数値と範囲の制約はsourcePortsと同じです。空の一覧はすべての宛先ポートに一致します。",
+        "選用 TCP/UDP 目的連接埠清單，與 sourcePorts 有相同的數值及範圍限制。空清單符合所有目的連接埠。",
+        "可选 TCP/UDP 目标端口列表，与 sourcePorts 有相同的数值和范围限制。空列表匹配所有目标端口。"
       ],
       "icmpType": [
         "Optional named IPv4 ICMP type, requires icmp. Supported: echo-reply, destination-unreachable, source-quench, redirect, echo-request, router-advertisement, router-solicitation, time-exceeded, parameter-problem, timestamp-request, timestamp-reply. Empty means all types. Camel-case key overrides the accepted YAML alias icmp-type.",
@@ -7663,18 +7645,6 @@
         "snat 必须且只能提供 snatAddress 或 snatAddressFrom 其中之一；masquerade 禁止两者。动态来源遵循通用 resource/field 验证，无可用地址时维持 Pending；optional 不会跳过 SNAT 地址需求。"
       ],
       [
-        "The alternative outboundInterface/sourceCIDRs/translation shape is accepted by validation and shown in plans, but the runtime NAT44 controller does not translate it into its render rule. It can remain Pending or fail rendering rather than apply on Linux. Static PF rendering supports only interfaceAddress/address of this shape, not pool; portMapping has no renderer effect. Do not use this shape as a working runtime configuration.",
-        "別形状のoutboundInterface・sourceCIDRs・translationは検証・計画にありますが、実行NAT44コントローラーは描画ルールへ変換しません。Linuxで適用されずPendingや描画エラーになる場合があります。静的PFはこの形状のinterfaceAddress・addressだけに対応しpoolは非対応です。portMappingも描画効果がありません。動作する実行設定として使わないでください。",
-        "替代 outboundInterface/sourceCIDRs/translation 形式可通過驗證並出現在計畫，但執行 NAT44 控制器不會轉成渲染規則；Linux 可能維持 Pending 或產生錯誤而不套用。靜態 PF 僅支援此形式的 interfaceAddress/address，不支援 pool；portMapping 無產生效果。請勿視為可用執行設定。",
-        "替代 outboundInterface/sourceCIDRs/translation 形式可通过验证并出现在计划，但运行 NAT44 控制器不会转成渲染规则；Linux 可能维持 Pending 或产生错误而不应用。静态 PF 仅支持此形式的 interfaceAddress/address，不支持 pool；portMapping 无生成效果。请勿视为可用运行配置。"
-      ],
-      [
-        "The two shapes are mutually exclusive. Alternative shape requires outboundInterface, nonempty IPv4 sourceCIDRs and translation.type; it prohibits all traditional type/egress/sourceRanges/destination/SNAT fields. Irrelevant translation.address/addresses are not mutually rejected, but only the selected branch would use them.",
-        "2形状は排他です。別形状はoutboundInterface・1件以上のIPv4 sourceCIDRs・translation.typeが必須で、従来形状のtype・egress・sourceRanges・宛先・SNAT項目を併用できません。translation.address・addressesの不要側は拒否されませんが、選択した分岐だけが使います。",
-        "兩種形式互斥。替代形式需 outboundInterface、非空 IPv4 sourceCIDRs 與 translation.type，禁止傳統 type/egress/sourceRanges/目的/SNAT 欄位。未使用的 translation.address/addresses 不互斥拒絕，但僅選定分支會使用。",
-        "两种形式互斥。替代形式需 outboundInterface、非空 IPv4 sourceCIDRs 与 translation.type，禁止传统 type/egress/sourceRanges/目标/SNAT 字段。未使用的 translation.address/addresses 不互斥拒绝，但仅所选分支会使用。"
-      ],
-      [
         "Linux combines destinationCIDRs and destinationSetRefs as alternatives, then excludes the configured CIDRs/sets. PF applies static destination/exclusion CIDRs but ignores both address-set reference lists. Rule ordering uses metadata.name, not YAML order.",
         "LinuxはdestinationCIDRs・destinationSetRefsをORにし、指定CIDR・集合を除外します。PFは静的宛先・除外CIDRを適用しますが、アドレス集合参照は両一覧とも使いません。ルール順はYAML順でなくmetadata.name順です。",
         "Linux 將 destinationCIDRs 與 destinationSetRefs 作 OR，再排除指定 CIDR/集合。PF 套用靜態目的與排除 CIDR，但忽略兩個位址集合參照清單。規則依 metadata.name 排序，不依 YAML 順序。",
@@ -7683,10 +7653,10 @@
     ],
     "fields": {
       "type": [
-        "Required in runtime shape: masquerade uses the egress address, snat uses a supplied address. No default; prohibited with alternative source-NAT fields.",
-        "実行形状で必須です。masqueradeは送信側アドレス、snatは指定アドレスを使います。既定なしで別形状とは併用禁止です。",
-        "執行形式必填：masquerade 使用輸出位址，snat 使用提供位址。無預設；不可搭配替代形式。",
-        "运行形式必填：masquerade 使用输出地址，snat 使用提供地址。无默认；不可搭配替代形式。"
+        "Required. masquerade uses the egress interface address; snat uses the supplied address.",
+        "必須です。masqueradeは送出インターフェースのアドレスを使い、snatは指定したアドレスを使います。",
+        "必填。masquerade 使用輸出介面的位址，snat 使用指定的位址。",
+        "必填。masquerade 使用输出接口的地址，snat 使用指定的地址。"
       ],
       "egressInterface": [
         "Optional bare configured logical interface/tunnel name; if supplied, must resolve in the interface/DSLite index. Takes precedence over egressPolicyRef.",
@@ -7701,10 +7671,10 @@
         "egressInterface 缺省时使用的单独 EgressRoutePolicy 名称。需要 status.phase=Applied 与非空 selectedDevice。NAT44 验证不检查存在性，错名或未解析会 Pending。"
       ],
       "sourceRanges": [
-        "Required nonempty IPv4 CIDR alternatives in runtime shape. No implicit LAN discovery; mutually exclusive with sourceCIDRs/translation shape.",
-        "実行形状で必須の1件以上のIPv4 CIDRです。LAN自動取得はなく、sourceCIDRs・translation形状と排他です。",
-        "執行形式必填非空 IPv4 CIDR OR 清單。不自動探索 LAN，與 sourceCIDRs/translation 形式互斥。",
-        "运行形式必填非空 IPv4 CIDR OR 列表。不自动发现 LAN，与 sourceCIDRs/translation 形式互斥。"
+        "Required list of one or more IPv4 source prefixes.",
+        "送信元のIPv4プレフィックスを1件以上指定します。",
+        "必須指定一個以上的 IPv4 來源網段。",
+        "必须指定一个以上的 IPv4 源网段。"
       ],
       "destinationCIDRs": [
         "Optional IPv4 destination alternatives, default empty. Linux unions with destinationSetRefs; PF uses these static CIDRs.",
@@ -7742,66 +7712,6 @@
         "僅供 snat 的共用 resource/field/optional 來源。先讀狀態，再讀支援的宣告資源欄位；無可用值時 Pending。請指定提供 IPv4 位址的欄位。",
         "仅供 snat 的通用 resource/field/optional 来源。先读状态，再读支持的声明资源字段；无可用值时 Pending。请指定提供 IPv4 地址的字段。"
       ],
-      "outboundInterface": [
-        "Required bare configured interface name for the alternative validated shape; no runtime-controller support as described above. Do not combine with egressInterface/egressPolicyRef.",
-        "別形状で必須の裸の設定インターフェース名です。前述のとおり実行コントローラーは対応しません。egressInterface・egressPolicyRefとの併用は禁止です。",
-        "替代驗證形式必填的單純介面名稱；如上所述執行控制器不支援。不可搭配 egressInterface/egressPolicyRef。",
-        "替代验证形式必填的单独接口名称；如上所述运行控制器不支持。不可搭配 egressInterface/egressPolicyRef。"
-      ],
-      "sourceCIDRs": [
-        "Required nonempty IPv4 prefixes for the alternative shape; no default. Not consumed by the runtime controller.",
-        "別形状で1件以上必須のIPv4プレフィックスです。既定なしで、実行コントローラーは読みません。",
-        "替代形式必填非空 IPv4 前綴，無預設。執行控制器不使用。",
-        "替代形式必填非空 IPv4 前缀，无默认。运行控制器不使用。"
-      ],
-      "translation": [
-        "Alternative-shape translation object; needed with outboundInterface/sourceCIDRs. Validation/planning support is not proof of runtime installation.",
-        "outboundInterface・sourceCIDRsと組み合わせる別形状の変換定義です。検証・計画への対応は実行適用の保証ではありません。",
-        "替代形式的轉換物件，搭配 outboundInterface/sourceCIDRs。通過驗證與出現計畫不代表執行安裝。",
-        "替代形式的转换对象，搭配 outboundInterface/sourceCIDRs。通过验证与出现计划不代表运行安装。"
-      ],
-      "translation.type": [
-        "Required interfaceAddress, address or pool in the alternative shape. Static PF supports interfaceAddress/address only; runtime controller does not apply this shape.",
-        "別形状ではinterfaceAddress・address・poolが必須です。静的PFは前2種だけに対応し、実行コントローラーは本形状を適用しません。",
-        "替代形式必填 interfaceAddress/address/pool。靜態 PF 僅支援前兩者，執行控制器不套用此形式。",
-        "替代形式必填 interfaceAddress/address/pool。静态 PF 仅支持前两者，运行控制器不应用此形式。"
-      ],
-      "translation.address": [
-        "Bare IPv4 required when translation.type=address; default empty. Other translation types do not consume it.",
-        "translation.type=addressで必須の裸のIPv4です。既定は空で、他の型は使いません。",
-        "translation.type=address 時必填純 IPv4，預設空。其他型別不使用。",
-        "translation.type=address 时必填纯 IPv4，默认空。其他类型不使用。"
-      ],
-      "translation.addresses": [
-        "Nonempty bare IPv4 list required when type=pool. Accepted/planned but not implemented by the current runtime controller or static PF renderer.",
-        "type=poolで必須の1件以上の裸のIPv4です。受理・計画されますが、現行の実行コントローラー・静的PFは実装していません。",
-        "type=pool 時必填非空純 IPv4 清單。接受並規劃，但目前執行控制器與靜態 PF 未實作。",
-        "type=pool 时必填非空纯 IPv4 列表。接受并规划，但当前运行控制器与静态 PF 未实现。"
-      ],
-      "translation.portMapping": [
-        "Optional alternative-shape port policy, validated and planned only. Current Linux runtime and PF renderer do not enforce these port settings.",
-        "任意の別形状のポート方針で、検証・計画だけです。現行Linux実行・PF描画はこのポート設定を強制しません。",
-        "選用替代形式連接埠策略，僅驗證與規劃。目前 Linux 執行與 PF 不強制這些設定。",
-        "可选替代形式端口策略，仅验证与规划。当前 Linux 运行与 PF 不强制这些配置。"
-      ],
-      "translation.portMapping.type": [
-        "auto (default), preserve or range. auto/preserve prohibit start/end; range requires both endpoints. Currently no renderer effect.",
-        "auto（既定）・preserve・rangeです。auto・preserveではstart・end禁止、rangeは両端必須です。現行描画の効果はありません。",
-        "auto（預設）、preserve 或 range。auto/preserve 禁止 start/end，range 需要兩端。目前無產生效果。",
-        "auto（默认）、preserve 或 range。auto/preserve 禁止 start/end，range 需要两端。当前无生成效果。"
-      ],
-      "translation.portMapping.start": [
-        "Range start, required only for range: 1–65535 and <= end. Default 0 means absent. Currently validated only.",
-        "range時だけ必須の開始値です。1～65535でend以下、既定0は未指定です。現行では検証だけです。",
-        "僅 range 必填起點，1–65535 且 <= end。預設 0 為未指定，目前僅驗證。",
-        "仅 range 必填起点，1–65535 且 <= end。默认 0 为未指定，当前仅验证。"
-      ],
-      "translation.portMapping.end": [
-        "Range end, required only for range: 1–65535 and >= start. Default 0 means absent. Currently validated only.",
-        "range時だけ必須の終了値です。1～65535でstart以上、既定0は未指定です。現行では検証だけです。",
-        "僅 range 必填終點，1–65535 且 >= start。預設 0 為未指定，目前僅驗證。",
-        "仅 range 必填终点，1–65535 且 >= start。默认 0 为未指定，当前仅验证。"
-      ],
       "when": [
         "Optional common activation condition; default unconditional. Inactive/filtered rules are omitted from effective NAT generation. See common fields for predicate semantics and schema limitations.",
         "共通の有効化条件で、省略は無条件です。不成立で除外したルールは実効NAT生成に含めません。条件とスキーマ制約は共通項を参照してください。",
@@ -7820,17 +7730,11 @@
       "pkg/apply/engine.go"
     ],
     "conditionalFields": [
-      "type",
       "egressInterface",
       "egressPolicyRef",
       "sourceRanges",
       "snatAddress",
-      "snatAddressFrom",
-      "outboundInterface",
-      "sourceCIDRs",
-      "translation",
-      "translation.address",
-      "translation.addresses"
+      "snatAddressFrom"
     ]
   },
   "NAT44FlowDNATPinhole": {
@@ -8170,10 +8074,10 @@
         "选择 event-stream 组合的纯 IPv4 列表，默认空。与 natRules 解析地址合并、去重排序。此列表或 natRules 至少一项必填；conntrackd 不作复制筛选。"
       ],
       "natRules": [
-        "Optional NAT44Rule/name or bare rule names. Reference syntax only is validated, not existence. Event-stream reads declared snatAddress then NAT44Rule status.snatAddress; any unresolved nonexcluded rule blocks the worker with Pending. Alternative translation.address/pool is not resolved here.",
-        "NAT44Rule/nameまたは裸の名前です。存在でなく参照形式だけを検証します。event-streamは宣言snatAddress、次にstatus.snatAddressを読み、除外以外の未解決が1件でもあればPendingです。translation.address・poolは解決しません。",
-        "選用 NAT44Rule/name 或單純規則名，只驗證格式不驗證存在。event-stream 先讀宣告 snatAddress，再讀 status.snatAddress；任一未排除規則未解析會使工作 Pending。不解析 translation.address/pool。",
-        "可选 NAT44Rule/name 或单独规则名，仅验证格式不验证存在。event-stream 先读声明 snatAddress，再读 status.snatAddress；任一未排除规则未解析会使工作 Pending。不解析 translation.address/pool。"
+        "Optional NAT44Rule/name or bare rule names. Reference syntax only is validated, not existence. Event-stream reads declared snatAddress then NAT44Rule status.snatAddress; any unresolved nonexcluded rule blocks the worker with Pending.",
+        "NAT44Rule/nameまたは裸の名前です。存在でなく参照形式だけを検証します。event-streamは宣言snatAddress、次にstatus.snatAddressを読み、除外以外の未解決が1件でもあればPendingです。",
+        "選用 NAT44Rule/name 或單純規則名，只驗證格式不驗證存在。event-stream 先讀宣告 snatAddress，再讀 status.snatAddress；任一未排除規則未解析會使工作 Pending。不解析 ",
+        "可选 NAT44Rule/name 或单独规则名，仅验证格式不验证存在。event-stream 先读声明 snatAddress，再读 status.snatAddress；任一未排除规则未解析会使工作 Pending。不解析 "
       ],
       "excludeNatRules": [
         "Optional NAT44Rule/name or bare names skipped while resolving natRules. Does not subtract explicit snatAddresses or filter conntrackd. Default empty.",
@@ -10908,10 +10812,10 @@
         "mark 按资源与候选顺序写入各合格直接候选标记，重叠匹配可被后规则覆盖，不选单一最大 weight。hash/priority 目标池用地址 jhash、固定 256 桶 rendezvous 映射及 conntrack 标记，无目标权重可设，变更后现有流仍可保留标记。"
       ],
       [
-        "Common device/gateway references require existing resources and explicit provided fields. Gateway modes do not discover DHCP gateways automatically: supply gatewayFrom. Literal aliases table/routeTable and routeMetric/metric cannot both be nonzero. Candidate targets exclude direct device/gateway/table/mark/metric fields; targets are valid only with explicit hash or priority, and need hashFields even though validation only mandates it for hash.",
+        "Common device/gateway references require existing resources and explicit provided fields. Gateway modes do not discover DHCP gateways automatically: supply gatewayFrom. Candidate targets exclude direct device/gateway/table/mark/metric fields; targets are valid only with explicit hash or priority, and need hashFields even though validation only mandates it for hash.",
         "共通device・gateway参照は実在資源・提供field明示が必須です。DHCP gatewayは自動発見せずgatewayFromを指定します。table・routeTable、routeMetric・metricの両非0は不可です。targetsは直接device・gateway・table・mark・metricと排他で、明示hash・priorityだけを許し、検証がhashだけ必須としても生成にはhashFieldsが必要です。",
-        "共用 device/gateway 來源須有既有資源與明確提供欄位。DHCP 閘道不自動探索，須給 gatewayFrom。table/routeTable、routeMetric/metric 不可皆非零。targets 與直接 device/gateway/table/mark/metric 互斥，僅明確 hash/priority 可用；雖驗證僅在 hash 要求，產生仍需 hashFields。",
-        "通用 device/gateway 来源须有现有资源与明确提供字段。DHCP 网关不自动发现，须给 gatewayFrom。table/routeTable、routeMetric/metric 不可均非零。targets 与直接 device/gateway/table/mark/metric 互斥，仅明确 hash/priority 可用；虽验证仅在 hash 要求，生成仍需 hashFields。"
+        "共用 device/gateway 來源須有既有資源與明確提供欄位。DHCP 閘道不自動探索，須給 gatewayFrom。targets 與直接 device/gateway/table/mark/metric 互斥，僅明確 hash/priority 可用；雖驗證僅在 hash 要求，產生仍需 hashFields。",
+        "通用 device/gateway 来源须有现有资源与明确提供字段。DHCP 网关不自动发现，须给 gatewayFrom。targets 与直接 device/gateway/table/mark/metric 互斥，仅明确 hash/priority 可用；虽验证仅在 hash 要求，生成仍需 hashFields。"
       ],
       [
         "Linux target table setup checks actual link presence and skips missing targets. The later hash-map readiness copy checks health for normal non-DS-Lite targets but does not repeat that link-presence check; therefore a configured absent non-DS-Lite device can still receive new hash buckets. Verify target links as well as health before relying on distribution.",
@@ -11072,16 +10976,10 @@
         "空值或 interface，hostTraffic 须 interface，选候选接口第一个非 tentative/deprecated 的全局 IPv6。常规 IPv4 转发及目标池不使用。"
       ],
       "candidates[].table": [
-        "Linux route-table number; schema 0–4294967295, default 0/unconfigured. Nonzero is exclusive with nonzero routeTable. Useful direct steering needs a positive table plus positive priority and mark (hostTraffic mark remains 0). Forbidden when targets exist; FreeBSD requires 0.",
-        "Linux経路表番号でスキーマ0～4294967295、既定0は未設定です。非0のrouteTableと排他です。有効な直接制御は正のtable・priority・markが必要でhostTrafficだけmark 0です。targets候補は禁止、FreeBSDは0必須です。",
-        "Linux 路由表編號，結構描述 0–4294967295，預設 0 未設定。與非零 routeTable 互斥；有效直接導向需正 table/priority/mark（hostTraffic mark 為 0）。targets 候選禁用，FreeBSD 須 0。",
-        "Linux 路由表编号，模式 0–4294967295，默认 0 未配置。与非零 routeTable 互斥；有效直接导向需正 table/priority/mark（hostTraffic mark 为 0）。targets 候选禁用，FreeBSD 须 0。"
-      ],
-      "candidates[].routeTable": [
-        "Alias used only when table is 0; both nonzero rejected. Same range and requirements as table.",
-        "tableが0の場合の別名で、両方非0は拒否します。範囲・条件はtableと同じです。",
-        "table 為 0 時使用的別名，兩者非零拒絕；範圍及要求同 table。",
-        "table 为 0 时使用的别名，两者非零拒绝；范围及要求同 table。"
+        "Linux route table number from 0 to 4294967295. Zero means unconfigured. Direct forwarding uses a positive table, priority and mark; hostTraffic uses mark 0. Omit this field for target pools. FreeBSD requires omission or 0.",
+        "Linuxの経路表番号です。範囲は0～4294967295で、0は未設定です。直接転送には正のtable・priority・markが必要です。hostTrafficではmarkを0にします。targetsを持つ候補では省略します。FreeBSDでは省略または0です。",
+        "Linux 路由表編號，範圍為 0–4294967295，0 表示未設定。直接轉送需正值的 table、priority 與 mark；hostTraffic 的 mark 為 0。有 targets 時請省略。FreeBSD 須省略或填 0。",
+        "Linux 路由表编号，范围为 0–4294967295，0 表示未设置。直接转发需正值的 table、priority 和 mark；hostTraffic 的 mark 为 0。有 targets 时请省略。FreeBSD 须省略或填 0。"
       ],
       "candidates[].priority": [
         "Linux ip rule priority 1–32765 when any direct mark/table/priority is configured; default 0 is not a useful programmed rule. Also a lower-is-better tie breaker for candidate selection; a pool candidate may use it without setting direct table/mark. FreeBSD requires 0.",
@@ -11096,16 +10994,10 @@
         "Linux 数据包/fwmark 标识符，模式 0–4294967295。直接转发需正 mark/table/priority，默认 0 会跳过直接路由表安装。hostTraffic 须 0，池候选及 FreeBSD 禁止非零直接 mark。"
       ],
       "candidates[].routeMetric": [
-        "Nonnegative preferred route-metric field. A nonzero value is exclusive with nonzero metric; effective 0 becomes 50 in Linux table installation, including hostTraffic. Advisory status may still report configured 0. Forbidden with targets; FreeBSD requires 0.",
-        "0以上の優先メトリックです。非0のmetricと排他で、有効0ならhostTrafficを含むLinux適用は50にします。助言状態は設定0を表示する場合があります。targetsは禁止、FreeBSDは0必須です。",
-        "非負優先路由 metric，非零時與非零 metric 互斥；有效 0 在 Linux 安裝含 hostTraffic 時轉為 50，建議狀態仍可能回報 0。targets 禁用，FreeBSD 須 0。",
-        "非负优先路由 metric，非零时与非零 metric 互斥；有效 0 在 Linux 安装含 hostTraffic 时转为 50，建议状态仍可能报告 0。targets 禁用，FreeBSD 须 0。"
-      ],
-      "candidates[].metric": [
-        "Alias fallback when routeMetric is 0; nonzero aliases cannot coexist. Same effective default 50 for programmed Linux routes.",
-        "routeMetricが0の場合の別名です。両方非0は不可で、Linux適用時の有効既定は同じ50です。",
-        "routeMetric 為 0 時的替代別名，兩者非零不可並用，Linux 程式化路由有效預設亦為 50。",
-        "routeMetric 为 0 时的替代别名，两者非零不可并用，Linux 编程路由有效默认也为 50。"
+        "Nonnegative route metric. Linux uses 50 when the configured value is zero or omitted, including for hostTraffic. Advisory status can still show 0. Omit when targets are set. FreeBSD requires omission or 0.",
+        "0以上の経路メトリックです。Linuxでは省略または0の場合、hostTrafficを含め50で適用します。選択状況の表示では0になる場合があります。targetsを持つ候補では省略します。FreeBSDでは省略または0です。",
+        "非負路由度量。Linux 安裝時省略或填 0 會使用 50，包括 hostTraffic；選擇狀態仍可能顯示 0。有 targets 時請省略。FreeBSD 須省略或填 0。",
+        "非负路由度量。Linux 安装时省略或填 0 会使用 50，包括 hostTraffic；选择状态仍可能显示 0。有 targets 时请省略。FreeBSD 须省略或填 0。"
       ],
       "candidates[].weight": [
         "Nonnegative integer default 0. Larger wins advisory/priority candidate selection; not a percentage, ECMP weight or per-target hash weight. mark/hash do not proportionally distribute using this field. FreeBSD requires 0.",
@@ -11174,16 +11066,10 @@
         "默认 none，禁止 gateway/gatewayFrom 并安装设备路由。static 恰需 gateway/gatewayFrom 之一；dhcpv4/6 需对应地址族且无固定值，但不自动发现，请用 gatewayFrom。常规实时安装器仅支持 none/static/dhcpv4，FreeBSD 须明确 static。"
       ],
       "candidates[].targets[].table": [
-        "Linux requires positive table for every target (schema maximum 4294967295), exclusive with nonzero routeTable. No automatic allocation or reserved-table/uniqueness check. FreeBSD requires omitted/0 and uses PF route-to instead.",
-        "Linuxは全対象で正の表番号が必須で、スキーマ上限4294967295、非0routeTableと排他です。自動採番・予約表・一意検証はありません。FreeBSDは省略・0でPF route-toを使います。",
-        "Linux 每目標必須正 table（結構描述上限 4294967295），與非零 routeTable 互斥；無自動配置、保留表或唯一檢查。FreeBSD 須省略或 0，改用 PF route-to。",
-        "Linux 每目标必须正 table（模式上限 4294967295），与非零 routeTable 互斥；无自动分配、保留表或唯一检查。FreeBSD 须省略或 0，改用 PF route-to。"
-      ],
-      "candidates[].targets[].routeTable": [
-        "Alias used when table is 0. Both aliases nonzero rejected; same Linux-positive / FreeBSD-zero requirement.",
-        "tableが0の場合の別名です。両方非0は拒否し、Linux正値・FreeBSD 0の条件は同じです。",
-        "table 為 0 時使用的別名，兩者非零拒絕，Linux 正值或 FreeBSD 零值要求相同。",
-        "table 为 0 时使用的别名，两者非零拒绝，Linux 正值或 FreeBSD 零值要求相同。"
+        "Linux requires a positive table number for every target, up to 4294967295. Table numbers are supplied explicitly. FreeBSD requires omission or 0 and uses PF route-to.",
+        "Linuxではターゲットごとに1～4294967295の経路表番号を明示します。FreeBSDでは省略または0とし、PFのroute-toを使います。",
+        "Linux 的每個目標都須明確設定 1–4294967295 的路由表編號。FreeBSD 須省略或填 0，並使用 PF route-to。",
+        "Linux 的每个目标都须明确设置 1–4294967295 的路由表编号。FreeBSD 须省略或填 0，并使用 PF route-to。"
       ],
       "candidates[].targets[].priority": [
         "Linux target ip rule priority required 1–32765; no default allocation. Distinct from candidate selection priority. FreeBSD requires omitted/0.",
@@ -11198,16 +11084,10 @@
         "Linux 目标 fwmark 必填正值（模式上限 4294967295），用于 hash 桶与 ip rule，无自动分配或冲突检测。FreeBSD 须省略或 0。"
       ],
       "candidates[].targets[].routeMetric": [
-        "Nonnegative Linux route metric, preferred over metric; both nonzero rejected. Effective omitted/0 becomes 50 at installation. FreeBSD requires omitted/0.",
-        "0以上のLinuxメトリックでmetricより優先します。両方非0は不可で、有効な省略・0は適用時50です。FreeBSDは省略・0必須です。",
-        "非負 Linux 路由 metric，優先於 metric，兩者非零拒絕，有效省略或 0 安裝時為 50。FreeBSD 須省略或 0。",
-        "非负 Linux 路由 metric，优先于 metric，两者非零拒绝，有效省略或 0 安装时为 50。FreeBSD 须省略或 0。"
-      ],
-      "candidates[].targets[].metric": [
-        "Alias fallback when routeMetric is 0; same requirements and effective Linux default 50.",
-        "routeMetricが0の場合の別名です。同じ条件・Linux有効既定50を適用します。",
-        "routeMetric 為 0 時的替代別名，要求相同，Linux 有效預設 50。",
-        "routeMetric 为 0 时的替代别名，要求相同，Linux 有效默认值 50。"
+        "Nonnegative Linux route metric. Omission or 0 uses 50 when installing the route. FreeBSD requires omission or 0.",
+        "0以上のLinux経路メトリックです。省略または0の場合、経路の適用時に50を使います。FreeBSDでは省略または0です。",
+        "非負的 Linux 路由度量。省略或填 0 時以 50 安裝路由。FreeBSD 須省略或填 0。",
+        "非负的 Linux 路由度量。省略或填 0 时以 50 安装路由。FreeBSD 须省略或填 0。"
       ],
       "candidates[].targets[].healthCheck": [
         "Optional bare existing HealthCheck name, default no health gate; uses the same freshness/threshold check as candidate health. A failed target is excluded from new hash maps. Existing conntrack marks are restored rather than globally terminated; route tables can remain for same-mark health probes. FreeBSD forbids this field.",
@@ -11237,7 +11117,6 @@
       "candidates[].gateway",
       "candidates[].gatewayFrom",
       "candidates[].table",
-      "candidates[].routeTable",
       "candidates[].priority",
       "candidates[].mark",
       "candidates[].targets"

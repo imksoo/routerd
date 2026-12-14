@@ -358,60 +358,6 @@ func validateVirtualAddressResource(res api.Resource, targetOS platform.OS) erro
 	return nil
 }
 
-func validateNAT44SourceNATShape(resourceID string, spec api.NAT44RuleSpec) error {
-	if spec.Type != "" || spec.EgressInterface != "" || spec.EgressPolicyRef != "" || len(spec.SourceRanges) > 0 || len(spec.DestinationCIDRs) > 0 || len(spec.DestinationSetRefs) > 0 || len(spec.ExcludeDestinationCIDRs) > 0 || len(spec.ExcludeDestinationSetRefs) > 0 || spec.SNATAddress != "" || spec.SNATAddressFrom.Resource != "" {
-		return fmt.Errorf("%s NAT44Rule must not mix outboundInterface/sourceCIDRs/translation with type/egressInterface/sourceRanges fields", resourceID)
-	}
-	if spec.OutboundInterface == "" {
-		return fmt.Errorf("%s spec.outboundInterface is required when using source NAT fields on NAT44Rule", resourceID)
-	}
-	if len(spec.SourceCIDRs) == 0 {
-		return fmt.Errorf("%s spec.sourceCIDRs is required when using source NAT fields on NAT44Rule", resourceID)
-	}
-	for _, cidr := range spec.SourceCIDRs {
-		prefix, err := netip.ParsePrefix(cidr)
-		if err != nil || !prefix.Addr().Is4() {
-			return fmt.Errorf("%s spec.sourceCIDRs entries must be IPv4 prefixes", resourceID)
-		}
-	}
-	switch spec.Translation.Type {
-	case "interfaceAddress":
-	case "address":
-		addr, err := netip.ParseAddr(spec.Translation.Address)
-		if err != nil || !addr.Is4() {
-			return fmt.Errorf("%s spec.translation.address must be an IPv4 address", resourceID)
-		}
-	case "pool":
-		if len(spec.Translation.Addresses) == 0 {
-			return fmt.Errorf("%s spec.translation.addresses is required when translation.type is pool", resourceID)
-		}
-		for _, value := range spec.Translation.Addresses {
-			addr, err := netip.ParseAddr(value)
-			if err != nil || !addr.Is4() {
-				return fmt.Errorf("%s spec.translation.addresses entries must be IPv4 addresses", resourceID)
-			}
-		}
-	default:
-		return fmt.Errorf("%s spec.translation.type must be interfaceAddress, address, or pool", resourceID)
-	}
-	portMappingType := defaultString(spec.Translation.PortMapping.Type, "auto")
-	switch portMappingType {
-	case "auto", "preserve":
-		if spec.Translation.PortMapping.Start != 0 || spec.Translation.PortMapping.End != 0 {
-			return fmt.Errorf("%s spec.translation.portMapping start/end are only valid when type is range", resourceID)
-		}
-	case "range":
-		start := spec.Translation.PortMapping.Start
-		end := spec.Translation.PortMapping.End
-		if start < 1 || start > 65535 || end < 1 || end > 65535 || start > end {
-			return fmt.Errorf("%s spec.translation.portMapping range must be within 1-65535 and start must be <= end", resourceID)
-		}
-	default:
-		return fmt.Errorf("%s spec.translation.portMapping.type must be auto, preserve, or range", resourceID)
-	}
-	return nil
-}
-
 func validateIngressTarget(resourceID, path, address string, addressFrom api.StatusValueSourceSpec, port int, allowHostname bool) error {
 	if strings.TrimSpace(address) == "" && strings.TrimSpace(addressFrom.Resource) == "" {
 		return fmt.Errorf("%s %s.address or %s.addressFrom is required", resourceID, path, path)
@@ -1020,17 +966,11 @@ func validateSystemdEnvironmentFilePath(value string) error {
 func validateFirewallRulePorts(resourceID string, spec api.FirewallRuleSpec) error {
 	srcPorts := spec.SourcePorts
 	dstPorts := spec.DestinationPorts
-	if spec.Port != 0 {
-		dstPorts = []api.FirewallPort{api.FirewallPort(strconv.Itoa(spec.Port))}
-	}
 	if len(srcPorts) == 0 && len(dstPorts) == 0 {
 		return nil
 	}
 	if spec.Protocol != "tcp" && spec.Protocol != "udp" {
-		return fmt.Errorf("%s sourcePorts, destinationPorts, or port require protocol tcp or udp", resourceID)
-	}
-	if spec.Port < 0 || spec.Port > 65535 {
-		return fmt.Errorf("%s spec.port must be between 1 and 65535", resourceID)
+		return fmt.Errorf("%s sourcePorts or destinationPorts require protocol tcp or udp", resourceID)
 	}
 	if err := validateFirewallPortList(resourceID, "spec.sourcePorts", srcPorts); err != nil {
 		return err

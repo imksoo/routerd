@@ -662,8 +662,7 @@ func routerWantsTrafficFlowDPIObservation(router *api.Router) bool {
 }
 
 type firewallPolicy struct {
-	LogDeny        bool
-	SameRoleAccept bool
+	LogDeny bool
 }
 
 type firewallLogging struct {
@@ -973,16 +972,13 @@ func nftClientPolicyDestinationMatch(cidr string) string {
 }
 
 func firewallPolicyOptions(resources []api.Resource) firewallPolicy {
-	out := firewallPolicy{SameRoleAccept: true}
+	out := firewallPolicy{}
 	for _, res := range resources {
 		spec, err := res.FirewallPolicySpec()
 		if err != nil {
 			continue
 		}
 		out.LogDeny = out.LogDeny || spec.LogDeny
-		if spec.SameRoleAccept {
-			out.SameRoleAccept = true
-		}
 	}
 	return out
 }
@@ -1025,7 +1021,7 @@ func writeFirewallPairChain(buf *bytes.Buffer, from firewallZone, to firewallZon
 	buf.WriteString("  chain " + chain + " {\n")
 	for _, hole := range holes {
 		if hole.FromZone == from.Name && hole.ToZone == to.Name {
-			if to.Name == "self" && implicitFirewallAction(from.Role, to.Role, policy) == "accept" {
+			if to.Name == "self" && implicitFirewallAction(from.Role, to.Role) == "accept" {
 				continue
 			}
 			buf.WriteString("    " + nftFirewallHoleExpr(hole) + "\n")
@@ -1052,7 +1048,7 @@ func writeFirewallPairChain(buf *bytes.Buffer, from firewallZone, to firewallZon
 			buf.WriteString("    " + expr + "\n")
 		}
 	}
-	action := implicitFirewallAction(from.Role, to.Role, policy)
+	action := implicitFirewallAction(from.Role, to.Role)
 	if policy.LogDeny && (action == "drop" || action == "reject") {
 		buf.WriteString("    counter " + nftSampledLogExpr("routerd firewall "+from.Name+"-to-"+to.Name+" deny ", logging.DropSampleRate, logging) + " " + action + "\n")
 	} else if action == "accept" && logging.Enabled && logging.AcceptSampleRate > 0 {
@@ -1194,7 +1190,7 @@ func nftDurationSeconds(d time.Duration) string {
 	return strconv.FormatInt(seconds, 10) + "s"
 }
 
-func implicitFirewallAction(fromRole, toRole string, policy firewallPolicy) string {
+func implicitFirewallAction(fromRole, toRole string) string {
 	if toRole == "self" {
 		switch fromRole {
 		case "mgmt", "trust":
@@ -1203,7 +1199,7 @@ func implicitFirewallAction(fromRole, toRole string, policy firewallPolicy) stri
 			return "drop"
 		}
 	}
-	if policy.SameRoleAccept && fromRole == toRole {
+	if fromRole == toRole {
 		return "accept"
 	}
 	switch fromRole {
@@ -1226,7 +1222,7 @@ func nftFirewallRuleExprs(name string, spec api.FirewallRuleSpec, logging firewa
 	}
 	var common []string
 	srcPorts := firewallSourcePorts(spec)
-	dstPorts := firewallDestinationPorts(spec)
+	dstPorts := spec.DestinationPorts
 	if proto := nftFirewallProtocol(spec.Protocol); proto != "" && len(srcPorts) == 0 && len(dstPorts) == 0 {
 		common = append(common, proto)
 	}
@@ -1354,16 +1350,6 @@ func nftFirewallProtocolFamily(protocol string) string {
 
 func firewallSourcePorts(spec api.FirewallRuleSpec) []api.FirewallPort {
 	return spec.SourcePorts
-}
-
-func firewallDestinationPorts(spec api.FirewallRuleSpec) []api.FirewallPort {
-	if len(spec.DestinationPorts) > 0 {
-		return spec.DestinationPorts
-	}
-	if spec.Port != 0 {
-		return []api.FirewallPort{api.FirewallPort(strconv.Itoa(spec.Port))}
-	}
-	return nil
 }
 
 func nftPortMatch(protocol, direction string, ports []api.FirewallPort) string {
@@ -2272,7 +2258,7 @@ func egressHashTargetIdentity(target api.EgressRoutePolicyTarget) string {
 		target.Name,
 		target.EffectiveInterface(),
 		fmt.Sprintf("mark-%08x", target.Mark),
-		strconv.Itoa(target.EffectiveTable()),
+		strconv.Itoa(target.Table),
 	}, "\x1f")
 }
 

@@ -84,7 +84,7 @@
 | `spec.interval` | *选填* | string | 不支持轮询间隔。event-stream 拒绝非空值，conntrackd 接受但不使用。 |
 | `spec.conntrackCommand` | *选填* | string | event-stream 可执行文件名称/路径，默认 conntrack。视为单一可执行文件，不是 shell 命令行；conntrackd 忽略。 |
 | `spec.snatAddresses` | **条件必填** | array | 选择 event-stream 组合的纯 IPv4 列表，默认空。与 natRules 解析地址合并、去重排序。此列表或 natRules 至少一项必填；conntrackd 不作复制筛选。 |
-| `spec.natRules` | **条件必填** | array | 可选 NAT44Rule/name 或单独规则名，仅验证格式不验证存在。event-stream 先读声明 snatAddress，再读 status.snatAddress；任一未排除规则未解析会使工作 Pending。不解析 translation.address/pool。 |
+| `spec.natRules` | **条件必填** | array | 可选 NAT44Rule/name 或单独规则名，仅验证格式不验证存在。event-stream 先读声明 snatAddress，再读 status.snatAddress；任一未排除规则未解析会使工作 Pending。不解析  |
 | `spec.excludeNatRules` | *选填* | array | 可选 NAT44Rule/name 或单独名称，在解析 natRules 时跳过。默认空，不扣除明确 snatAddresses，也不筛选 conntrackd。 |
 | `spec.targets` | **条件必填** | array | event-stream 必填非空列表，每个目标经 SSH 接收恢复操作。conntrackd 不使用。 |
 | `spec.targets[].name` | *选填* | string | 可选描述/状态名称，默认空；实际目标由 host 决定。 |

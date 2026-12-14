@@ -98,14 +98,9 @@ spec:
       metadata:
         name: lan-to-wan
       spec:
-        outboundInterface: transix
-        sourceCIDRs: [192.168.10.0/24]
-        translation:
-          type: interfaceAddress
-          portMapping:
-            type: range
-            start: 1024
-            end: 65535
+        type: masquerade
+        egressInterface: transix
+        sourceRanges: [192.168.10.0/24]
     - apiVersion: net.routerd.net/v1alpha1
       kind: IPv4StaticRoute
       metadata:

@@ -355,7 +355,6 @@ type WebConsoleLinkSpec struct {
 
 type ManagementAccessSpec struct {
 	Interfaces             []string `yaml:"interfaces" json:"interfaces" jsonschema:"title=Management interfaces"`
-	AllowSourceCIDRs       []string `yaml:"allowSourceCIDRs,omitempty" json:"allowSourceCIDRs,omitempty"`
 	RequireWebConsoleBound *bool    `yaml:"requireWebConsoleBound,omitempty" json:"requireWebConsoleBound,omitempty"`
 }
 
@@ -2203,11 +2202,9 @@ type EgressRoutePolicyCandidate struct {
 	// candidate interface for a host-only default route.
 	PreferredSource string                    `yaml:"preferredSource,omitempty" json:"preferredSource,omitempty" jsonschema:"enum=,enum=interface"`
 	Table           int                       `yaml:"table,omitempty" json:"table,omitempty" jsonschema:"minimum=0,maximum=4294967295"`
-	RouteTable      int                       `yaml:"routeTable,omitempty" json:"routeTable,omitempty" jsonschema:"minimum=0,maximum=4294967295"`
 	Priority        int                       `yaml:"priority,omitempty" json:"priority,omitempty" jsonschema:"minimum=0,maximum=32765"`
 	Mark            int                       `yaml:"mark,omitempty" json:"mark,omitempty" jsonschema:"minimum=0,maximum=4294967295"`
 	RouteMetric     int                       `yaml:"routeMetric,omitempty" json:"routeMetric,omitempty" jsonschema:"minimum=0"`
-	Metric          int                       `yaml:"metric,omitempty" json:"metric,omitempty" jsonschema:"minimum=0"`
 	Weight          int                       `yaml:"weight,omitempty" json:"weight,omitempty" jsonschema:"minimum=0"`
 	HealthCheck     string                    `yaml:"healthCheck,omitempty" json:"healthCheck,omitempty"`
 	Targets         []EgressRoutePolicyTarget `yaml:"targets,omitempty" json:"targets,omitempty"`
@@ -2227,11 +2224,9 @@ type EgressRoutePolicyTarget struct {
 	GatewayFrom   StatusValueSourceSpec `yaml:"gatewayFrom,omitempty" json:"gatewayFrom,omitempty"`
 	GatewaySource string                `yaml:"gatewaySource,omitempty" json:"gatewaySource,omitempty" jsonschema:"enum=,enum=static,enum=dhcpv4,enum=dhcpv6,enum=none"`
 	Table         int                   `yaml:"table,omitempty" json:"table,omitempty" jsonschema:"minimum=0,maximum=4294967295"`
-	RouteTable    int                   `yaml:"routeTable,omitempty" json:"routeTable,omitempty" jsonschema:"minimum=0,maximum=4294967295"`
 	Priority      int                   `yaml:"priority,omitempty" json:"priority,omitempty" jsonschema:"minimum=0,maximum=32765"`
 	Mark          int                   `yaml:"mark,omitempty" json:"mark,omitempty" jsonschema:"minimum=0,maximum=4294967295"`
 	RouteMetric   int                   `yaml:"routeMetric,omitempty" json:"routeMetric,omitempty" jsonschema:"minimum=0"`
-	Metric        int                   `yaml:"metric,omitempty" json:"metric,omitempty" jsonschema:"minimum=0"`
 	HealthCheck   string                `yaml:"healthCheck,omitempty" json:"healthCheck,omitempty"`
 	// RuntimeReady is populated only on the controller's in-memory render copy.
 	// nil means that no runtime filtering was requested (for example, a static
@@ -2246,39 +2241,11 @@ func (c EgressRoutePolicyCandidate) EffectiveInterface() string {
 	return c.Device
 }
 
-func (c EgressRoutePolicyCandidate) EffectiveTable() int {
-	if c.Table != 0 {
-		return c.Table
-	}
-	return c.RouteTable
-}
-
-func (c EgressRoutePolicyCandidate) EffectiveMetric() int {
-	if c.RouteMetric != 0 {
-		return c.RouteMetric
-	}
-	return c.Metric
-}
-
 func (t EgressRoutePolicyTarget) EffectiveInterface() string {
 	if t.OutboundInterface != "" {
 		return t.OutboundInterface
 	}
 	return t.Interface
-}
-
-func (t EgressRoutePolicyTarget) EffectiveTable() int {
-	if t.Table != 0 {
-		return t.Table
-	}
-	return t.RouteTable
-}
-
-func (t EgressRoutePolicyTarget) EffectiveMetric() int {
-	if t.RouteMetric != 0 {
-		return t.RouteMetric
-	}
-	return t.Metric
 }
 
 type EventRuleSpec struct {
@@ -2329,11 +2296,8 @@ type NAT44RuleSpec struct {
 	ExcludeDestinationSetRefs []string `yaml:"excludeDestinationSetRefs,omitempty" json:"excludeDestinationSetRefs,omitempty"`
 	SNATAddress               string   `yaml:"snatAddress,omitempty" json:"snatAddress,omitempty"`
 	// SNATAddressFrom reads the SNAT address from another resource status or supported router resource field.
-	SNATAddressFrom   StatusValueSourceSpec  `yaml:"snatAddressFrom,omitempty" json:"snatAddressFrom,omitempty"`
-	OutboundInterface string                 `yaml:"outboundInterface,omitempty" json:"outboundInterface,omitempty"`
-	SourceCIDRs       []string               `yaml:"sourceCIDRs,omitempty" json:"sourceCIDRs,omitempty"`
-	Translation       IPv4NATTranslationSpec `yaml:"translation,omitempty" json:"translation,omitempty"`
-	When              ResourceWhenSpec       `yaml:"when,omitempty" json:"when,omitempty"`
+	SNATAddressFrom StatusValueSourceSpec `yaml:"snatAddressFrom,omitempty" json:"snatAddressFrom,omitempty"`
+	When            ResourceWhenSpec      `yaml:"when,omitempty" json:"when,omitempty"`
 }
 
 type NAT44FlowDNATPinholeSpec struct {
@@ -2474,27 +2438,13 @@ type FirewallFlowPinholeInboundSpec struct {
 	SourcePorts []FirewallPort `yaml:"sourcePorts" json:"sourcePorts"`
 }
 
-type IPv4NATTranslationSpec struct {
-	Type        string                 `yaml:"type" json:"type" jsonschema:"enum=interfaceAddress,enum=address,enum=pool"`
-	Address     string                 `yaml:"address,omitempty" json:"address,omitempty"`
-	Addresses   []string               `yaml:"addresses,omitempty" json:"addresses,omitempty"`
-	PortMapping IPv4NATPortMappingSpec `yaml:"portMapping,omitempty" json:"portMapping,omitempty"`
-}
-
-type IPv4NATPortMappingSpec struct {
-	Type  string `yaml:"type,omitempty" json:"type,omitempty" jsonschema:"enum=auto,enum=preserve,enum=range"`
-	Start int    `yaml:"start,omitempty" json:"start,omitempty" jsonschema:"minimum=1,maximum=65535"`
-	End   int    `yaml:"end,omitempty" json:"end,omitempty" jsonschema:"minimum=1,maximum=65535"`
-}
-
 type FirewallZoneSpec struct {
 	Role       string   `yaml:"role" json:"role" jsonschema:"enum=untrust,enum=trust,enum=mgmt"`
 	Interfaces []string `yaml:"interfaces" json:"interfaces"`
 }
 
 type FirewallPolicySpec struct {
-	LogDeny        bool `yaml:"logDeny,omitempty" json:"logDeny,omitempty"`
-	SameRoleAccept bool `yaml:"sameRoleAccept,omitempty" json:"sameRoleAccept,omitempty"`
+	LogDeny bool `yaml:"logDeny,omitempty" json:"logDeny,omitempty"`
 }
 
 type FirewallEventLogSpec struct {
@@ -2553,7 +2503,6 @@ type FirewallRuleSpec struct {
 	DestinationSetRefs        []string              `yaml:"destinationSetRefs,omitempty" json:"destinationSetRefs,omitempty"`
 	ExcludeDestinationSetRefs []string              `yaml:"excludeDestinationSetRefs,omitempty" json:"excludeDestinationSetRefs,omitempty"`
 	Protocol                  string                `yaml:"protocol,omitempty" json:"protocol,omitempty" jsonschema:"enum=,enum=tcp,enum=udp,enum=icmp,enum=icmpv6,enum=ipv6-icmp,enum=ipip"`
-	Port                      int                   `yaml:"port,omitempty" json:"port,omitempty" jsonschema:"minimum=0,maximum=65535"`
 	SourcePorts               []FirewallPort        `yaml:"sourcePorts,omitempty" json:"sourcePorts,omitempty"`
 	DestinationPorts          []FirewallPort        `yaml:"destinationPorts,omitempty" json:"destinationPorts,omitempty"`
 	ICMPType                  string                `yaml:"icmpType,omitempty" json:"icmpType,omitempty"`
@@ -2564,6 +2513,22 @@ type FirewallRuleSpec struct {
 	Log                       bool                  `yaml:"log,omitempty" json:"log,omitempty"`
 	RateLimit                 FirewallRateLimitSpec `yaml:"rateLimit,omitempty" json:"rateLimit,omitempty"`
 	ConnLimit                 FirewallConnLimitSpec `yaml:"connLimit,omitempty" json:"connLimit,omitempty"`
+}
+
+func (s *FirewallRuleSpec) UnmarshalYAML(node *yaml.Node) error {
+	type Fields FirewallRuleSpec
+	var spec struct {
+		Fields `yaml:",inline"`
+		Port   yaml.Node `yaml:"port"`
+	}
+	if err := node.Decode(&spec); err != nil {
+		return err
+	}
+	if spec.Port.Kind != 0 {
+		return fmt.Errorf("FirewallRule spec.port was removed; use spec.destinationPorts")
+	}
+	*s = FirewallRuleSpec(spec.Fields)
+	return nil
 }
 
 type FirewallPort string

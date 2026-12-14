@@ -10,7 +10,7 @@
 
 - fromZone・toZone・actionが必須です。ゾーンは既存名またはselfです。fromZone=selfも検証を通りますが、この描画処理は自発通信のチェーンを生成せず、ローカル発信はOS・outputの方針に従います。
 - ルール順はYAML順でなくmetadata.name順です。既存状態・IPv6制御・生成サービスや公開通信の許可が先に成立する場合があります。PFは広い暗黙許可も先に出し、転送ルールのtoZoneから出力インターフェース・宛先ゾーン条件を作らないため、宛先制限にはdestinationCIDRsを明示してください。
-- portとdestinationPortsは排他です。送信元・宛先ポートの指定にはtcpまたはudpが必要です。範囲は一覧内の唯一の項目とし、数値ポート・start-end文字列を指定できます。ICMP型には対応するプロトコルが必要です。
+- 送信元・宛先ポートの指定にはtcpまたはudpが必要です。範囲は一覧内の唯一の項目とし、数値ポート・start-end文字列を指定できます。ICMP型には対応するプロトコルが必要です。
 - Linuxでは送信元CIDRはOR、destinationCIDRsとdestinationSetRefsは和集合で、除外集合をその後で除きます。送信元・宛先・プロトコルのアドレスファミリーは整合が必要です。PFは検証を通してもアドレス集合参照・rateLimit・connLimitを使用しません。
 - LinuxのrateLimitは指定レート超過、connLimitはmaxPerSource超過に一致し、超過分へactionを適用します。制限には適切なdrop・rejectを指定してください。両方を設定すると別々の選択肢を生成し、両閾値のANDにはなりません。
 
@@ -45,7 +45,6 @@
     [ icmpType: <string> ]
     [ icmpv6Type: <string> ]
     [ log: <boolean> ]
-    [ port: <integer> ]
     [ protocol: ("" | "tcp" | "udp" | "icmp" | "icmpv6" | "ipv6-icmp" | "ipip") ]
     [ rateLimit:
         [ burst: <integer> ]
@@ -77,9 +76,8 @@
 | `spec.destinationSetRefs` | *任意* | array | 任意の既存IPAddressSet/<name>参照で、既定は空です。Linuxは有効なIPv4・IPv6集合を参照しますが、現行PFは適用しません。 |
 | `spec.excludeDestinationSetRefs` | *任意* | array | Linuxの宛先条件から除外する既存IPAddressSet/<name>参照です。既定は空で、現行PFは使いません。 |
 | `spec.protocol` | *任意* | string; enum=["", "tcp", "udp", "icmp", "icmpv6", "ipv6-icmp", "ipip"] | 既定の空はプロトコル不問です。tcp・udp・icmp・icmpv6・ipv6-icmp・ipipを指定できます。ここでipipはIPv6 next-header 4のIPv4カプセル化であり、IPv4下位網のトンネル指定ではありません。 |
-| `spec.port` | *任意* | integer; minimum=0; maximum=65535 | 任意の単一宛先ポートで、既定0は指定なしです。1～65535にはtcp・udpが必要で、destinationPortsと排他です。 |
 | `spec.sourcePorts` | *任意* | array | 任意のtcp・udp送信元ポートOR一覧です。各値は1～65535か唯一のstart-end範囲とし、既定の空はポート不問です。 |
-| `spec.destinationPorts` | *任意* | array | 任意のtcp・udp宛先ポートOR一覧で、送信元と同じ数値・範囲制約です。0以外のportと排他で、既定の空は制限なしです。 |
+| `spec.destinationPorts` | *任意* | array | TCP・UDPの宛先ポートの一覧です。数値と範囲の制約はsourcePortsと同じです。空の一覧はすべての宛先ポートに一致します。 |
 | `spec.icmpType` | *任意* | string | icmpが必要なIPv4 ICMP型です。echo-reply・destination-unreachable・source-quench・redirect・echo-request・router-advertisement・router-solicitation・time-exceeded・parameter-problem・timestamp-request・timestamp-replyに対応します。空は全型です。YAML別名icmp-typeより本キーを優先します。 |
 | `spec.icmpv6Type` | *任意* | string | icmpv6・ipv6-icmpが必要です。destination-unreachable・packet-too-big・time-exceeded・parameter-problem・echo-request/reply・router-solicit/advert・neighbor-solicit/advertと、そのnd-別名に対応します。空は全型で、YAML別名icmpv6-typeより本キーを優先します。 |
 | `spec.action` | **必須** | string; enum=["accept", "drop", "reject"] | accept・drop・rejectが必須で既定値はありません。Linuxのレート・接続条件付きでは許容量でなく超過通信への判定です。 |
