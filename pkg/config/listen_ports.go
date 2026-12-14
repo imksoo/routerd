@@ -204,7 +204,7 @@ func listenEndpointLabel(endpoint listenEndpoint) string {
 }
 
 func resourceListenInterfaces(primary string, additional []string) []string {
-	values := compactListenStrings(append([]string{primary}, additional...))
+	values := compactStrings(append([]string{primary}, additional...))
 	if len(values) == 0 {
 		return nil
 	}
@@ -251,18 +251,4 @@ func statusSourceInterface(router *api.Router, source api.StatusValueSourceSpec)
 		}
 	}
 	return ""
-}
-
-func compactListenStrings(values []string) []string {
-	seen := map[string]bool{}
-	var out []string
-	for _, value := range values {
-		value = strings.TrimSpace(value)
-		if value == "" || seen[value] {
-			continue
-		}
-		seen[value] = true
-		out = append(out, value)
-	}
-	return out
 }

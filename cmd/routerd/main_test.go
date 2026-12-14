@@ -295,8 +295,8 @@ func TestRollbackListShowsStoredGenerations(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
 	}
-	gen1 := seedGeneration(t, store, "hash-1", testRouterYAML("rollback-one"), true, "Applied")
-	gen2 := seedGeneration(t, store, "hash-2", testRouterYAML("rollback-two"), true, "Applied")
+	gen1 := seedGeneration(t, store, "hash-1", testRouterYAML("rollback-one"), "Applied")
+	gen2 := seedGeneration(t, store, "hash-2", testRouterYAML("rollback-two"), "Applied")
 	if err := store.Close(); err != nil {
 		t.Fatalf("close sqlite: %v", err)
 	}
@@ -348,7 +348,6 @@ func TestRollbackToGenerationErrors(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
 	}
-	genWithoutConfig := seedGeneration(t, store, "hash-1", "", false, "Applied")
 	if err := store.Close(); err != nil {
 		t.Fatalf("close sqlite: %v", err)
 	}
@@ -356,21 +355,13 @@ func TestRollbackToGenerationErrors(t *testing.T) {
 	if err := rollbackCommand([]string{"--to", "99", "--state-file", statePath}, io.Discard, io.Discard); err == nil || !strings.Contains(err.Error(), "generation 99 not found") {
 		t.Fatalf("missing generation error = %v", err)
 	}
-	if err := rollbackCommand([]string{"--to", fmt.Sprintf("%d", genWithoutConfig), "--state-file", statePath}, io.Discard, io.Discard); err == nil || !strings.Contains(err.Error(), "has no saved config") {
-		t.Fatalf("missing config error = %v", err)
-	}
 }
 
-func seedGeneration(t *testing.T, store *routerstate.SQLiteStore, hash, configYAML string, recordConfig bool, phase string) int64 {
+func seedGeneration(t *testing.T, store *routerstate.SQLiteStore, hash, configYAML string, phase string) int64 {
 	t.Helper()
-	generation, err := store.BeginGeneration(hash)
+	generation, _, err := store.BeginGenerationIfChanged(hash, configYAML)
 	if err != nil {
 		t.Fatalf("begin generation: %v", err)
-	}
-	if recordConfig {
-		if err := store.RecordGenerationConfig(generation, configYAML); err != nil {
-			t.Fatalf("record generation config: %v", err)
-		}
 	}
 	if err := store.FinishGeneration(generation, phase, nil); err != nil {
 		t.Fatalf("finish generation: %v", err)

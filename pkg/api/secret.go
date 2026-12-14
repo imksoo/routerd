@@ -10,25 +10,6 @@ import (
 
 const RedactedSecret = "***REDACTED***"
 
-var exactSecretKeys = map[string]struct{}{
-	"password":         {},
-	"passwordfile":     {},
-	"privatekey":       {},
-	"privatekeyfile":   {},
-	"presharedkey":     {},
-	"presharedkeyfile": {},
-	"authkey":          {},
-	"authkeyenv":       {},
-	"authkeyfile":      {},
-	"initialpassword":  {},
-	"psk":              {},
-	"secret":           {},
-	"bearer":           {},
-	"token":            {},
-	"apikey":           {},
-	"clientsecret":     {},
-}
-
 var suffixSecretKeys = []string{
 	"password",
 	"passwordfile",
@@ -64,9 +45,6 @@ func IsSecretKey(key string) bool {
 	}
 	if _, ok := nonSecretKeys[normalized]; ok {
 		return false
-	}
-	if _, ok := exactSecretKeys[normalized]; ok {
-		return true
 	}
 	for _, suffix := range suffixSecretKeys {
 		if strings.HasSuffix(normalized, suffix) {

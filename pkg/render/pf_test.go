@@ -139,7 +139,7 @@ func TestPFDisallowedForwardDestinationsApplyToEverySourceRole(t *testing.T) {
 		"mgmt": {Name: "mgmt", Role: "mgmt", IfNames: []string{"em1"}},
 	}
 	var buf bytes.Buffer
-	if err := writePFDisallowedForwardDestinations(&buf, from, zones, firewallPolicy{}); err != nil {
+	if err := writePFDisallowedForwardDestinations(&buf, from, zones); err != nil {
 		t.Fatalf("write disallowed forwards: %v", err)
 	}
 	want := `block drop in quick on $wan_if to (em1:network) label "routerd:wan-to-mgmt-deny"`

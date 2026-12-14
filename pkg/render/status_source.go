@@ -4,9 +4,9 @@ package render
 
 import (
 	"fmt"
-	"net/netip"
 	"strings"
 
+	"github.com/imksoo/routerd/internal/statusvalue"
 	"github.com/imksoo/routerd/pkg/api"
 )
 
@@ -35,7 +35,7 @@ func renderAddressFromResource(router *api.Router, source api.StatusValueSourceS
 			if err != nil {
 				return "", err
 			}
-			return renderAddressValue(spec.Address), nil
+			return statusvalue.Address(spec.Address), nil
 		case "VirtualAddress":
 			if field != "address" {
 				return "", fmt.Errorf("unsupported VirtualAddress field %q", field)
@@ -44,7 +44,7 @@ func renderAddressFromResource(router *api.Router, source api.StatusValueSourceS
 			if err != nil {
 				return "", err
 			}
-			return renderAddressValue(spec.Address), nil
+			return statusvalue.Address(spec.Address), nil
 		default:
 			return "", fmt.Errorf("unsupported source resource kind %q in static render", kind)
 		}
@@ -53,15 +53,4 @@ func renderAddressFromResource(router *api.Router, source api.StatusValueSourceS
 		return "", nil
 	}
 	return "", fmt.Errorf("source resource %s not found", source.Resource)
-}
-
-func renderAddressValue(value string) string {
-	value = strings.TrimSpace(value)
-	if value == "" {
-		return ""
-	}
-	if prefix, err := netip.ParsePrefix(value); err == nil {
-		return prefix.Addr().String()
-	}
-	return value
 }
