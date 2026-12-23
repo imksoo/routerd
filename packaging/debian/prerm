@@ -1,7 +1,12 @@
 #!/bin/sh
 set -e
 if [ -d /run/systemd/system ]; then
-    systemctl stop routerd.service routerd.slice
+    # An upgrade keeps every service running until postinst restarts it from the
+    # new files. A downgrade must stop here: older postinst scripts only start.
+    if [ "$1" != upgrade ] ||
+        dpkg --compare-versions "$2" lt "$(dpkg-query -W -f='${Version}' routerd)"; then
+        systemctl stop routerd.service routerd.slice
+    fi
     if [ "$1" = remove ]; then
         systemctl disable routerd.service
         grep -l -x '# routerd-managed-service: v1' /etc/systemd/system/*.service 2>/dev/null |

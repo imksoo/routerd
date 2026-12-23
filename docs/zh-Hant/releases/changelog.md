@@ -11,6 +11,8 @@ routerd 的版本歷程。格式遵循 [Keep a Changelog](https://keepachangelog
 
 ## Unreleased
 
+- 更新 Debian 套件時，不再於解包前停止 routerd 及其輔助服務。替換檔案後先重新啟動 routerd，再逐一重新啟動仍在執行舊二進位檔的輔助服務。降級與移除時仍會先停止所有服務。更新到本版本時仍會執行上一版套件的停止腳本，因此從下一次更新起中斷才會縮短。
+
 ## v20261223.0113
 
 - **不相容變更：** 移除 `RouterdCluster` 與 `VXLANTunnel.spec.when`。設定中仍保留任一項時將無法載入。一般 VXLAN、VRRP 與 VIP、DHCP 租約同步、NAT44 同步和 SAM 維持不變。(#1435)
