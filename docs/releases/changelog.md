@@ -12,6 +12,19 @@ The software is at the v1alpha1 stage; releases may contain breaking changes.
 
 ## Unreleased
 
+- **Breaking:** Remove `RouterdCluster` and `VXLANTunnel.spec.when`. A configuration that still contains either one fails to load. Regular VXLAN, VRRP and VIPs, DHCP lease sync, NAT44 session sync, and SAM remain unchanged. (#1435)
+- **Breaking:** Remove `FirewallRule.spec.port`; use `spec.destinationPorts`. The old field fails to load so that a port condition is never dropped silently. (#1457)
+- **Breaking:** Remove the `outboundInterface` / `sourceCIDRs` / `translation` form of `NAT44Rule`; use `type`, `egressInterface` or `egressPolicyRef`, and `sourceRanges`. The old form fails validation. (#1457)
+- **Breaking:** Remove `routeTable` and `metric` from `EgressRoutePolicy` candidates and targets; use `table` and `routeMetric`. A leftover `routeTable` fails validation. A leftover `metric` passes `routerd validate` but is ignored, and the route falls back to metric 50. (#1457)
+- Remove `ManagementAccess.spec.allowSourceCIDRs` and `FirewallPolicy.spec.sameRoleAccept`, which never affected runtime behavior. Leftover values are ignored. (#1457)
+- `plan`, `check`, and dry-run no longer start the apply controllers. `check` and dry-run validate generated dnsmasq configuration in a temporary directory, and dry-run writes a result file only when `--status-file` is given. (#1434)
+- Flow logging no longer collects unused conntrack statistics or converts the same entries twice. End-of-flow detection still uses every observed key. (#1452)
+- Reuse shared code for DHCPv4 and PPPoE status, event matching, CLI kind aliases, dnsmasq hosts generation, and NAT44 sync preparation. Configuration and CLI aliases remain unchanged. (#1456)
+
+## v20261203.0144
+
+- Prepare the proxy ARP source address before installing FIB routes, so that SAM converges on first start without a manually configured address. (#1433)
+
 ## v20261201.0619
 
 - Remove configuration fields that never affected runtime behavior, ignored command-line flags, and the disconnected DHCPv6 callback endpoint. Existing DHCP DNS advertisement, DNS lease records, PD clients, and active control APIs remain unchanged.
