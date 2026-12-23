@@ -9,7 +9,7 @@ sha256sum -c routerd-linux-amd64.deb.sha256
 sudo apt install ./routerd-linux-amd64.deb
 ```
 
-Upgrade by installing the newer package the same way. Before the files are replaced, the old package stops routerd and its helper services. The new package starts routerd again when `/usr/local/etc/routerd/router.yaml` exists, and routerd starts the helpers it needs. To pin a version, use a versioned file such as `routerd_YYYYMMDD.HHMM_amd64.deb`. Remove routerd with `sudo apt remove routerd`. For FreeBSD, see [FreeBSD getting started](tutorials/freebsd-getting-started.md).
+Upgrade by installing the newer package the same way. The services keep running while the files are replaced. The new package then restarts routerd when `/usr/local/etc/routerd/router.yaml` exists, and restarts the helper services that still run a replaced binary one at a time. A downgrade stops everything before the files are replaced. To pin a version, use a versioned file such as `routerd_YYYYMMDD.HHMM_amd64.deb`. Remove routerd with `sudo apt remove routerd`. For FreeBSD, see [FreeBSD getting started](tutorials/freebsd-getting-started.md).
 
 [Releases](https://github.com/imksoo/routerd/releases/latest)
 

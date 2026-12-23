@@ -12,6 +12,8 @@ The software is at the v1alpha1 stage; releases may contain breaking changes.
 
 ## Unreleased
 
+- A Debian package upgrade no longer stops routerd and its helper services before unpacking. After the files are replaced, routerd restarts first, then each helper that still runs a replaced binary restarts one at a time. Downgrades and removal still stop everything first. The upgrade to this version still runs the previous package's stop script, so the shorter interruption starts with the next upgrade.
+
 ## v20261223.0113
 
 - **Breaking:** Remove `RouterdCluster` and `VXLANTunnel.spec.when`. A configuration that still contains either one fails to load. Regular VXLAN, VRRP and VIPs, DHCP lease sync, NAT44 session sync, and SAM remain unchanged. (#1435)

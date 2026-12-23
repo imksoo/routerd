@@ -9,7 +9,7 @@ sha256sum -c routerd-linux-amd64.deb.sha256
 sudo apt install ./routerd-linux-amd64.deb
 ```
 
-更新時以相同步驟安裝新的套件。替換檔案前，舊版套件會停止routerd及其輔助服務。新版套件在存在 `/usr/local/etc/routerd/router.yaml` 時啟動routerd，再由routerd啟動所需的輔助服務。需要固定版本時，請使用 `routerd_YYYYMMDD.HHMM_amd64.deb` 等帶版本號的檔案。移除時執行 `sudo apt remove routerd`。FreeBSD請參閱[FreeBSD入門](tutorials/freebsd-getting-started.md)。
+更新時以相同步驟安裝新的套件。替換檔案期間，服務保持執行。替換完成後，新版套件在存在 `/usr/local/etc/routerd/router.yaml` 時重新啟動routerd，並逐一重新啟動仍在執行舊二進位檔的輔助服務。降級時會在替換檔案前停止所有服務。需要固定版本時，請使用 `routerd_YYYYMMDD.HHMM_amd64.deb` 等帶版本號的檔案。移除時執行 `sudo apt remove routerd`。FreeBSD請參閱[FreeBSD入門](tutorials/freebsd-getting-started.md)。
 
 [Releases](https://github.com/imksoo/routerd/releases/latest)
 

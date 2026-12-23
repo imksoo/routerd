@@ -9,7 +9,7 @@ sha256sum -c routerd-linux-amd64.deb.sha256
 sudo apt install ./routerd-linux-amd64.deb
 ```
 
-更新も、新しいパッケージを同じ手順で入れます。ファイルを置き換える前に、旧版のパッケージがrouterdと補助サービスを止めます。新版のパッケージは `/usr/local/etc/routerd/router.yaml` があればrouterdを起動し、routerdが必要な補助サービスを起動します。版を固定する場合は、`routerd_YYYYMMDD.HHMM_amd64.deb` のような版番号付きのファイルを使います。削除は `sudo apt remove routerd` です。FreeBSDは[FreeBSD入門](tutorials/freebsd-getting-started.md)を参照してください。
+更新も、新しいパッケージを同じ手順で入れます。ファイルを置き換える間、サービスは動いたままです。置き換えた後、新版のパッケージは `/usr/local/etc/routerd/router.yaml` があればrouterdを再起動し、古いバイナリのまま動いている補助サービスを1つずつ再起動します。古い版へ戻すときは、置き換える前にすべて止めます。版を固定する場合は、`routerd_YYYYMMDD.HHMM_amd64.deb` のような版番号付きのファイルを使います。削除は `sudo apt remove routerd` です。FreeBSDは[FreeBSD入門](tutorials/freebsd-getting-started.md)を参照してください。
 
 [Releases](https://github.com/imksoo/routerd/releases/latest)
 

@@ -6,7 +6,15 @@ if [ "$1" = configure ]; then
         systemctl daemon-reload
         if [ -f /usr/local/etc/routerd/router.yaml ]; then
             systemctl enable routerd.service
-            systemctl start routerd.service
+            systemctl restart routerd.service
+            # Helpers still running a replaced binary move to the new one, one at
+            # a time. dnsmasq and conntrackd are distribution binaries and stay up.
+            for unit in $(systemctl list-units --type=service --state=running --plain --no-legend 'routerd-*.service' | awk '{print $1}'); do
+                pid=$(systemctl show -p MainPID --value "$unit")
+                case "$(readlink "/proc/$pid/exe" || true)" in
+                    '/usr/local/sbin/routerd'*' (deleted)') systemctl restart "$unit" ;;
+                esac
+            done
         fi
     fi
 fi
