@@ -11,6 +11,19 @@ routerd 的版本历程。格式遵循 [Keep a Changelog](https://keepachangelog
 
 ## Unreleased
 
+- **不兼容变更：** 删除 `RouterdCluster` 和 `VXLANTunnel.spec.when`。配置中仍保留任一项时将无法加载。普通 VXLAN、VRRP 与 VIP、DHCP 租约同步、NAT44 同步和 SAM 保持不变。(#1435)
+- **不兼容变更：** 删除 `FirewallRule.spec.port`，请改用 `spec.destinationPorts`。为避免端口条件被静默丢弃，旧字段会导致加载错误。(#1457)
+- **不兼容变更：** 删除 `NAT44Rule` 的 `outboundInterface`、`sourceCIDRs`、`translation` 形式，请使用 `type`、`egressInterface` 或 `egressPolicyRef`，以及 `sourceRanges`。旧形式无法通过验证。(#1457)
+- **不兼容变更：** 从 `EgressRoutePolicy` 的候选和目标中删除 `routeTable` 和 `metric`，请使用 `table` 和 `routeMetric`。残留的 `routeTable` 会导致验证错误。残留的 `metric` 能通过 `routerd validate`，但会被忽略，路由度量值将变为 50。(#1457)
+- 删除从未影响运行时行为的 `ManagementAccess.spec.allowSourceCIDRs` 和 `FirewallPolicy.spec.sameRoleAccept`。残留值会被忽略。(#1457)
+- `plan`、`check` 和 dry-run 不再启动应用控制器。`check` 和 dry-run 在临时目录中检查生成的 dnsmasq 配置；仅在指定 `--status-file` 时，dry-run 才写入结果文件。(#1434)
+- 流量记录不再获取未使用的 conntrack 统计，也不再重复转换相同明细。连接结束的判断仍使用全部键。(#1452)
+- 将 DHCPv4 与 PPPoE 状态获取、事件匹配、CLI Kind 别名、dnsmasq hosts 生成和 NAT44 同步准备合并为公共处理。配置和 CLI 别名保持不变。(#1456)
+
+## v20261203.0144
+
+- 在写入 FIB 路由前准备 proxy ARP 的源地址，使 SAM 首次启动时无需手动配置地址即可收敛。(#1433)
+
 ## v20261201.0619
 
 - 移除不会影响运行时行为的配置项、被忽略的命令行参数和未连接的 DHCPv6 callback endpoint。保留 DHCP 通告的 DNS、租约派生 DNS 记录、PD 客户端和现行 control API。

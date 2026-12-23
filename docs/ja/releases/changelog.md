@@ -11,6 +11,19 @@ routerd のリリース履歴です。形式は [Keep a Changelog](https://keepa
 
 ## Unreleased
 
+- **互換性のない変更：** `RouterdCluster` と `VXLANTunnel.spec.when` を削除しました。どちらかが残っている設定は読み込みエラーになります。通常のVXLAN、VRRPとVIP、DHCPリース同期、NAT44同期、SAMは維持します。(#1435)
+- **互換性のない変更：** `FirewallRule.spec.port` を削除しました。`spec.destinationPorts` に書き換えてください。ポート条件が黙って失われないよう、旧項目は読み込みエラーにします。(#1457)
+- **互換性のない変更：** `NAT44Rule` の `outboundInterface`・`sourceCIDRs`・`translation` 形式を削除しました。`type`、`egressInterface` または `egressPolicyRef`、`sourceRanges` を使ってください。旧形式は検証エラーになります。(#1457)
+- **互換性のない変更：** `EgressRoutePolicy` の候補とターゲットから `routeTable` と `metric` を削除しました。`table` と `routeMetric` を使ってください。`routeTable` が残っていると検証エラーになります。`metric` が残っていても `routerd validate` は通りますが、値は無視され、経路のメトリックは50になります。(#1457)
+- 実行時の動作に影響しなかった `ManagementAccess.spec.allowSourceCIDRs` と `FirewallPolicy.spec.sameRoleAccept` を削除しました。残っていても無視します。(#1457)
+- `plan`・`check`・dry-run は適用コントローラーを起動しなくなりました。`check` と dry-run は生成した dnsmasq 設定を一時領域で検査します。dry-run が結果ファイルを書くのは `--status-file` を指定したときだけです。(#1434)
+- フロー記録で、使わない conntrack 統計の取得と同じ明細の二重変換をやめました。通信終了の判定には引き続き全件のキーを使います。(#1452)
+- DHCPv4・PPPoEの状態取得、イベント照合、CLIのKind別名、dnsmasq hosts生成、NAT44同期の準備を共通処理にまとめました。設定とCLIの別名は変わりません。(#1456)
+
+## v20261203.0144
+
+- proxy ARPの送信元アドレスをFIB経路の登録前に用意し、初回起動時にもアドレスを手で設定せずSAMが収束するようにしました。(#1433)
+
 ## v20261201.0619
 
 - 実行時の動作に影響しない設定項目、無視されていたコマンドライン引数、未接続のDHCPv6 callback endpointを削除しました。DHCPで配布するDNS、リース由来DNSレコード、PDクライアント、現行のcontrol APIは維持します。
