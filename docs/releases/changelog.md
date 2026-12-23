@@ -12,6 +12,8 @@ The software is at the v1alpha1 stage; releases may contain breaking changes.
 
 ## Unreleased
 
+## v20261223.0113
+
 - **Breaking:** Remove `RouterdCluster` and `VXLANTunnel.spec.when`. A configuration that still contains either one fails to load. Regular VXLAN, VRRP and VIPs, DHCP lease sync, NAT44 session sync, and SAM remain unchanged. (#1435)
 - **Breaking:** Remove `FirewallRule.spec.port`; use `spec.destinationPorts`. The old field fails to load so that a port condition is never dropped silently. (#1457)
 - **Breaking:** Remove the `outboundInterface` / `sourceCIDRs` / `translation` form of `NAT44Rule`; use `type`, `egressInterface` or `egressPolicyRef`, and `sourceRanges`. The old form fails validation. (#1457)

@@ -11,6 +11,8 @@ routerd 的版本历程。格式遵循 [Keep a Changelog](https://keepachangelog
 
 ## Unreleased
 
+## v20261223.0113
+
 - **不兼容变更：** 删除 `RouterdCluster` 和 `VXLANTunnel.spec.when`。配置中仍保留任一项时将无法加载。普通 VXLAN、VRRP 与 VIP、DHCP 租约同步、NAT44 同步和 SAM 保持不变。(#1435)
 - **不兼容变更：** 删除 `FirewallRule.spec.port`，请改用 `spec.destinationPorts`。为避免端口条件被静默丢弃，旧字段会导致加载错误。(#1457)
 - **不兼容变更：** 删除 `NAT44Rule` 的 `outboundInterface`、`sourceCIDRs`、`translation` 形式，请使用 `type`、`egressInterface` 或 `egressPolicyRef`，以及 `sourceRanges`。旧形式无法通过验证。(#1457)

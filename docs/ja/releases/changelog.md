@@ -11,6 +11,8 @@ routerd のリリース履歴です。形式は [Keep a Changelog](https://keepa
 
 ## Unreleased
 
+## v20261223.0113
+
 - **互換性のない変更：** `RouterdCluster` と `VXLANTunnel.spec.when` を削除しました。どちらかが残っている設定は読み込みエラーになります。通常のVXLAN、VRRPとVIP、DHCPリース同期、NAT44同期、SAMは維持します。(#1435)
 - **互換性のない変更：** `FirewallRule.spec.port` を削除しました。`spec.destinationPorts` に書き換えてください。ポート条件が黙って失われないよう、旧項目は読み込みエラーにします。(#1457)
 - **互換性のない変更：** `NAT44Rule` の `outboundInterface`・`sourceCIDRs`・`translation` 形式を削除しました。`type`、`egressInterface` または `egressPolicyRef`、`sourceRanges` を使ってください。旧形式は検証エラーになります。(#1457)
