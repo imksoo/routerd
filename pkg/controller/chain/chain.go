@@ -1423,7 +1423,7 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 		)
 	}
 	controllers = append(controllers,
-		framework.Controller{Name: "daemon-status", Every: 5 * time.Second, Subs: []bus.Subscription{{Topics: []string{"routerd.dhcpv6.client.**", "routerd.dhcpv4.client.**", "routerd.healthcheck.**", "routerd.pppoe.client.**", "routerd.mobility.arp.**", "routerd.mobility.pve-svnet.**"}}}, ReconcileFunc: func(ctx context.Context, event daemonapi.DaemonEvent) error {
+		framework.Controller{Name: "daemon-status", Every: 5 * time.Second, Subs: []bus.Subscription{{Topics: []string{daemonapi.EventDaemonReady, "routerd.dhcpv6.client.**", "routerd.dhcpv4.client.**", "routerd.healthcheck.**", "routerd.pppoe.client.**", "routerd.mobility.arp.**", "routerd.mobility.pve-svnet.**"}}}, ReconcileFunc: func(ctx context.Context, event daemonapi.DaemonEvent) error {
 			if event.Type == "routerd.controller.bootstrap" {
 				return daemonStatusSync.Reconcile(ctx)
 			}
