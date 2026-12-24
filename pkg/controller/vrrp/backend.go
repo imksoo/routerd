@@ -131,7 +131,9 @@ func (keepalivedBackend) Apply(ctx context.Context, c *Controller, aliases map[s
 		if err != nil {
 			return backendResult{}, err
 		}
-		result := backendResult{Path: path, Changed: changed, Roles: observeKeepalivedRolesAfterChange(ctx, c, aliases, serviceActive), ServiceActive: &serviceActive, LastChangeReason: reason}
+		// keepalived cuts off its stop notify after one second, so the role
+		// marker may still say MASTER. A restarted keepalived reports MASTER itself.
+		result := backendResult{Path: path, Changed: changed, Roles: roles, ServiceActive: &serviceActive, LastChangeReason: reason}
 		completeKeepalivedResult(ctx, c, aliases, &result)
 		if action == "reload" {
 			result.LastReloadAt = now

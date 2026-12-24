@@ -272,16 +272,10 @@ func (c *Controller) cleanupStaleStaticAddresses(ctx context.Context, aliases ma
 	for _, item := range statuses {
 		backend := strings.TrimSpace(statusvalue.Field(item.Status, "backend"))
 		whenFalse := statusvalue.Field(item.Status, "phase") == "Pending" && statusvalue.Field(item.Status, "reason") == "WhenFalse"
-		if item.APIVersion != api.NetAPIVersion || !isVirtualAddressKind(item.Kind) || ((backend != "iproute2" && backend != "ifconfig") && !whenFalse) {
+		if item.APIVersion != api.NetAPIVersion || !isVirtualAddressKind(item.Kind) || (backend != "iproute2" && backend != "ifconfig") {
 			continue
 		}
-		if backend == "" && whenFalse {
-			backend = c.staticVirtualAddressBackend()
-		}
 		previous := staticVIP{IfName: statusvalue.Field(item.Status, "ifname"), Address: statusvalue.Field(item.Status, "appliedAddress")}
-		if previous.IfName == "" && whenFalse {
-			previous.IfName = aliases[statusvalue.Field(item.Status, "interface")]
-		}
 		if previous.Address == "" && statusvalue.Field(item.Status, "phase") != "Removed" && (!whenFalse || item.Status["staticAddressRemoved"] != true) {
 			previous.Address = statusvalue.Field(item.Status, "address")
 		}
@@ -309,23 +303,12 @@ func (c *Controller) cleanupStaleStaticAddresses(ctx context.Context, aliases ma
 			status["phase"] = "Pending"
 			status["reason"] = "WhenFalse"
 			status["staticAddressRemoved"] = true
-			// Keep the field the when-status writer preserves, or it rewrites it.
-			if value := statusvalue.Field(item.Status, "interface"); value != "" {
-				status["interface"] = value
-			}
 		}
 		if err := c.Store.SaveObjectStatus(api.NetAPIVersion, item.Kind, item.Name, status); err != nil {
 			return changed, err
 		}
 	}
 	return changed, nil
-}
-
-func (c *Controller) staticVirtualAddressBackend() string {
-	if c.currentOS() == platform.OSFreeBSD {
-		return "ifconfig"
-	}
-	return "iproute2"
 }
 
 func staticAddressAlreadyAbsent(err error) bool {
