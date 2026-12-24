@@ -309,6 +309,10 @@ func (c *Controller) cleanupStaleStaticAddresses(ctx context.Context, aliases ma
 			status["phase"] = "Pending"
 			status["reason"] = "WhenFalse"
 			status["staticAddressRemoved"] = true
+			// Keep the field the when-status writer preserves, or it rewrites it.
+			if value := statusvalue.Field(item.Status, "interface"); value != "" {
+				status["interface"] = value
+			}
 		}
 		if err := c.Store.SaveObjectStatus(api.NetAPIVersion, item.Kind, item.Name, status); err != nil {
 			return changed, err
