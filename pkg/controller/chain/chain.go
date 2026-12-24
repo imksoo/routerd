@@ -592,6 +592,16 @@ func statusSubscriptionsWithWhen(router *api.Router, controlledKinds []string, k
 	}}
 }
 
+func whenStatusSubscriptions(router *api.Router) []bus.Subscription {
+	var kinds []string
+	if router != nil {
+		for _, resource := range router.Spec.Resources {
+			kinds = append(kinds, resource.Kind)
+		}
+	}
+	return statusSubscriptionsWithWhen(router, kinds)
+}
+
 func vrrpStatusSubscriptions(router *api.Router) []bus.Subscription {
 	return append(statusSubscriptionsWithWhen(router, []string{"VirtualAddress"}, "BGPRouter", "BGPPeer", "IngressService"), bus.Subscription{
 		Topics: []string{daemonapi.EventVRRPRoleTransition},
@@ -878,19 +888,16 @@ func (r *Runner) effectiveRouter(store eventedStore) *api.Router {
 }
 
 func (r *Runner) effectiveRouterForReconcile(store eventedStore) (*api.Router, error) {
-	if err := r.saveWhenFalseStatuses(store); err != nil {
-		return nil, err
-	}
 	return resolveWireGuardSAMResources(r.effectiveRouter(store))
 }
 
 func (r *Runner) effectiveDynamicRouteSAMView(store eventedStore, now time.Time, targetOS platform.OS) (dynamicRouteSAMView, error) {
-	if err := r.saveWhenFalseStatuses(store); err != nil {
-		return dynamicRouteSAMView{}, err
-	}
 	return buildDynamicRouteSAMView(r.effectiveRouter(store), r.Store, now, targetOS)
 }
 
+// saveWhenFalseStatuses is run only by the when-status controller. Concurrent
+// controllers each read the old status before writing, so letting every
+// controller write these statuses multiplied one when change into many writes.
 func (r *Runner) saveWhenFalseStatuses(store eventedStore) error {
 	if r.currentRouter() == nil {
 		return nil
@@ -1394,7 +1401,13 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 	dynamicViewForReconcile := func() (dynamicRouteSAMView, error) {
 		return r.effectiveDynamicRouteSAMView(store, time.Now().UTC(), platform.CurrentOS())
 	}
-	var controllers []framework.Controller
+	// First, so that a one-shot run records when-false statuses before the
+	// controllers that clean up after them.
+	controllers := []framework.Controller{
+		{Name: "when-status", Every: 5 * time.Second, Subs: whenStatusSubscriptions(router), PeriodicFunc: func(context.Context) error {
+			return r.saveWhenFalseStatuses(store)
+		}},
+	}
 	if continuous {
 		if r.controllerEnabled("event-rule") {
 			rules.Start(ctx)
@@ -1660,9 +1673,6 @@ func (r *Runner) frameworkControllers(ctx context.Context, logger *slog.Logger, 
 			return current.Reconcile(ctx)
 		}},
 		framework.Controller{Name: "dhcpv6-server", Every: 30 * time.Second, Subs: []bus.Subscription{{Topics: []string{"routerd.resource.status.changed", daemonapi.EventDHCPLeaseAdded, daemonapi.EventDHCPLeaseRenewed, daemonapi.EventDHCPLeaseRemoved}}}, PeriodicFunc: func(ctx context.Context) error {
-			if _, err := effectiveForReconcile(); err != nil {
-				return err
-			}
 			return dhcpv6.reconcile(ctx)
 		}},
 		framework.Controller{Name: "dhcpv4-lease", Every: 10 * time.Second, Subs: []bus.Subscription{{Topics: []string{"routerd.dhcpv4.client.**"}}}, PeriodicFunc: func(ctx context.Context) error {
@@ -1921,6 +1931,9 @@ func (r *Runner) filterControllers(controllers []framework.Controller) []framewo
 	}
 	return slices.DeleteFunc(controllers, func(controller framework.Controller) bool {
 		name := controller.Name
+		if name == "when-status" {
+			return false
+		}
 		if name == "client-service-unit" || name == "arp-observer-sync" {
 			name = "service-unit"
 		}

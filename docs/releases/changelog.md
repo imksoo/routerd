@@ -14,6 +14,7 @@ The software is at the v1alpha1 stage; releases may contain breaking changes.
 
 - A Debian package upgrade no longer stops routerd and its helper services before unpacking. After the files are replaced, routerd restarts first, then each helper that still runs a replaced binary restarts one at a time. Downgrades and removal still stop everything first. The upgrade to this version still runs the previous package's stop script, so the shorter interruption starts with the next upgrade.
 - Controllers that react to the same resource change now run independently instead of one at a time. After a VRRP takeover, publishing the VIP no longer waits for unrelated work such as DHCP lease sync over SSH to the peer.
+- When a resource's `when` condition turns false, its status is now recorded once by a single writer instead of by every controller. During a VRRP takeover, the old primary no longer rewrites the same status many times over.
 
 ## v20261223.0113
 
