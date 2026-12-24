@@ -969,16 +969,6 @@ func preserveStaticVirtualAddressCleanupStatus(res api.Resource, current, status
 			}
 		}
 	}
-	// A status written by older routerd versions may already be
-	// Pending/WhenFalse and have lost the ownership fields above. Keep the
-	// declared address and logical interface so the VRRP controller can perform
-	// an idempotent one-time cleanup of that legacy address.
-	for key, value := range map[string]string{"address": spec.Address, "interface": spec.Interface} {
-		if strings.TrimSpace(value) != "" && statusvalue.Field(status, key) == "" {
-			status[key] = value
-			changed = true
-		}
-	}
 	return changed
 }
 

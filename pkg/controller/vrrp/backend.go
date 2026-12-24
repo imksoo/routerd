@@ -131,11 +131,8 @@ func (keepalivedBackend) Apply(ctx context.Context, c *Controller, aliases map[s
 		if err != nil {
 			return backendResult{}, err
 		}
-		// Keep the roles observed while keepalived was stopped. A restarted
-		// keepalived starts as BACKUP and reports MASTER through its own notify,
-		// but its stop notify is cut off after one second and may never have
-		// rewritten the role marker. Reading the marker again here would publish
-		// the deferred VIP from a stale MASTER.
+		// keepalived cuts off its stop notify after one second, so the role
+		// marker may still say MASTER. A restarted keepalived reports MASTER itself.
 		result := backendResult{Path: path, Changed: changed, Roles: roles, ServiceActive: &serviceActive, LastChangeReason: reason}
 		completeKeepalivedResult(ctx, c, aliases, &result)
 		if action == "reload" {
@@ -304,12 +301,6 @@ func reconcileGracefulActivations(ctx context.Context, c *Controller, aliases ma
 			continue
 		}
 		if !present {
-			// A keepalived notify may have withdrawn the VIP and recorded BACKUP
-			// after this pass read the roles. Do not put the VIP back.
-			if gracefulElectionRole(resource.Metadata.Name) != "master" {
-				statuses[resource.Metadata.Name] = status
-				continue
-			}
 			if applyErr := c.replaceStaticAddress(ctx, ifname, address); applyErr != nil {
 				status.State, status.Reason, status.Error = "Failed", "VIPApplyFailed", applyErr.Error()
 				statuses[resource.Metadata.Name] = status
