@@ -12,6 +12,8 @@ The software is at the v1alpha1 stage; releases may contain breaking changes.
 
 ## Unreleased
 
+- When the DHCPv6-PD client starts from a saved, still valid lease, routerd now reads its state immediately. The status reader did not subscribe to the daemon ready event, so after a VRRP takeover the delegation could stay `Pending` for several seconds until the next periodic read.
+
 ## v20261224.1748
 
 - A Debian package upgrade no longer stops routerd and its helper services before unpacking. After the files are replaced, routerd restarts first, then each helper that still runs a replaced binary restarts one at a time. Downgrades and removal still stop everything first. The upgrade to this version still runs the previous package's stop script, so the shorter interruption starts with the next upgrade.
