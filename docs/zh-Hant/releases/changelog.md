@@ -11,6 +11,8 @@ routerd 的版本歷程。格式遵循 [Keep a Changelog](https://keepachangelog
 
 ## Unreleased
 
+## v20261225.0727
+
 - DHCPv6-PD 用戶端以已儲存且仍有效的租約啟動時，routerd 現在會立即讀取其狀態。先前讀取狀態的控制器沒有訂閱常駐程式就緒事件，VRRP 接管後委派可能保持 `Pending` 數秒，直到下一次定期讀取。
 
 ## v20261224.1748

@@ -12,6 +12,8 @@ The software is at the v1alpha1 stage; releases may contain breaking changes.
 
 ## Unreleased
 
+## v20261225.0727
+
 - When the DHCPv6-PD client starts from a saved, still valid lease, routerd now reads its state immediately. The status reader did not subscribe to the daemon ready event, so after a VRRP takeover the delegation could stay `Pending` for several seconds until the next periodic read.
 
 ## v20261224.1748
