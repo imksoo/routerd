@@ -11,6 +11,9 @@ routerd 的版本歷程。格式遵循 [Keep a Changelog](https://keepachangelog
 
 ## Unreleased
 
+- 刪除 `MobilityPool` 的 `ownershipDiscovery.allowEmptyAfter`。殘留的值會被忽略。
+- 本地 `MobilityPool` 的網段僅僅沒有偵測到用戶端時，不再顯示為 `Pending`。位址池為 `Ready`，偵測情況透過 `discoveryPhase: NoClients` 和原因單獨顯示。`Pending` 現在表示用戶端觀察器未執行、正在啟動，或偵測到的用戶端尚未判定為本機所有。本地探索以 `discoveryLastObservedAt` 取代 `discoveryCompletedAt`，並刪除 `discoveryFreshUntil`。
+
 ## v20261225.0727
 
 - DHCPv6-PD 用戶端以已儲存且仍有效的租約啟動時，routerd 現在會立即讀取其狀態。先前讀取狀態的控制器沒有訂閱常駐程式就緒事件，VRRP 接管後委派可能保持 `Pending` 數秒，直到下一次定期讀取。

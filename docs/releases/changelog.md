@@ -12,6 +12,9 @@ The software is at the v1alpha1 stage; releases may contain breaking changes.
 
 ## Unreleased
 
+- Remove `MobilityPool` `ownershipDiscovery.allowEmptyAfter`. Leftover values are ignored.
+- An on-prem `MobilityPool` whose segment has no detected client is no longer shown as `Pending`. The pool is `Ready`, and detection is reported separately as `discoveryPhase: NoClients` with a reason. `Pending` now means that the client observers are not active, are starting, or that a detected client is not resolved as locally owned. `discoveryLastObservedAt` replaces `discoveryCompletedAt`, and `discoveryFreshUntil` is removed for on-prem discovery.
+
 ## v20261225.0727
 
 - When the DHCPv6-PD client starts from a saved, still valid lease, routerd now reads its state immediately. The status reader did not subscribe to the daemon ready event, so after a VRRP takeover the delegation could stay `Pending` for several seconds until the next periodic read.

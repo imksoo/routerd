@@ -55,7 +55,6 @@
           ]
           nodeRef: <string>
           [ ownershipDiscovery:
-              [ allowEmptyAfter: <string> ]
               [ leaseTTL: <string> ]
               [ mode: ("" | "disabled" | "provider-private-ip" | "onprem-l2") ]
               [ pluginRef: <string> ]
@@ -136,7 +135,6 @@
                     [ type: ("provider-secondary-ip" | "proxy-arp") ]
                 ]
                 [ ownershipDiscovery:
-                    [ allowEmptyAfter: <string> ]
                     [ leaseTTL: <string> ]
                     [ mode: ("" | "disabled" | "provider-private-ip" | "onprem-l2") ]
                     [ pluginRef: <string> ]
@@ -239,7 +237,6 @@
 | `spec.members[].ownershipDiscovery.scanInterval` | *選填* | string | 供應者掃描間隔，預設 60 秒，明確值 >=30 秒。onprem-l2 也會驗證，但事件來源不需供應者掃描，觀察輪詢使用各來源 scanInterval。 |
 | `spec.members[].ownershipDiscovery.leaseTTL` | *選填* | string | 所有權事件的正 Go duration，預設 5 分鐘，onprem 觀察由各來源 leaseTTL 覆寫。是所有權租約，不是重新啟動期限。 |
 | `spec.members[].ownershipDiscovery.stoppedInstancePolicy` | *選填* | string; enum=["", "hold", "release"] | 僅 provider-private-ip：hold/省略保留停止執行個體的所有權事實，release 使其過期。其他模式禁止非空值。 |
-| `spec.members[].ownershipDiscovery.allowEmptyAfter` | *選填* | string | 僅 onprem-l2，來源啟動後正數等待期間，之後零用戶端可視為完成；省略則零用戶端被動探索仍待處理。使用 profileRef 時目前合併不複製本機此欄位覆寫，保留 profile 值。 |
 | `spec.members[].ownershipDiscovery.sources` | *選填* | array | onprem-l2 必填非空清單，provider-private-ip 禁用。拒絕重複的 type/resource/有效介面/network/bridge 組合。 |
 | `spec.members[].ownershipDiscovery.sources[].type` | **條件必填** | string; enum=["dhcpv4-lease", "arp-observer", "on-demand-arp", "pve-svnet"] | 必填 dhcpv4-lease/arp-observer/on-demand-arp/pve-svnet。ARP/PVE 來源衍生本機觀察精靈意圖，DHCP 事實來自實際租約事件。 |
 | `spec.members[].ownershipDiscovery.sources[].resource` | *選填* | string | 選用來源識別字串，預設為空，用於去重及觀察身分指紋，不是觀察程序名稱或驗證存在的 Kind/name 參照。事件主要依 type/interface/network/bridge 比對。 |
@@ -286,7 +283,6 @@
 | `spec.profiles.cloudCaptures.<name>.ownershipDiscovery.scanInterval` | *選填* | string | 供應者掃描間隔，預設 60 秒，明確值 >=30 秒。onprem-l2 也會驗證，但事件來源不需供應者掃描，觀察輪詢使用各來源 scanInterval。 |
 | `spec.profiles.cloudCaptures.<name>.ownershipDiscovery.leaseTTL` | *選填* | string | 所有權事件的正 Go duration，預設 5 分鐘，onprem 觀察由各來源 leaseTTL 覆寫。是所有權租約，不是重新啟動期限。 |
 | `spec.profiles.cloudCaptures.<name>.ownershipDiscovery.stoppedInstancePolicy` | *選填* | string; enum=["", "hold", "release"] | 僅 provider-private-ip：hold/省略保留停止執行個體的所有權事實，release 使其過期。其他模式禁止非空值。 |
-| `spec.profiles.cloudCaptures.<name>.ownershipDiscovery.allowEmptyAfter` | *選填* | string | 僅 onprem-l2，來源啟動後正數等待期間，之後零用戶端可視為完成；省略則零用戶端被動探索仍待處理。使用 profileRef 時目前合併不複製本機此欄位覆寫，保留 profile 值。 |
 | `spec.profiles.cloudCaptures.<name>.ownershipDiscovery.sources` | *選填* | array | onprem-l2 必填非空清單，provider-private-ip 禁用。拒絕重複的 type/resource/有效介面/network/bridge 組合。 |
 | `spec.profiles.cloudCaptures.<name>.ownershipDiscovery.sources[].type` | **條件必填** | string; enum=["dhcpv4-lease", "arp-observer", "on-demand-arp", "pve-svnet"] | 必填 dhcpv4-lease/arp-observer/on-demand-arp/pve-svnet。ARP/PVE 來源衍生本機觀察精靈意圖，DHCP 事實來自實際租約事件。 |
 | `spec.profiles.cloudCaptures.<name>.ownershipDiscovery.sources[].resource` | *選填* | string | 選用來源識別字串，預設為空，用於去重及觀察身分指紋，不是觀察程序名稱或驗證存在的 Kind/name 參照。事件主要依 type/interface/network/bridge 比對。 |

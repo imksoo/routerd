@@ -55,7 +55,6 @@ This is explanatory notation, not YAML to copy. Unbracketed fields are required 
           ]
           nodeRef: <string>
           [ ownershipDiscovery:
-              [ allowEmptyAfter: <string> ]
               [ leaseTTL: <string> ]
               [ mode: ("" | "disabled" | "provider-private-ip" | "onprem-l2") ]
               [ pluginRef: <string> ]
@@ -136,7 +135,6 @@ This is explanatory notation, not YAML to copy. Unbracketed fields are required 
                     [ type: ("provider-secondary-ip" | "proxy-arp") ]
                 ]
                 [ ownershipDiscovery:
-                    [ allowEmptyAfter: <string> ]
                     [ leaseTTL: <string> ]
                     [ mode: ("" | "disabled" | "provider-private-ip" | "onprem-l2") ]
                     [ pluginRef: <string> ]
@@ -239,7 +237,6 @@ Required children of optional objects apply only when their parent is used. Othe
 | `spec.members[].ownershipDiscovery.scanInterval` | *Optional* | string | Provider scan interval, default 60s, explicit >=30s. Also validated for onprem-l2, but event-driven sources need no provider scan; observer polling has per-source scanInterval. |
 | `spec.members[].ownershipDiscovery.leaseTTL` | *Optional* | string | Positive Go duration for emitted ownership events, default 5m. Per-source leaseTTL overrides it for onprem observations. Expiry is a protocol ownership lease, not a reboot deadline. |
 | `spec.members[].ownershipDiscovery.stoppedInstancePolicy` | *Optional* | string; enum=["", "hold", "release"] | provider-private-ip only: hold/omitted retains stopped-instance ownership facts, release expires them. Forbidden for other modes when nonempty. |
-| `spec.members[].ownershipDiscovery.allowEmptyAfter` | *Optional* | string | onprem-l2 only, positive duration after sources are armed before zero clients may count as complete; omitted leaves zero-client passive discovery pending. With profileRef, the merge currently does not copy the local override of this field; the profile value remains. |
 | `spec.members[].ownershipDiscovery.sources` | *Optional* | array | Nonempty list required for onprem-l2; forbidden for provider-private-ip. Duplicate type/resource/effective-interface/network/bridge combinations are rejected. |
 | `spec.members[].ownershipDiscovery.sources[].type` | **Conditionally required** | string; enum=["dhcpv4-lease", "arp-observer", "on-demand-arp", "pve-svnet"] | Required dhcpv4-lease, arp-observer, on-demand-arp or pve-svnet. ARP/PVE observers derive local observer-daemon intents; DHCP facts are consumed from actual lease events. |
 | `spec.members[].ownershipDiscovery.sources[].resource` | *Optional* | string | Optional source identity string, default empty. Used in deduplication/observer identity fingerprint, not as the observer process name or an existence-checked Kind/name reference; event matching primarily uses type/interface/network/bridge. |
@@ -286,7 +283,6 @@ Required children of optional objects apply only when their parent is used. Othe
 | `spec.profiles.cloudCaptures.<name>.ownershipDiscovery.scanInterval` | *Optional* | string | Provider scan interval, default 60s, explicit >=30s. Also validated for onprem-l2, but event-driven sources need no provider scan; observer polling has per-source scanInterval. |
 | `spec.profiles.cloudCaptures.<name>.ownershipDiscovery.leaseTTL` | *Optional* | string | Positive Go duration for emitted ownership events, default 5m. Per-source leaseTTL overrides it for onprem observations. Expiry is a protocol ownership lease, not a reboot deadline. |
 | `spec.profiles.cloudCaptures.<name>.ownershipDiscovery.stoppedInstancePolicy` | *Optional* | string; enum=["", "hold", "release"] | provider-private-ip only: hold/omitted retains stopped-instance ownership facts, release expires them. Forbidden for other modes when nonempty. |
-| `spec.profiles.cloudCaptures.<name>.ownershipDiscovery.allowEmptyAfter` | *Optional* | string | onprem-l2 only, positive duration after sources are armed before zero clients may count as complete; omitted leaves zero-client passive discovery pending. With profileRef, the merge currently does not copy the local override of this field; the profile value remains. |
 | `spec.profiles.cloudCaptures.<name>.ownershipDiscovery.sources` | *Optional* | array | Nonempty list required for onprem-l2; forbidden for provider-private-ip. Duplicate type/resource/effective-interface/network/bridge combinations are rejected. |
 | `spec.profiles.cloudCaptures.<name>.ownershipDiscovery.sources[].type` | **Conditionally required** | string; enum=["dhcpv4-lease", "arp-observer", "on-demand-arp", "pve-svnet"] | Required dhcpv4-lease, arp-observer, on-demand-arp or pve-svnet. ARP/PVE observers derive local observer-daemon intents; DHCP facts are consumed from actual lease events. |
 | `spec.profiles.cloudCaptures.<name>.ownershipDiscovery.sources[].resource` | *Optional* | string | Optional source identity string, default empty. Used in deduplication/observer identity fingerprint, not as the observer process name or an existence-checked Kind/name reference; event matching primarily uses type/interface/network/bridge. |

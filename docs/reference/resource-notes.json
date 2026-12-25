@@ -10356,12 +10356,6 @@
         "僅 provider-private-ip：hold/省略保留停止執行個體的所有權事實，release 使其過期。其他模式禁止非空值。",
         "仅 provider-private-ip：hold/省略保留停止实例的所有权事实，release 使其过期。其他模式禁止非空值。"
       ],
-      "members[].ownershipDiscovery.allowEmptyAfter": [
-        "onprem-l2 only, positive duration after sources are armed before zero clients may count as complete; omitted leaves zero-client passive discovery pending. With profileRef, the merge currently does not copy the local override of this field; the profile value remains.",
-        "onprem-l2専用の正の期間です。観測開始後この期間を経て端末0件を完了扱いにでき、省略時は保留です。profileRef利用時は現行マージがこの項目のローカル上書きをコピーせず、プロファイル値が残ります。",
-        "僅 onprem-l2，來源啟動後正數等待期間，之後零用戶端可視為完成；省略則零用戶端被動探索仍待處理。使用 profileRef 時目前合併不複製本機此欄位覆寫，保留 profile 值。",
-        "仅 onprem-l2，来源启动后正数等待期间，之后零客户端可视为完成；省略则零客户端被动发现仍待处理。使用 profileRef 时目前合并不复制本机此字段覆盖，保留 profile 值。"
-      ],
       "members[].ownershipDiscovery.sources": [
         "Nonempty list required for onprem-l2; forbidden for provider-private-ip. Duplicate type/resource/effective-interface/network/bridge combinations are rejected.",
         "onprem-l2で必須の非空一覧で、provider-private-ipでは禁止です。type・resource・実効interface・network・bridgeの同一組み合わせは拒否します。",
@@ -10637,12 +10631,6 @@
         "provider-private-ip専用です。hold・省略は停止インスタンスの所有事実を保持し、releaseは失効させます。非空値は他modeで禁止です。",
         "僅 provider-private-ip：hold/省略保留停止執行個體的所有權事實，release 使其過期。其他模式禁止非空值。",
         "仅 provider-private-ip：hold/省略保留停止实例的所有权事实，release 使其过期。其他模式禁止非空值。"
-      ],
-      "profiles.cloudCaptures.<name>.ownershipDiscovery.allowEmptyAfter": [
-        "onprem-l2 only, positive duration after sources are armed before zero clients may count as complete; omitted leaves zero-client passive discovery pending. With profileRef, the merge currently does not copy the local override of this field; the profile value remains.",
-        "onprem-l2専用の正の期間です。観測開始後この期間を経て端末0件を完了扱いにでき、省略時は保留です。profileRef利用時は現行マージがこの項目のローカル上書きをコピーせず、プロファイル値が残ります。",
-        "僅 onprem-l2，來源啟動後正數等待期間，之後零用戶端可視為完成；省略則零用戶端被動探索仍待處理。使用 profileRef 時目前合併不複製本機此欄位覆寫，保留 profile 值。",
-        "仅 onprem-l2，来源启动后正数等待期间，之后零客户端可视为完成；省略则零客户端被动发现仍待处理。使用 profileRef 时目前合并不复制本机此字段覆盖，保留 profile 值。"
       ],
       "profiles.cloudCaptures.<name>.ownershipDiscovery.sources": [
         "Nonempty list required for onprem-l2; forbidden for provider-private-ip. Duplicate type/resource/effective-interface/network/bridge combinations are rejected.",

@@ -55,7 +55,6 @@
           ]
           nodeRef: <string>
           [ ownershipDiscovery:
-              [ allowEmptyAfter: <string> ]
               [ leaseTTL: <string> ]
               [ mode: ("" | "disabled" | "provider-private-ip" | "onprem-l2") ]
               [ pluginRef: <string> ]
@@ -136,7 +135,6 @@
                     [ type: ("provider-secondary-ip" | "proxy-arp") ]
                 ]
                 [ ownershipDiscovery:
-                    [ allowEmptyAfter: <string> ]
                     [ leaseTTL: <string> ]
                     [ mode: ("" | "disabled" | "provider-private-ip" | "onprem-l2") ]
                     [ pluginRef: <string> ]
@@ -239,7 +237,6 @@
 | `spec.members[].ownershipDiscovery.scanInterval` | *任意* | string | プロバイダー探索間隔で、既定60秒、明示値30秒以上です。onprem-l2でも検証しますがイベント入力ではプロバイダー探索は行わず、観測pollingはsource別scanIntervalです。 |
 | `spec.members[].ownershipDiscovery.leaseTTL` | *任意* | string | 所有権イベントの正のGo durationで、既定5分です。onprem観測はsource別leaseTTLを優先します。所有権リースの期限で、再起動の合否時間ではありません。 |
 | `spec.members[].ownershipDiscovery.stoppedInstancePolicy` | *任意* | string; enum=["", "hold", "release"] | provider-private-ip専用です。hold・省略は停止インスタンスの所有事実を保持し、releaseは失効させます。非空値は他modeで禁止です。 |
-| `spec.members[].ownershipDiscovery.allowEmptyAfter` | *任意* | string | onprem-l2専用の正の期間です。観測開始後この期間を経て端末0件を完了扱いにでき、省略時は保留です。profileRef利用時は現行マージがこの項目のローカル上書きをコピーせず、プロファイル値が残ります。 |
 | `spec.members[].ownershipDiscovery.sources` | *任意* | array | onprem-l2で必須の非空一覧で、provider-private-ipでは禁止です。type・resource・実効interface・network・bridgeの同一組み合わせは拒否します。 |
 | `spec.members[].ownershipDiscovery.sources[].type` | **条件付き必須** | string; enum=["dhcpv4-lease", "arp-observer", "on-demand-arp", "pve-svnet"] | 必須のdhcpv4-lease・arp-observer・on-demand-arp・pve-svnetです。ARP・PVEはローカル観測デーモンを生成し、DHCPは実リースイベントを使います。 |
 | `spec.members[].ownershipDiscovery.sources[].resource` | *任意* | string | 任意の参照元識別文字列で、既定空です。重複・観測識別fingerprintに使い、観測プロセス名や存在検証付きKind/name参照ではありません。イベント照合は主にtype・interface・network・bridgeです。 |
@@ -286,7 +283,6 @@
 | `spec.profiles.cloudCaptures.<name>.ownershipDiscovery.scanInterval` | *任意* | string | プロバイダー探索間隔で、既定60秒、明示値30秒以上です。onprem-l2でも検証しますがイベント入力ではプロバイダー探索は行わず、観測pollingはsource別scanIntervalです。 |
 | `spec.profiles.cloudCaptures.<name>.ownershipDiscovery.leaseTTL` | *任意* | string | 所有権イベントの正のGo durationで、既定5分です。onprem観測はsource別leaseTTLを優先します。所有権リースの期限で、再起動の合否時間ではありません。 |
 | `spec.profiles.cloudCaptures.<name>.ownershipDiscovery.stoppedInstancePolicy` | *任意* | string; enum=["", "hold", "release"] | provider-private-ip専用です。hold・省略は停止インスタンスの所有事実を保持し、releaseは失効させます。非空値は他modeで禁止です。 |
-| `spec.profiles.cloudCaptures.<name>.ownershipDiscovery.allowEmptyAfter` | *任意* | string | onprem-l2専用の正の期間です。観測開始後この期間を経て端末0件を完了扱いにでき、省略時は保留です。profileRef利用時は現行マージがこの項目のローカル上書きをコピーせず、プロファイル値が残ります。 |
 | `spec.profiles.cloudCaptures.<name>.ownershipDiscovery.sources` | *任意* | array | onprem-l2で必須の非空一覧で、provider-private-ipでは禁止です。type・resource・実効interface・network・bridgeの同一組み合わせは拒否します。 |
 | `spec.profiles.cloudCaptures.<name>.ownershipDiscovery.sources[].type` | **条件付き必須** | string; enum=["dhcpv4-lease", "arp-observer", "on-demand-arp", "pve-svnet"] | 必須のdhcpv4-lease・arp-observer・on-demand-arp・pve-svnetです。ARP・PVEはローカル観測デーモンを生成し、DHCPは実リースイベントを使います。 |
 | `spec.profiles.cloudCaptures.<name>.ownershipDiscovery.sources[].resource` | *任意* | string | 任意の参照元識別文字列で、既定空です。重複・観測識別fingerprintに使い、観測プロセス名や存在検証付きKind/name参照ではありません。イベント照合は主にtype・interface・network・bridgeです。 |

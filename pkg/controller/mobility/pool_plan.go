@@ -104,9 +104,17 @@ type discoveryPlacementObservation struct {
 type onPremDiscoveryState struct {
 	Phase       string
 	ResultCount int64
-	FreshUntil  time.Time
 	ArmedAt     time.Time
 }
+
+// On-prem discovery phases describe client detection only. They are separate
+// from the pool phase, which reports whether the pool itself is working.
+const (
+	onPremDiscoveryNotReady  = "Pending"
+	onPremDiscoveryArmed     = "Armed"
+	onPremDiscoveryNoClients = "NoClients"
+	onPremDiscoveryObserved  = "Observed"
+)
 
 // bgpCaptureTransitionState keeps idempotent transition markers typed.
 type bgpCaptureTransitionState struct {

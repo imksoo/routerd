@@ -11,6 +11,9 @@ routerd のリリース履歴です。形式は [Keep a Changelog](https://keepa
 
 ## Unreleased
 
+- `MobilityPool`の`ownershipDiscovery.allowEmptyAfter`を削除しました。残っている値は無視します。
+- オンプレミスの`MobilityPool`で、セグメントに端末が見つからないだけのときは`Pending`と表示しなくなりました。プールは`Ready`とし、検出の状況は`discoveryPhase: NoClients`と理由で別に示します。`Pending`は、端末の監視が動いていない、起動中である、または見つけた端末の所有を自機に決められていないことを表します。オンプレミスの検出では`discoveryCompletedAt`を`discoveryLastObservedAt`に置き換え、`discoveryFreshUntil`を削除しました。
+
 ## v20261225.0727
 
 - DHCPv6-PDクライアントが保存済みの有効なリースで起動したとき、その状態をすぐに読み取るようにしました。起動の完了を知らせるイベントを状態の取得側が購読しておらず、VRRPの引き継ぎで、次の定期取得まで最長で数秒`Pending`のままになっていました。

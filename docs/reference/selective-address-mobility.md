@@ -575,12 +575,14 @@ observations can participate in ownership discovery, but they should be combined
 with `arp-observer`, `on-demand-arp`, or PVE svnet observations when the IPAM
 source is outside routerd.
 
-Passive sources cannot prove that zero clients exist. By default, an on-prem L2
-discovery member with no observed clients remains pending. To make an empty
-segment an explicit operational policy, set `ownershipDiscovery.allowEmptyAfter`
-to a duration such as `2m`; after the sources have been armed for that duration,
-routerd marks discovery `Complete` and publishes `discoveryObserved: 0`
-plus freshness timestamps in status.
+The pool phase and client detection are reported separately. When the on-prem L2
+observers are active but no client has been detected for 30 seconds, the pool is
+`Ready` with `discoveryPhase: NoClients` and `discoveryObserved: 0`, and `reason`
+says that no client was detected. routerd cannot tell an empty segment from
+clients that do not answer, so compare this with the guests you expect on the
+segment. `discoveryLastObservedAt` keeps the time clients were last detected; it
+is absent if none has been detected. The pool is `Pending` while the observers
+are not active or while they are starting.
 
 `on-demand-arp` also performs a conservative proactive sweep of the mobility
 prefix: one ARP target is probed per source `scanInterval`, using the same

@@ -55,7 +55,6 @@
           ]
           nodeRef: <string>
           [ ownershipDiscovery:
-              [ allowEmptyAfter: <string> ]
               [ leaseTTL: <string> ]
               [ mode: ("" | "disabled" | "provider-private-ip" | "onprem-l2") ]
               [ pluginRef: <string> ]
@@ -136,7 +135,6 @@
                     [ type: ("provider-secondary-ip" | "proxy-arp") ]
                 ]
                 [ ownershipDiscovery:
-                    [ allowEmptyAfter: <string> ]
                     [ leaseTTL: <string> ]
                     [ mode: ("" | "disabled" | "provider-private-ip" | "onprem-l2") ]
                     [ pluginRef: <string> ]
@@ -239,7 +237,6 @@
 | `spec.members[].ownershipDiscovery.scanInterval` | *选填* | string | 提供商扫描间隔，默认 60 秒，明确值 >=30 秒。onprem-l2 也会验证，但事件来源不需提供商扫描，观察轮询使用各来源 scanInterval。 |
 | `spec.members[].ownershipDiscovery.leaseTTL` | *选填* | string | 所有权事件的正 Go duration，默认 5 分钟，onprem 观察由各来源 leaseTTL 覆盖。是所有权租约，不是重启期限。 |
 | `spec.members[].ownershipDiscovery.stoppedInstancePolicy` | *选填* | string; enum=["", "hold", "release"] | 仅 provider-private-ip：hold/省略保留停止实例的所有权事实，release 使其过期。其他模式禁止非空值。 |
-| `spec.members[].ownershipDiscovery.allowEmptyAfter` | *选填* | string | 仅 onprem-l2，来源启动后正数等待期间，之后零客户端可视为完成；省略则零客户端被动发现仍待处理。使用 profileRef 时目前合并不复制本机此字段覆盖，保留 profile 值。 |
 | `spec.members[].ownershipDiscovery.sources` | *选填* | array | onprem-l2 必填非空列表，provider-private-ip 禁用。拒绝重复的 type/resource/有效接口/network/bridge 组合。 |
 | `spec.members[].ownershipDiscovery.sources[].type` | **条件必填** | string; enum=["dhcpv4-lease", "arp-observer", "on-demand-arp", "pve-svnet"] | 必填 dhcpv4-lease/arp-observer/on-demand-arp/pve-svnet。ARP/PVE 来源派生本机观察守护进程意图，DHCP 事实来自实际租约事件。 |
 | `spec.members[].ownershipDiscovery.sources[].resource` | *选填* | string | 可选来源标识字符串，默认为空，用于去重及观察身份指纹，不是观察进程名称或验证存在的 Kind/name 引用。事件主要按 type/interface/network/bridge 匹配。 |
@@ -286,7 +283,6 @@
 | `spec.profiles.cloudCaptures.<name>.ownershipDiscovery.scanInterval` | *选填* | string | 提供商扫描间隔，默认 60 秒，明确值 >=30 秒。onprem-l2 也会验证，但事件来源不需提供商扫描，观察轮询使用各来源 scanInterval。 |
 | `spec.profiles.cloudCaptures.<name>.ownershipDiscovery.leaseTTL` | *选填* | string | 所有权事件的正 Go duration，默认 5 分钟，onprem 观察由各来源 leaseTTL 覆盖。是所有权租约，不是重启期限。 |
 | `spec.profiles.cloudCaptures.<name>.ownershipDiscovery.stoppedInstancePolicy` | *选填* | string; enum=["", "hold", "release"] | 仅 provider-private-ip：hold/省略保留停止实例的所有权事实，release 使其过期。其他模式禁止非空值。 |
-| `spec.profiles.cloudCaptures.<name>.ownershipDiscovery.allowEmptyAfter` | *选填* | string | 仅 onprem-l2，来源启动后正数等待期间，之后零客户端可视为完成；省略则零客户端被动发现仍待处理。使用 profileRef 时目前合并不复制本机此字段覆盖，保留 profile 值。 |
 | `spec.profiles.cloudCaptures.<name>.ownershipDiscovery.sources` | *选填* | array | onprem-l2 必填非空列表，provider-private-ip 禁用。拒绝重复的 type/resource/有效接口/network/bridge 组合。 |
 | `spec.profiles.cloudCaptures.<name>.ownershipDiscovery.sources[].type` | **条件必填** | string; enum=["dhcpv4-lease", "arp-observer", "on-demand-arp", "pve-svnet"] | 必填 dhcpv4-lease/arp-observer/on-demand-arp/pve-svnet。ARP/PVE 来源派生本机观察守护进程意图，DHCP 事实来自实际租约事件。 |
 | `spec.profiles.cloudCaptures.<name>.ownershipDiscovery.sources[].resource` | *选填* | string | 可选来源标识字符串，默认为空，用于去重及观察身份指纹，不是观察进程名称或验证存在的 Kind/name 引用。事件主要按 type/interface/network/bridge 匹配。 |
