@@ -3,8 +3,12 @@
 package api
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
+	"io"
 	"reflect"
+	"regexp"
 
 	"gopkg.in/yaml.v3"
 )
@@ -63,6 +67,7 @@ const (
 	MobilityAPIVersion      = "mobility.routerd.net/v1alpha1"
 )
 
+// UnmarshalYAML rejects keys that the resource or its Kind does not define.
 func (r *Resource) UnmarshalYAML(value *yaml.Node) error {
 	type rawResource struct {
 		TypeMeta `yaml:",inline"`
@@ -72,7 +77,7 @@ func (r *Resource) UnmarshalYAML(value *yaml.Node) error {
 	}
 
 	var raw rawResource
-	if err := value.Decode(&raw); err != nil {
+	if err := DecodeYAMLStrict(value, &raw); err != nil {
 		return err
 	}
 	r.TypeMeta = raw.TypeMeta
@@ -84,12 +89,40 @@ func (r *Resource) UnmarshalYAML(value *yaml.Node) error {
 		return fmt.Errorf("unsupported resource kind %s in %s", raw.Kind, r.ID())
 	}
 	spec := reflect.New(specType)
-	if err := raw.Spec.Decode(spec.Interface()); err != nil {
+	if err := DecodeYAMLStrict(&raw.Spec, spec.Interface()); err != nil {
 		return fmt.Errorf("%s spec: %w", r.ID(), err)
 	}
 	r.Spec = spec.Elem().Interface()
 	return nil
 }
+
+// DecodeYAMLStrict decodes node and rejects mapping keys that out does not
+// define. yaml.v3 does not carry Decoder.KnownFields into Node.Decode, so the
+// node is decoded again by a strict decoder. Line numbers in its errors would
+// refer to the re-encoded node, not the file, so they are removed.
+func DecodeYAMLStrict(node *yaml.Node, out any) error {
+	if node.Kind == 0 {
+		return nil
+	}
+	data, err := yaml.Marshal(node)
+	if err != nil {
+		return err
+	}
+	decoder := yaml.NewDecoder(bytes.NewReader(data))
+	decoder.KnownFields(true)
+	if err := decoder.Decode(out); err != nil && !errors.Is(err, io.EOF) {
+		var typeErr *yaml.TypeError
+		if errors.As(err, &typeErr) {
+			for i, message := range typeErr.Errors {
+				typeErr.Errors[i] = yamlLinePrefix.ReplaceAllString(message, "")
+			}
+		}
+		return err
+	}
+	return nil
+}
+
+var yamlLinePrefix = regexp.MustCompile(`^line [0-9]+: `)
 
 // specTypesByKind maps each decodable Kind to its spec type. The configurable
 // Kinds come from ConfigResourceKinds; the rest are decoded but not listed there.

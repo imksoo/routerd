@@ -512,7 +512,7 @@ func (s *VXLANTunnelSpec) UnmarshalYAML(node *yaml.Node) error {
 		Fields `yaml:",inline"`
 		When   yaml.Node `yaml:"when"`
 	}
-	if err := node.Decode(&spec); err != nil {
+	if err := DecodeYAMLStrict(node, &spec); err != nil {
 		return err
 	}
 	if spec.When.Kind != 0 {
@@ -2517,7 +2517,7 @@ func (s *FirewallRuleSpec) UnmarshalYAML(node *yaml.Node) error {
 		Fields `yaml:",inline"`
 		Port   yaml.Node `yaml:"port"`
 	}
-	if err := node.Decode(&spec); err != nil {
+	if err := DecodeYAMLStrict(node, &spec); err != nil {
 		return err
 	}
 	if spec.Port.Kind != 0 {

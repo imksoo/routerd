@@ -20,7 +20,7 @@ spec:
     - apiVersion: net.routerd.net/v1alpha1
       kind: Interface
       metadata: {name: lan}
-      spec: {ifname: em0, managed: false, owner: external}
+      spec: {ifname: em0, managed: false}
     - apiVersion: net.routerd.net/v1alpha1
       kind: VirtualAddress
       metadata: {name: vip}
