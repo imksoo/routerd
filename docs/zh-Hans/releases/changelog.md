@@ -11,6 +11,8 @@ routerd 的版本历程。格式遵循 [Keep a Changelog](https://keepachangelog
 
 ## Unreleased
 
+## v20261226.0244
+
 - **不兼容变更：** 加载配置时，类型中未定义的字段现在会报错。范围包括 Router 以及各资源 `metadata`、`spec` 的所有层级。以前这些字段会被静默忽略，因此难以发现残留的旧字段和拼写错误。对于这样的配置，`routerd validate` 会失败，routerd 也不会启动。升级前请用新版本的 `routerd validate` 检查。如果已保存的世代含有此类字段，`routerd rollback` 也无法恢复到该世代。YAML 别名只能引用在同一个 `spec` 内定义的锚点。
 - **不兼容变更：** 删除 `MobilityPool` 的 `ownershipDiscovery.allowEmptyAfter`。仍保留该字段的配置会加载失败。
 - 本地 `MobilityPool` 的网段仅仅没有检测到客户端时，不再显示为 `Pending`。地址池为 `Ready`，检测情况通过 `discoveryPhase: NoClients` 和原因单独显示。`Pending` 现在表示客户端观察器未运行、正在启动，或检测到的客户端尚未判定为本机所有。本地发现以 `discoveryLastObservedAt` 取代 `discoveryCompletedAt`，并删除 `discoveryFreshUntil`。
