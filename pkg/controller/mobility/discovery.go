@@ -311,37 +311,27 @@ func (c DiscoveryController) reconcileOnPremL2Discovery(pool NormalizedMobilityP
 		events = append(events, armed)
 	}
 	state := onPremDiscoveryStateFromFacts(pool, poolPrefix, events, intentReady, now)
-	phase := strings.TrimSpace(state.Phase)
-	if phase == "" {
-		phase = "Armed"
-	}
-	reason := "onprem-l2 event sources armed"
-	if !intentReady {
-		reason = "onprem-l2 ARP observer intents are not active"
-	}
-	completedAt := time.Time{}
-	if phase == "Observed" {
-		reason = "onprem-l2 local clients observed"
-		completedAt = now
-	} else if phase == "Complete" {
-		reason = "onprem-l2 empty discovery accepted by allowEmptyAfter policy"
-		completedAt = now
-	}
 	status := map[string]any{
-		"discoveryPhase":      phase,
-		"discoveryReason":     reason,
+		"discoveryPhase":      state.Phase,
 		"discoveryMode":       "onprem-l2",
 		"discoveryObserved":   state.ResultCount,
 		"discoveryLastScanAt": now.Format(time.RFC3339Nano),
 	}
+	switch state.Phase {
+	case onPremDiscoveryArmed:
+		status["discoveryReason"] = "onprem-l2 client observers started"
+	case onPremDiscoveryNoClients:
+		status["discoveryReason"] = onPremNoClientsReason(pool.Self)
+	case onPremDiscoveryObserved:
+		status["discoveryReason"] = "onprem-l2 local clients observed"
+		// Kept after the last client disappears, so that a segment that lost its
+		// clients can be told from one where none was ever detected.
+		status["discoveryLastObservedAt"] = now.Format(time.RFC3339Nano)
+	default:
+		status["discoveryReason"] = onPremObserversNotReadyReason
+	}
 	if !state.ArmedAt.IsZero() {
 		status["discoveryArmedAt"] = state.ArmedAt.Format(time.RFC3339Nano)
-	}
-	if !completedAt.IsZero() {
-		status["discoveryCompletedAt"] = completedAt.UTC().Format(time.RFC3339Nano)
-	}
-	if !state.FreshUntil.IsZero() {
-		status["discoveryFreshUntil"] = state.FreshUntil.UTC().Format(time.RFC3339Nano)
 	}
 	c.saveDiscoveryStatus(pool.Name, status)
 	return nil

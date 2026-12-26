@@ -68,7 +68,6 @@ spec:
       spec:
         ifname: ens18
         managed: true
-        owner: routerd
     - apiVersion: config.routerd.net/v1alpha1
       kind: DynamicOverridePolicy
       metadata:
@@ -102,7 +101,7 @@ spec:
 			"apiVersion":"net.routerd.net/v1alpha1",
 			"kind":"Interface",
 			"metadata":{"name":"wan-dynamic"},
-			"spec":{"ifname":"ens19","managed":true,"owner":"routerd"}
+			"spec":{"ifname":"ens19","managed":true}
 		}]`,
 		DirectivesJSON: `[{
 			"op":"mask",

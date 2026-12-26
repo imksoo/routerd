@@ -512,7 +512,7 @@ func (s *VXLANTunnelSpec) UnmarshalYAML(node *yaml.Node) error {
 		Fields `yaml:",inline"`
 		When   yaml.Node `yaml:"when"`
 	}
-	if err := node.Decode(&spec); err != nil {
+	if err := DecodeYAMLStrict(node, &spec); err != nil {
 		return err
 	}
 	if spec.When.Kind != 0 {
@@ -1992,10 +1992,6 @@ type MobilityOwnershipDiscovery struct {
 	// StoppedInstancePolicy controls whether a stopped provider instance remains
 	// an ownership fact. Empty and hold retain the fact; release expires it.
 	StoppedInstancePolicy string `yaml:"stoppedInstancePolicy,omitempty" json:"stoppedInstancePolicy,omitempty" jsonschema:"enum=,enum=hold,enum=release"`
-	// AllowEmptyAfter lets passive on-prem discovery declare an empty segment
-	// complete after the sources have been armed for this duration. Empty keeps
-	// zero-client passive discovery pending.
-	AllowEmptyAfter string `yaml:"allowEmptyAfter,omitempty" json:"allowEmptyAfter,omitempty"`
 	// Sources enables one or more on-prem L2 ownership signals. The controller
 	// normalizes DHCP lease hooks, ARP observers, on-demand ARP probes, and
 	// PVE svnet observations into the same observed-client federation fact.
@@ -2521,7 +2517,7 @@ func (s *FirewallRuleSpec) UnmarshalYAML(node *yaml.Node) error {
 		Fields `yaml:",inline"`
 		Port   yaml.Node `yaml:"port"`
 	}
-	if err := node.Decode(&spec); err != nil {
+	if err := DecodeYAMLStrict(node, &spec); err != nil {
 		return err
 	}
 	if spec.Port.Kind != 0 {

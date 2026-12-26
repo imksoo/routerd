@@ -11,6 +11,10 @@ routerd のリリース履歴です。形式は [Keep a Changelog](https://keepa
 
 ## Unreleased
 
+- **互換性のない変更：** 設定の読み込みで、型にない項目をエラーにしました。Routerと、各リソースの`metadata`・`spec`のすべての階層が対象です。これまでは黙って無視していたので、残った古い項目や名前の誤りに気づけませんでした。該当する設定では`routerd validate`が失敗し、routerdは起動しません。更新の前に、新しい版の`routerd validate`で確かめてください。型にない項目を含む保存済みの世代には、`routerd rollback`でも戻せません。YAMLのアンカーは、同じ`spec`の中で定義したものだけを参照できます。
+- **互換性のない変更：** `MobilityPool`の`ownershipDiscovery.allowEmptyAfter`を削除しました。残っている設定は読み込みエラーになります。
+- オンプレミスの`MobilityPool`で、セグメントに端末が見つからないだけのときは`Pending`と表示しなくなりました。プールは`Ready`とし、検出の状況は`discoveryPhase: NoClients`と理由で別に示します。`Pending`は、端末の監視が動いていない、起動中である、または見つけた端末の所有を自機に決められていないことを表します。オンプレミスの検出では`discoveryCompletedAt`を`discoveryLastObservedAt`に置き換え、`discoveryFreshUntil`を削除しました。
+
 ## v20261225.0727
 
 - DHCPv6-PDクライアントが保存済みの有効なリースで起動したとき、その状態をすぐに読み取るようにしました。起動の完了を知らせるイベントを状態の取得側が購読しておらず、VRRPの引き継ぎで、次の定期取得まで最長で数秒`Pending`のままになっていました。

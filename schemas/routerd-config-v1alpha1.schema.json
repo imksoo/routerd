@@ -8391,10 +8391,6 @@
                               "additionalProperties": false,
                               "description": "OwnershipDiscovery declares local provider or L2 observations.",
                               "properties": {
-                                "allowEmptyAfter": {
-                                  "description": "AllowEmptyAfter lets passive on-prem discovery declare an empty segment\ncomplete after the sources have been armed for this duration. Empty keeps\nzero-client passive discovery pending.",
-                                  "type": "string"
-                                },
                                 "leaseTTL": {
                                   "description": "LeaseTTL controls the emitted observed event expiry. Empty defaults to the\ncontroller default.",
                                   "type": "string"
@@ -8706,10 +8702,6 @@
                                   "additionalProperties": false,
                                   "description": "OwnershipDiscovery defaults for provider private-IP observation.",
                                   "properties": {
-                                    "allowEmptyAfter": {
-                                      "description": "AllowEmptyAfter lets passive on-prem discovery declare an empty segment\ncomplete after the sources have been armed for this duration. Empty keeps\nzero-client passive discovery pending.",
-                                      "type": "string"
-                                    },
                                     "leaseTTL": {
                                       "description": "LeaseTTL controls the emitted observed event expiry. Empty defaults to the\ncontroller default.",
                                       "type": "string"

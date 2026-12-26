@@ -61,6 +61,9 @@ func nonNegativeCeilSeconds(d time.Duration) int64 {
 
 const onPremL2DiscoveryWarmup = 30 * time.Second
 
+// onPremL2OwnershipPending reports whether local discovery still holds the pool
+// in Pending. An active observer that has detected no client is not pending;
+// the returned reason then only explains the empty result.
 func onPremL2OwnershipPending(self memberPlanInfo, placement PlacementDecision, decisions []ownershipDecision, discovery onPremDiscoveryState, now time.Time) (bool, string) {
 	if strings.TrimSpace(self.Role) != "onprem" || strings.TrimSpace(self.OwnershipDiscovery.Mode) != "onprem-l2" {
 		return false, ""
@@ -71,15 +74,11 @@ func onPremL2OwnershipPending(self memberPlanInfo, placement PlacementDecision, 
 	if len(onPremDiscoverySources(self.OwnershipDiscovery)) == 0 {
 		return false, ""
 	}
-	phase := strings.TrimSpace(discovery.Phase)
-	if phase != "Observed" && phase != "Complete" {
-		return true, "onprem-l2 ownership discovery has not completed an initial observation"
-	}
-	if phase == "Complete" && discovery.ResultCount == 0 {
-		if !discovery.FreshUntil.IsZero() && now.Before(discovery.FreshUntil) {
-			return false, ""
-		}
-		return true, "onprem-l2 empty ownership discovery is not fresh"
+	switch discovery.Phase {
+	case onPremDiscoveryNotReady:
+		return true, onPremObserversNotReadyReason
+	case onPremDiscoveryNoClients:
+		return false, onPremNoClientsReason(self)
 	}
 	if !discovery.ArmedAt.IsZero() && now.Sub(discovery.ArmedAt) < onPremL2DiscoveryWarmup {
 		return true, fmt.Sprintf("onprem-l2 ownership discovery is warming up for %s", onPremL2DiscoveryWarmup)
@@ -93,7 +92,13 @@ func onPremL2OwnershipPending(self memberPlanInfo, placement PlacementDecision, 
 			return false, ""
 		}
 	}
-	return true, "onprem-l2 ownership discovery has not observed any local clients"
+	return true, "onprem-l2 local clients are observed but none is resolved as locally owned"
+}
+
+const onPremObserversNotReadyReason = "onprem-l2 client observers are not active"
+
+func onPremNoClientsReason(self memberPlanInfo) string {
+	return fmt.Sprintf("no client detected on %s; the segment is empty or its clients did not answer", strings.TrimSpace(self.Capture.Interface))
 }
 
 func (c Controller) recordBGPStaticHandoverReleaseEvents(pool NormalizedMobilityPool, events []routerstate.EventRecord, now time.Time) ([]routerstate.EventRecord, error) {

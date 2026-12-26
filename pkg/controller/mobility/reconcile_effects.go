@@ -36,13 +36,13 @@ func (c Controller) applyPoolPlan(ctx context.Context, state poolReconcileState,
 		return err
 	}
 	status := buildMobilityPoolStatus(mobilityPoolStatusInput{
-		Runtime:             state.Runtime,
-		Plan:                plan,
-		Resolved:            state.Resolved,
-		ActionPlans:         actionPlans,
-		OnPremPending:       onPremPending,
-		OnPremPendingReason: onPremReason,
-		Transitions:         transitions,
+		Runtime:       state.Runtime,
+		Plan:          plan,
+		Resolved:      state.Resolved,
+		ActionPlans:   actionPlans,
+		OnPremPending: onPremPending,
+		OnPremReason:  onPremReason,
+		Transitions:   transitions,
 	})
 	return c.savePlannerStatus(state.Runtime.Pool.Name, status.Serialize())
 }

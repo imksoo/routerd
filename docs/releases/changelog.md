@@ -12,6 +12,10 @@ The software is at the v1alpha1 stage; releases may contain breaking changes.
 
 ## Unreleased
 
+- **Breaking:** A configuration with a field that its type does not define now fails to load. This covers the Router and every level of each resource's `metadata` and `spec`. Such fields were silently ignored, which hid leftover old fields and misspelled names. `routerd validate` fails on such a configuration and routerd does not start, so check it with the new version's `routerd validate` before upgrading. `routerd rollback` also cannot restore a saved generation that contains such a field. A YAML alias can only refer to an anchor defined in the same `spec`.
+- **Breaking:** Remove `MobilityPool` `ownershipDiscovery.allowEmptyAfter`. A configuration that still contains it fails to load.
+- An on-prem `MobilityPool` whose segment has no detected client is no longer shown as `Pending`. The pool is `Ready`, and detection is reported separately as `discoveryPhase: NoClients` with a reason. `Pending` now means that the client observers are not active, are starting, or that a detected client is not resolved as locally owned. `discoveryLastObservedAt` replaces `discoveryCompletedAt`, and `discoveryFreshUntil` is removed for on-prem discovery.
+
 ## v20261225.0727
 
 - When the DHCPv6-PD client starts from a saved, still valid lease, routerd now reads its state immediately. The status reader did not subscribe to the daemon ready event, so after a VRRP takeover the delegation could stay `Pending` for several seconds until the next periodic read.

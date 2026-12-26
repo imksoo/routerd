@@ -300,7 +300,7 @@ func providerDiscoveryRuntimeDedupeKey(poolName, nodeRef string) string {
 // daemon-backed sources have an active typed bootstrap intent; it is never
 // reconstructed from MobilityPool status.
 func onPremDiscoveryStateFromFacts(pool NormalizedMobilityPool, prefix netip.Prefix, events []routerstate.EventRecord, intentReady bool, now time.Time) onPremDiscoveryState {
-	state := onPremDiscoveryState{}
+	state := onPremDiscoveryState{Phase: onPremDiscoveryNotReady}
 	if !intentReady {
 		return state
 	}
@@ -312,21 +312,18 @@ func onPremDiscoveryStateFromFacts(pool NormalizedMobilityPool, prefix netip.Pre
 	if state.ArmedAt.IsZero() {
 		state.ArmedAt = armed.ObservedAt.UTC()
 	}
-	state.FreshUntil = armed.ExpiresAt.UTC()
 	for _, event := range events {
 		if onPremDiscoveryEventMatches(pool, prefix, event, now) {
 			state.ResultCount++
 		}
 	}
 	if state.ResultCount > 0 {
-		state.Phase = "Observed"
-		return state
+		state.Phase = onPremDiscoveryObserved
+	} else if now.Sub(state.ArmedAt) < onPremL2DiscoveryWarmup {
+		state.Phase = onPremDiscoveryArmed
+	} else {
+		state.Phase = onPremDiscoveryNoClients
 	}
-	if allowEmptyAfter := durationDefault(pool.Self.OwnershipDiscovery.AllowEmptyAfter, 0); allowEmptyAfter > 0 && !now.Before(state.ArmedAt.Add(allowEmptyAfter)) {
-		state.Phase = "Complete"
-		return state
-	}
-	state.Phase = "Armed"
 	return state
 }
 

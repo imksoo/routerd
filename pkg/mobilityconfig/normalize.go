@@ -310,7 +310,6 @@ func discoverySet(d api.MobilityOwnershipDiscovery) bool {
 		strings.TrimSpace(d.ScanInterval) != "" ||
 		strings.TrimSpace(d.LeaseTTL) != "" ||
 		strings.TrimSpace(d.StoppedInstancePolicy) != "" ||
-		strings.TrimSpace(d.AllowEmptyAfter) != "" ||
 		len(d.Sources) > 0 ||
 		len(d.Scope.IncludeAddresses) > 0 ||
 		len(d.Scope.ExcludeAddresses) > 0 ||

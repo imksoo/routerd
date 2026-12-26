@@ -41,7 +41,7 @@ func PoolObservationRefreshOnly(current, next map[string]any, fields []string) b
 				(previousPhase == "Watching" && phase == "Pending")) {
 				return false
 			}
-		case "discoveryCompletedAt", "discoveryFreshUntil", "discoveryLastScanAt", "discoveryObserved":
+		case "discoveryLastObservedAt", "discoveryLastScanAt", "discoveryObserved":
 		default:
 			return false
 		}

@@ -15,13 +15,13 @@ import (
 // effect facts needed only for status projection. It is constructed after
 // effect gating and never feeds status data back into the planning core.
 type mobilityPoolStatusInput struct {
-	Runtime             PoolRuntimeSnapshot
-	Plan                PoolPlan
-	Resolved            mobilityMembersResolution
-	ActionPlans         []dynamicconfig.ActionPlan
-	OnPremPending       bool
-	OnPremPendingReason string
-	Transitions         bgpCaptureTransitionState
+	Runtime       PoolRuntimeSnapshot
+	Plan          PoolPlan
+	Resolved      mobilityMembersResolution
+	ActionPlans   []dynamicconfig.ActionPlan
+	OnPremPending bool
+	OnPremReason  string
+	Transitions   bgpCaptureTransitionState
 }
 
 // MobilityPoolStatus is the typed, in-memory status output for a PoolPlan.
@@ -134,7 +134,9 @@ func (s *MobilityPoolStatus) applyPhaseTransitions(input mobilityPoolStatusInput
 	}
 	if input.OnPremPending {
 		plannedPhase = "Pending"
-		plannedReason = input.OnPremPendingReason
+		plannedReason = input.OnPremReason
+	} else if plannedReason == "" {
+		plannedReason = input.OnPremReason
 	}
 
 	switch s.ProviderAction.Phase {
