@@ -11,6 +11,8 @@ routerd 的版本歷程。格式遵循 [Keep a Changelog](https://keepachangelog
 
 ## Unreleased
 
+## v20261230.1609
+
 - Live ISO 開機時從 `spec.sshAuthorizedKeys` 還原 ubuntu 的 SSH 登入公鑰。
 
 ## v20261226.0244

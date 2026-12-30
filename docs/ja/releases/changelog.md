@@ -11,6 +11,8 @@ routerd のリリース履歴です。形式は [Keep a Changelog](https://keepa
 
 ## Unreleased
 
+## v20261230.1609
+
 - Live ISO の起動時に `spec.sshAuthorizedKeys` から ubuntu の SSH ログイン用公開鍵を復元します。
 
 ## v20261226.0244
