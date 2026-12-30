@@ -71,6 +71,13 @@ func validateForOS(router *api.Router, targetOS platform.OS, allowRuntimePayload
 	if router.Metadata.Name == "" {
 		return fmt.Errorf("router metadata.name is required")
 	}
+	for i, line := range router.Spec.SSHAuthorizedKeys {
+		key, _, options, rest, err := ssh.ParseAuthorizedKey([]byte(line))
+		_, cert := key.(*ssh.Certificate)
+		if err != nil || cert || len(options) != 0 || len(rest) != 0 || strings.ContainsAny(line, "\r\n\x00") || len(line) > 8192 {
+			return fmt.Errorf("spec.sshAuthorizedKeys[%d]: expected one plain OpenSSH public key without options", i)
+		}
+	}
 	seenSSHKeys := map[string]bool{}
 	for i, key := range router.Spec.SSHHostKeys {
 		kind, _, err := SSHHostKey(key.PrivateKey)

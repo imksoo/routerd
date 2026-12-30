@@ -156,6 +156,9 @@ chroot_run dpkg -i /tmp/routerd.deb
 run_root rm -f "${rootfs}/tmp/routerd.deb"
 
 install -d "${rootfs}/opt/routerd-live"
+install -d -m 0755 "${rootfs}/etc/ssh/sshd_config.d" "${rootfs}/etc/ssh/routerd-authorized-keys"
+echo 'AuthorizedKeysFile .ssh/authorized_keys .ssh/authorized_keys2 /etc/ssh/routerd-authorized-keys/%u' > "${rootfs}/etc/ssh/sshd_config.d/10-routerd-keys.conf"
+
 cat > "${rootfs}/opt/routerd-live/firstboot.sh" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail

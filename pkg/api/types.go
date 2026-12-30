@@ -34,9 +34,10 @@ type Router struct {
 }
 
 type RouterSpec struct {
-	SSHHostKeys []SSHHostKeySpec `yaml:"sshHostKeys,omitempty" json:"sshHostKeys,omitempty"`
-	Apply       ApplyPolicySpec  `yaml:"reconcile,omitempty" json:"reconcile,omitempty"`
-	Resources   []Resource       `yaml:"resources" json:"resources"`
+	SSHAuthorizedKeys []string         `yaml:"sshAuthorizedKeys,omitempty" json:"sshAuthorizedKeys,omitempty"`
+	SSHHostKeys       []SSHHostKeySpec `yaml:"sshHostKeys,omitempty" json:"sshHostKeys,omitempty"`
+	Apply             ApplyPolicySpec  `yaml:"reconcile,omitempty" json:"reconcile,omitempty"`
+	Resources         []Resource       `yaml:"resources" json:"resources"`
 }
 
 type SSHHostKeySpec struct {
