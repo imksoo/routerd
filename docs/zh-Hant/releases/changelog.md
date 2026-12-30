@@ -11,6 +11,8 @@ routerd 的版本歷程。格式遵循 [Keep a Changelog](https://keepachangelog
 
 ## Unreleased
 
+- Live ISO 開機時從 `spec.sshAuthorizedKeys` 還原 ubuntu 的 SSH 登入公鑰。
+
 ## v20261226.0244
 
 - **不相容變更：** 載入設定時，型別中未定義的欄位現在會報錯。範圍包括 Router 以及各資源 `metadata`、`spec` 的所有層級。以前這些欄位會被靜默忽略，因此難以發現殘留的舊欄位和拼寫錯誤。對於這樣的設定，`routerd validate` 會失敗，routerd 也不會啟動。升級前請用新版本的 `routerd validate` 檢查。如果已儲存的世代含有此類欄位，`routerd rollback` 也無法還原到該世代。YAML 別名只能引用在同一個 `spec` 內定義的錨點。

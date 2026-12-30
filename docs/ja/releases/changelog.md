@@ -11,6 +11,8 @@ routerd のリリース履歴です。形式は [Keep a Changelog](https://keepa
 
 ## Unreleased
 
+- Live ISO の起動時に `spec.sshAuthorizedKeys` から ubuntu の SSH ログイン用公開鍵を復元します。
+
 ## v20261226.0244
 
 - **互換性のない変更：** 設定の読み込みで、型にない項目をエラーにしました。Routerと、各リソースの`metadata`・`spec`のすべての階層が対象です。これまでは黙って無視していたので、残った古い項目や名前の誤りに気づけませんでした。該当する設定では`routerd validate`が失敗し、routerdは起動しません。更新の前に、新しい版の`routerd validate`で確かめてください。型にない項目を含む保存済みの世代には、`routerd rollback`でも戻せません。YAMLのアンカーは、同じ`spec`の中で定義したものだけを参照できます。

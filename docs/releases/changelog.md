@@ -12,6 +12,8 @@ The software is at the v1alpha1 stage; releases may contain breaking changes.
 
 ## Unreleased
 
+- Restore SSH login keys for ubuntu from `spec.sshAuthorizedKeys` on Live ISO boots.
+
 ## v20261226.0244
 
 - **Breaking:** A configuration with a field that its type does not define now fails to load. This covers the Router and every level of each resource's `metadata` and `spec`. Such fields were silently ignored, which hid leftover old fields and misspelled names. `routerd validate` fails on such a configuration and routerd does not start, so check it with the new version's `routerd validate` before upgrading. `routerd rollback` also cannot restore a saved generation that contains such a field. A YAML alias can only refer to an anchor defined in the same `spec`.
