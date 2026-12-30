@@ -26,7 +26,13 @@ type SSHHostKeyController struct {
 }
 
 func (c SSHHostKeyController) Reconcile(ctx context.Context) error {
-	if c.Router == nil || len(c.Router.Spec.SSHHostKeys) == 0 {
+	if c.Router == nil {
+		return nil
+	}
+	if err := reconcileLiveSSHKeys(c.Router.Spec.SSHAuthorizedKeys); err != nil {
+		return fmt.Errorf("reconcile Live ISO SSH authorized keys: %w", err)
+	}
+	if len(c.Router.Spec.SSHHostKeys) == 0 {
 		return nil
 	}
 	const pending = "/var/run/routerd/ssh-host-key-reload"
@@ -86,6 +92,33 @@ func (c SSHHostKeyController) Reconcile(ctx context.Context) error {
 		return fmt.Errorf("clear SSH reload marker: %w", err)
 	}
 	return nil
+}
+
+// Only the Live ISO installs this sshd drop-in. Keep user and cloud-init keys separate.
+func reconcileLiveSSHKeys(keys []string) error {
+	const path = "/etc/ssh/routerd-authorized-keys/ubuntu"
+	if _, err := os.Stat("/etc/ssh/sshd_config.d/10-routerd-keys.conf"); err != nil {
+		if errors.Is(err, os.ErrNotExist) && len(keys) == 0 {
+			return nil
+		}
+		return err
+	}
+	if len(keys) == 0 {
+		if err := os.Remove(path); !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		return nil
+	}
+	desired := []byte(strings.Join(keys, "\n") + "\n")
+	current, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if bytes.Equal(current, desired) {
+		return nil
+	}
+	// sshd reads this file as ubuntu. Only root may modify it.
+	return writeSSHKey(path, desired, 0644)
 }
 
 func sshHostKeyNeedsUpdate(path string, desired []byte, desiredPublic ssh.PublicKey) (bool, error) {
