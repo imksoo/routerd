@@ -11,6 +11,10 @@ routerd 的版本歷程。格式遵循 [Keep a Changelog](https://keepachangelog
 
 ## Unreleased
 
+### 新增
+
+- DHCPv4Server 新增 `spec.additionalRanges`，可在同一 LAN 上指定不連續的範圍，沿用主要集區的租期與選項，不分配間隙內的位址。
+
 ## v20261230.1609
 
 - Live ISO 開機時從 `spec.sshAuthorizedKeys` 還原 ubuntu 的 SSH 登入公鑰。

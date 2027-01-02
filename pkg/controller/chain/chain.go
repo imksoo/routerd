@@ -4284,8 +4284,6 @@ func dnsmasqLANServiceLines(router *api.Router, store Store) ([]string, error) {
 		tag := sanitizeChainTag(resource.Metadata.Name)
 		lines = append(lines, "interface="+ifname)
 		lines = append(lines, "dhcp-script=/usr/local/sbin/routerd-dhcp-event-relay")
-		start := stringutil.FirstNonEmpty(spec.AddressPool.Start, spec.RangeStart)
-		end := stringutil.FirstNonEmpty(spec.AddressPool.End, spec.RangeEnd)
 		leaseTime := stringutil.FirstNonEmpty(spec.AddressPool.LeaseTime, spec.LeaseTime, "12h")
 		gateway := stringutil.FirstNonEmpty(statusvalue.Address(resourcequery.Value(store, spec.GatewayFrom)), spec.Gateway)
 		dnsServerSources, _ := expandIPv4DHCPServerSources(store, spec.DNSServerFrom, "DNSServerFrom")
@@ -4343,7 +4341,7 @@ func dnsmasqLANServiceLines(router *api.Router, store Store) ([]string, error) {
 		// tag is intentionally separate from the range tag: an old lease from the
 		// catch-all pool then receives only the catch-all options, never a mixed
 		// address/default-gateway lease while it is being migrated.
-		lines = append(lines, fmt.Sprintf("dhcp-range=set:%s,%s,%s,%s", tag, start, end, leaseTime))
+		lines = append(lines, render.DnsmasqIPv4Ranges(spec, tag, "", leaseTime)...)
 		if gateway != "" {
 			lines = append(lines, fmt.Sprintf("dhcp-option=tag:%s,option:router,%s", tag, gateway))
 		}

@@ -201,7 +201,9 @@ func DnsmasqConfig(router *api.Router, runtime DnsmasqRuntime) ([]byte, []string
 		if spec.Authoritative {
 			buf.WriteString("dhcp-authoritative\n")
 		}
-		buf.WriteString(fmt.Sprintf("dhcp-range=set:%s,%s,%s,%s,%s\n", tag, dhcpv4PoolStart(spec), dhcpv4PoolEnd(spec), netmask, leaseTime))
+		for _, line := range DnsmasqIPv4Ranges(spec, tag, netmask, leaseTime) {
+			buf.WriteString(line + "\n")
+		}
 
 		switch defaultString(spec.RouterSource, "interfaceAddress") {
 		case "interfaceAddress":
@@ -260,12 +262,21 @@ func dnsmasqUsesScopeStyleDHCPv4(spec api.DHCPv4ServerSpec) bool {
 		spec.Authoritative
 }
 
-func dhcpv4PoolStart(spec api.DHCPv4ServerSpec) string {
-	return defaultString(spec.AddressPool.Start, spec.RangeStart)
-}
-
-func dhcpv4PoolEnd(spec api.DHCPv4ServerSpec) string {
-	return defaultString(spec.AddressPool.End, spec.RangeEnd)
+// DnsmasqIPv4Ranges keeps all unfiltered intervals on the same tag, so
+// DHCP options, reservations and lease events still belong to one server.
+func DnsmasqIPv4Ranges(spec api.DHCPv4ServerSpec, tag, netmask, leaseTime string) []string {
+	suffix := "," + leaseTime
+	if netmask != "" {
+		suffix = "," + netmask + suffix
+	}
+	line := func(start, end string) string {
+		return "dhcp-range=set:" + tag + "," + start + "," + end + suffix
+	}
+	lines := []string{line(defaultString(spec.AddressPool.Start, spec.RangeStart), defaultString(spec.AddressPool.End, spec.RangeEnd))}
+	for _, r := range spec.AdditionalRanges {
+		lines = append(lines, line(r.Start, r.End))
+	}
+	return lines
 }
 
 func dhcpv4LeaseTime(spec api.DHCPv4ServerSpec) string {
@@ -352,7 +363,9 @@ func writeDirectDnsmasqLANService(buf *bytes.Buffer, router *api.Router, aliases
 		buf.WriteString("\n")
 		buf.WriteString("interface=" + ifname + "\n")
 		leaseTime := defaultString(dhcpv4LeaseTime(spec), "12h")
-		buf.WriteString(fmt.Sprintf("dhcp-range=set:%s,%s,%s,%s\n", tag, dhcpv4PoolStart(spec), dhcpv4PoolEnd(spec), leaseTime))
+		for _, line := range DnsmasqIPv4Ranges(spec, tag, "", leaseTime) {
+			buf.WriteString(line + "\n")
+		}
 		gateway := strings.TrimSpace(spec.Gateway)
 		if strings.TrimSpace(spec.GatewayFrom.Resource) != "" {
 			resolved, err := renderAddressFromResource(router, spec.GatewayFrom)

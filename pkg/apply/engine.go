@@ -1780,6 +1780,13 @@ func (e *Engine) observeDHCPv4Server(res api.Resource, includePlan bool, rr *Res
 		rr.Observed["interface"] = spec.Interface
 		rr.Observed["rangeStart"] = defaultString(spec.AddressPool.Start, spec.RangeStart)
 		rr.Observed["rangeEnd"] = defaultString(spec.AddressPool.End, spec.RangeEnd)
+		if len(spec.AdditionalRanges) != 0 {
+			var extra []string
+			for _, r := range spec.AdditionalRanges {
+				extra = append(extra, r.Start+"-"+r.End)
+			}
+			rr.Observed["additionalRanges"] = strings.Join(extra, ",")
+		}
 	}
 	if spec.LeaseTime != "" || spec.AddressPool.LeaseTime != "" {
 		rr.Observed["leaseTime"] = defaultString(spec.AddressPool.LeaseTime, spec.LeaseTime)
@@ -1821,6 +1828,9 @@ func (e *Engine) observeDHCPv4Server(res api.Resource, includePlan bool, rr *Res
 	}
 	if spec.Interface != "" {
 		rr.Plan = append(rr.Plan, fmt.Sprintf("serve IPv4 DHCP pool %s-%s on %s", defaultString(spec.AddressPool.Start, spec.RangeStart), defaultString(spec.AddressPool.End, spec.RangeEnd), spec.Interface))
+		for _, r := range spec.AdditionalRanges {
+			rr.Plan = append(rr.Plan, fmt.Sprintf("serve IPv4 DHCP pool %s-%s on %s", r.Start, r.End, spec.Interface))
+		}
 	}
 	if spec.RangeStart != "" || spec.RangeEnd != "" || spec.RouterSource != "" || spec.Router != "" || spec.DNSSource != "" || spec.DNSInterface != "" {
 		switch defaultString(spec.RouterSource, "interfaceAddress") {

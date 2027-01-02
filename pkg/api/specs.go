@@ -1084,6 +1084,12 @@ type IPv6StaticRouteSpec struct {
 	Metric      int    `yaml:"metric,omitempty" json:"metric,omitempty" jsonschema:"minimum=0"`
 }
 
+// DHCPv4RangeSpec is an inclusive allocation interval on the same LAN.
+type DHCPv4RangeSpec struct {
+	Start string `yaml:"start" json:"start"`
+	End   string `yaml:"end" json:"end"`
+}
+
 type DHCPv4ServerSpec struct {
 	Server           string                    `yaml:"server,omitempty" json:"server,omitempty" jsonschema:"enum=dnsmasq,enum=kea,enum=dhcpd"`
 	Managed          bool                      `yaml:"managed,omitempty" json:"managed,omitempty"`
@@ -1093,6 +1099,7 @@ type DHCPv4ServerSpec struct {
 	StickyHoldDays   int                       `yaml:"stickyHoldDays,omitempty" json:"stickyHoldDays,omitempty" jsonschema:"minimum=0"`
 	Interface        string                    `yaml:"interface,omitempty" json:"interface,omitempty"`
 	AddressPool      DHCPAddressPoolSpec       `yaml:"addressPool,omitempty" json:"addressPool,omitempty"`
+	AdditionalRanges []DHCPv4RangeSpec         `yaml:"additionalRanges,omitempty" json:"additionalRanges,omitempty"`
 	Profiles         []DHCPv4ServerProfileSpec `yaml:"profiles,omitempty" json:"profiles,omitempty"`
 	Scopes           []DHCPv4ServerScopeSpec   `yaml:"scopes,omitempty" json:"scopes,omitempty"`
 	RangeStart       string                    `yaml:"rangeStart,omitempty" json:"rangeStart,omitempty"`

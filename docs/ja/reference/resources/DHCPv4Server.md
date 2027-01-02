@@ -23,6 +23,11 @@
   metadata:
     name: "<name>"
   spec:
+    [ additionalRanges:
+        -
+          end: <string>
+          start: <string>
+    ]
     [ addressPool:
         [ end: <string> ]
         [ leaseTime: <string> ]
@@ -168,6 +173,9 @@
 | `spec.addressPool.start` | **条件付き必須** | string | 裸IPv4の開始アドレスで、境界を含みます。rangeStartで補わない限り必須で、end以下が必要です。サブネット・範囲の自動推定はありません。 |
 | `spec.addressPool.end` | **条件付き必須** | string | 裸IPv4の終了アドレスで、境界を含みます。rangeEndで補わない限り必須で、start以上が必要です。 |
 | `spec.addressPool.leaseTime` | *任意* | string | バックエンドのリース期間文字列です。addressPool.leaseTime→leaseTime→12hの順に選びます。本リソースの検証はGo durationとして解析しません。 |
+| `spec.additionalRanges` | *任意* | array | 同じdnsmasqインターフェースの重複しない追加IPv4範囲です。主プールのタグ・リース期間・配布オプションを共有し、範囲間の隙間は配りません。 |
+| `spec.additionalRanges[].start` | **条件付き必須** | string | 開始IPv4アドレス（含む）。 |
+| `spec.additionalRanges[].end` | **条件付き必須** | string | 終了IPv4アドレス（含む）。開始以上を指定します。 |
 | `spec.rangeStart` | *任意* | string | addressPool.startの旧補完値で、既定空です。静的レンダラーを旧経路に切り替える指定でもあるためaddressPoolを推奨します。 |
 | `spec.rangeEnd` | *任意* | string | addressPool.endの旧補完値です。静的レンダラーの切替はrangeStartと同じです。 |
 | `spec.leaseTime` | *任意* | string | addressPool.leaseTimeが空の場合のリース期間で、既定12hです。 |
