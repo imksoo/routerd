@@ -23,6 +23,11 @@
   metadata:
     name: "<name>"
   spec:
+    [ additionalRanges:
+        -
+          end: <string>
+          start: <string>
+    ]
     [ addressPool:
         [ end: <string> ]
         [ leaseTime: <string> ]
@@ -168,6 +173,9 @@
 | `spec.addressPool.start` | **條件必填** | string | 純 IPv4 起始位址，包含端點；除非 rangeStart 補足，否則必填，須 <= end，不自動推導子網或集區。 |
 | `spec.addressPool.end` | **條件必填** | string | 純 IPv4 結束位址，包含端點；除非 rangeEnd 補足，否則必填，須 >= start。 |
 | `spec.addressPool.leaseTime` | *選填* | string | 後端租約期間字串，優先序 addressPool.leaseTime → leaseTime → 12h，此資源驗證不按 Go duration 解析。 |
+| `spec.additionalRanges` | *選填* | array | 在同一 dnsmasq 介面上新增互不重疊的 IPv4 範圍。沿用主要集區的標籤、租期和選項，不分配間隙內的位址。 |
+| `spec.additionalRanges[].start` | **條件必填** | string | 起始 IPv4 位址（含）。 |
+| `spec.additionalRanges[].end` | **條件必填** | string | 結束 IPv4 位址（含），不得小於起始位址。 |
 | `spec.rangeStart` | *選填* | string | addressPool.start 的舊式替代值，預設空值；亦會切換靜態轉譯器至舊式範圍路徑，建議用 addressPool。 |
 | `spec.rangeEnd` | *選填* | string | addressPool.end 的舊式替代值，靜態轉譯器切換同 rangeStart。 |
 | `spec.leaseTime` | *選填* | string | addressPool.leaseTime 為空時使用的後端租約期間，預設 12h。 |

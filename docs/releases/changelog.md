@@ -12,6 +12,10 @@ The software is at the v1alpha1 stage; releases may contain breaking changes.
 
 ## Unreleased
 
+### Added
+
+- DHCPv4Server now accepts disjoint `spec.additionalRanges` on a single LAN. Additional ranges inherit the main pool’s lease time and options without allocating the gaps.
+
 ## v20261230.1609
 
 - Restore SSH login keys for ubuntu from `spec.sshAuthorizedKeys` on Live ISO boots.

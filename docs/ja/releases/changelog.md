@@ -11,6 +11,10 @@ routerd のリリース履歴です。形式は [Keep a Changelog](https://keepa
 
 ## Unreleased
 
+### 追加
+
+- DHCPv4Server の `spec.additionalRanges` で同じ LAN に離れた配布範囲を追加できます。範囲の間は配布せず、主プールのリース期間とオプションを共有します。
+
 ## v20261230.1609
 
 - Live ISO の起動時に `spec.sshAuthorizedKeys` から ubuntu の SSH ログイン用公開鍵を復元します。

@@ -168,6 +168,9 @@ func validateDHCPResource(res api.Resource, targetOS platform.OS) (bool, error) 
 				return true, fmt.Errorf("%s spec.listenInterfaces[%d] must not be empty", res.ID(), i)
 			}
 		}
+		if len(spec.AdditionalRanges) > 0 && (spec.Interface == "" || defaultString(spec.Server, "dnsmasq") != "dnsmasq") {
+			return true, fmt.Errorf("%s spec.additionalRanges requires a dnsmasq interface", res.ID())
+		}
 		if spec.Interface != "" {
 			poolStart := defaultString(spec.AddressPool.Start, spec.RangeStart)
 			poolEnd := defaultString(spec.AddressPool.End, spec.RangeEnd)
@@ -176,6 +179,23 @@ func validateDHCPResource(res api.Resource, targetOS platform.OS) (bool, error) 
 			}
 			if err := validateIPv4AddressPair(poolStart, poolEnd); err != nil {
 				return true, fmt.Errorf("%s spec.addressPool: %w", res.ID(), err)
+			}
+			for i, r := range spec.AdditionalRanges {
+				if err := validateIPv4AddressPair(r.Start, r.End); err != nil {
+					return true, fmt.Errorf("%s spec.additionalRanges[%d]: %w", res.ID(), i, err)
+				}
+				start, end := netip.MustParseAddr(r.Start), netip.MustParseAddr(r.End)
+				overlaps := func(lo, hi string) bool {
+					return !end.Less(netip.MustParseAddr(lo)) && !netip.MustParseAddr(hi).Less(start)
+				}
+				if overlaps(poolStart, poolEnd) {
+					return true, fmt.Errorf("%s spec.additionalRanges[%d] overlaps the primary pool", res.ID(), i)
+				}
+				for j, prior := range spec.AdditionalRanges[:i] {
+					if overlaps(prior.Start, prior.End) {
+						return true, fmt.Errorf("%s spec.additionalRanges[%d] overlaps range %d", res.ID(), i, j)
+					}
+				}
 			}
 			routerSource := defaultString(spec.RouterSource, "interfaceAddress")
 			switch routerSource {

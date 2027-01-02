@@ -4479,6 +4479,24 @@
         "後端租約期間字串，優先序 addressPool.leaseTime → leaseTime → 12h，此資源驗證不按 Go duration 解析。",
         "后端租约时长字符串，优先级 addressPool.leaseTime → leaseTime → 12h，此资源验证不按 Go duration 解析。"
       ],
+      "additionalRanges": [
+        "Additional non-overlapping IPv4 ranges on the same dnsmasq interface. They share the primary pool’s tag, lease time and options. Gaps are not allocated.",
+        "同じdnsmasqインターフェースの重複しない追加IPv4範囲です。主プールのタグ・リース期間・配布オプションを共有し、範囲間の隙間は配りません。",
+        "在同一 dnsmasq 介面上新增互不重疊的 IPv4 範圍。沿用主要集區的標籤、租期和選項，不分配間隙內的位址。",
+        "在同一 dnsmasq 接口上增加互不重叠的 IPv4 范围。沿用主池的标签、租期和选项，不分配间隔中的地址。"
+      ],
+      "additionalRanges[].start": [
+        "First IPv4 address, inclusive.",
+        "開始IPv4アドレス（含む）。",
+        "起始 IPv4 位址（含）。",
+        "起始 IPv4 地址（含）。"
+      ],
+      "additionalRanges[].end": [
+        "Last IPv4 address, inclusive. Must not precede start.",
+        "終了IPv4アドレス（含む）。開始以上を指定します。",
+        "結束 IPv4 位址（含），不得小於起始位址。",
+        "结束 IPv4 地址（含），不得小于起始地址。"
+      ],
       "rangeStart": [
         "Legacy fallback for addressPool.start, default empty. Also switches the static renderer to its older scope-style path; prefer addressPool.",
         "addressPool.startの旧補完値で、既定空です。静的レンダラーを旧経路に切り替える指定でもあるためaddressPoolを推奨します。",

@@ -23,6 +23,11 @@ This is explanatory notation, not YAML to copy. Unbracketed fields are required 
   metadata:
     name: "<name>"
   spec:
+    [ additionalRanges:
+        -
+          end: <string>
+          start: <string>
+    ]
     [ addressPool:
         [ end: <string> ]
         [ leaseTime: <string> ]
@@ -168,6 +173,9 @@ Required children of optional objects apply only when their parent is used. Othe
 | `spec.addressPool.start` | **Conditionally required** | string | Bare IPv4 first address, inclusive; required unless rangeStart supplies it. Must be <= end. No inferred subnet/pool. |
 | `spec.addressPool.end` | **Conditionally required** | string | Bare IPv4 last address, inclusive; required unless rangeEnd supplies it, and >= start. |
 | `spec.addressPool.leaseTime` | *Optional* | string | Backend lease-duration string; precedence addressPool.leaseTime → leaseTime → 12h. Not parsed as Go duration by this resource validator. |
+| `spec.additionalRanges` | *Optional* | array | Additional non-overlapping IPv4 ranges on the same dnsmasq interface. They share the primary pool’s tag, lease time and options. Gaps are not allocated. |
+| `spec.additionalRanges[].start` | **Conditionally required** | string | First IPv4 address, inclusive. |
+| `spec.additionalRanges[].end` | **Conditionally required** | string | Last IPv4 address, inclusive. Must not precede start. |
 | `spec.rangeStart` | *Optional* | string | Legacy fallback for addressPool.start, default empty. Also switches the static renderer to its older scope-style path; prefer addressPool. |
 | `spec.rangeEnd` | *Optional* | string | Legacy fallback for addressPool.end; same static-renderer switch as rangeStart. |
 | `spec.leaseTime` | *Optional* | string | Fallback backend lease duration when addressPool.leaseTime is empty; default 12h. |

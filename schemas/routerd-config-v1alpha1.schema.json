@@ -4227,6 +4227,26 @@
                   "spec": {
                     "additionalProperties": false,
                     "properties": {
+                      "additionalRanges": {
+                        "items": {
+                          "additionalProperties": false,
+                          "description": "DHCPv4RangeSpec is an inclusive allocation interval on the same LAN.",
+                          "properties": {
+                            "end": {
+                              "type": "string"
+                            },
+                            "start": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "start",
+                            "end"
+                          ],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
                       "addressPool": {
                         "additionalProperties": false,
                         "properties": {
