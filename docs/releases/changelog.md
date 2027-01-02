@@ -12,6 +12,8 @@ The software is at the v1alpha1 stage; releases may contain breaking changes.
 
 ## Unreleased
 
+## v20270102.1014
+
 ### Added
 
 - DHCPv4Server now accepts disjoint `spec.additionalRanges` on a single LAN. Additional ranges inherit the main pool’s lease time and options without allocating the gaps.

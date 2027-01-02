@@ -2,7 +2,7 @@
 
 package version
 
-var Version = "v20261230.1609"
+var Version = "v20270102.1014"
 
 var Commit = ""
 

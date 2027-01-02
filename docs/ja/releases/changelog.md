@@ -11,6 +11,8 @@ routerd のリリース履歴です。形式は [Keep a Changelog](https://keepa
 
 ## Unreleased
 
+## v20270102.1014
+
 ### 追加
 
 - DHCPv4Server の `spec.additionalRanges` で同じ LAN に離れた配布範囲を追加できます。範囲の間は配布せず、主プールのリース期間とオプションを共有します。
